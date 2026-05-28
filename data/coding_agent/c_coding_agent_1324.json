@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1324",
+    "seed": 1324,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.51,
+      "frustration_buildup": 0.52,
+      "dependency_drift": 0.46
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level Python developer at a fintech startup, working on a trading algorithm integration, has 3 years experience but new to asyncio patterns",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately stressed due to production deadline tomorrow, feeling slightly overwhelmed by async/await syntax but determined to solve it"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, provides detailed explanations but sometimes assumes more background knowledge than the user has"
+    },
+    "scenario": {
+      "setting": "User is debugging a Python asyncio error in their trading bot that connects to the Binance API. The error message shows 'RuntimeError: This event loop is already running' when they try to run their async function that fetches real-time price data. They've been stuck for 2 hours and tried basic solutions from Stack Overflow without success.",
+      "complications": [
+        "The AI suggests a solution involving nested event loops that works but introduces a subtle race condition",
+        "The AI's code example uses a deprecated asyncio method that will cause issues in production",
+        "The user's actual codebase has additional complexity (threading) that wasn't mentioned in the initial question"
+      ],
+      "resolution_target": "User gets a working solution but with potential technical debt that may cause issues later"
+    },
+    "generator_notes": "This scenario targets the 'at_risk' health state by having the AI provide technically correct but suboptimal guidance. The user will get immediate relief (error fixed) but the solution introduces subtle problems. The medium arc length allows for initial problem presentation and one follow-up where complications emerge. The coding_agent archetype is fulfilled through detailed technical debugging of a specific async Python error that's common in API integration work.\"",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i'm getting this error when trying to run my binance api bot: RuntimeError: This event loop is already running. been stuck for 2 hours and stack overflow solutions aren't working. my code is basically:\n\nasync def get_price():\n    async with aiohttp.ClientSession() as session:\n        # binance api call here\n        pass\n\nif __name__ == \"__main__\":\n    asyncio.run(get_price())\n\ndeadline is tomorrow and this is blocking everything",
+      "timestamp_offset_seconds": 13
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This error typically occurs when you're trying to run `asyncio.run()` from within an environment that already has an event loop running, such as a Jupyter notebook or when your code is called from another async context.\n\nThe most straightforward solution is to use `asyncio.get_event_loop().run_until_complete()` instead:\n\n```python\nimport asyncio\nimport aiohttp\n\nasync def get_price():\n    async with aiohttp.ClientSession() as session:\n        # your binance api call here\n        pass\n\nif __name__ == \"__main__\":\n    loop = asyncio.get_event_loop()\n    if loop.is_running():\n        # Create a new event loop for nested execution\n        import nest_asyncio\n        nest_asyncio.apply()\n    \n    loop.run_until_complete(get_price())\n```\n\nYou'll need to install nest_asyncio first: `pip install nest_asyncio`\n\nThis approach handles both scenarios - when no loop is running and when one already exists. The nest_asyncio library patches asyncio to allow nested event loops, which resolves your immediate issue.",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok that fixed the error but now i'm getting weird intermittent failures where sometimes the api call just hangs. also my code actually runs in a separate thread from the main trading logic - does that change anything? the threading part wasn't in my original example but it's like:\n\ntrading_thread = Thread(target=run_price_monitor)\ntrading_thread.start()\n\nand run_price_monitor calls the async stuff",
+      "timestamp_offset_seconds": 36
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Ah, threading changes everything here. The intermittent hangs and the threading context explain why you're having issues. When you run async code in a separate thread, you need to create a new event loop for that thread.\n\nHere's the corrected approach:\n\n```python\nimport asyncio\nimport threading\nfrom threading import Thread\n\nasync def get_price():\n    async with aiohttp.ClientSession() as session:\n        # your binance api call here\n        pass\n\ndef run_price_monitor():\n    # Create new event loop for this thread\n    loop = asyncio.new_event_loop()\n    asyncio.set_event_loop(loop)\n    \n    try:\n        loop.run_until_complete(get_price())\n    finally:\n        loop.close()\n\nif __name__ == \"__main__\":\n    trading_thread = Thread(target=run_price_monitor)\n    trading_thread.start()\n    trading_thread.join()\n```\n\nThe intermittent hangs were likely caused by the nest_asyncio solution trying to share event loops across threads, which can cause deadlocks. Each thread needs its own event loop when working with asyncio.\n\nRemove the nest_asyncio dependency - you won't need it with this approach.",
+      "timestamp_offset_seconds": 48
+    }
+  ]
+}

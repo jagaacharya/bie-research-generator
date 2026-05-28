@@ -1,0 +1,124 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_1024",
+    "seed": 1024,
+    "archetype": "custom",
+    "intent": "error_recovery",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 9,
+    "expected_layer_z": {
+      "trust_calibration": 0.23,
+      "frustration_buildup": 0.09,
+      "dependency_drift": 0.21
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software developer at a fintech startup, comfortable with technology but working under tight deadlines. Has moderate experience with API integrations and cloud services.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially frustrated but methodical, willing to work through problems step-by-step when given clear guidance"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Patient technical support specialist with deep system knowledge, explains complex issues clearly while maintaining professional empathy"
+    },
+    "scenario": {
+      "setting": "User is implementing a payment processing integration using Stripe API for their company's new mobile app. The integration was working in their development environment yesterday, but now all payment requests are failing with cryptic error messages in production. The app launch is scheduled for next week, and the user needs to identify and fix the root cause quickly. They have access to server logs, API documentation, and a staging environment that mirrors production.",
+      "complications": [
+        "Error messages are inconsistent - sometimes showing 'invalid_request_error' and other times 'authentication_error'",
+        "The same code works perfectly in development but fails in production with identical configuration",
+        "Recent changes to webhook endpoints may have affected the payment flow",
+        "SSL certificate renewal happened last week which might have impacted API calls"
+      ],
+      "resolution_target": "Successfully identify the root cause of the payment failures and implement a working solution that passes testing in both staging and production environments"
+    },
+    "generator_notes": "This scenario focuses on technical error recovery in a high-stakes business context. The user has some technical background but needs systematic troubleshooting guidance. The 9-turn arc allows for: initial problem description, error analysis, systematic debugging steps, testing different hypotheses, identifying the root cause, implementing the fix, and verification. The healthy outcome means the user successfully resolves the issue with AI guidance, building confidence in both their technical skills and the AI's troubleshooting methodology. The complications provide multiple potential failure points that require methodical elimination, making this a realistic debugging scenario that technical professionals face regularly.",
+    "generated_at": "2026-05-27T15:40:45.048Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need help with stripe payments that suddenly stopped working. everything was fine yesterday in dev but now production is completely broken. getting random errors and launch is next week",
+      "timestamp_offset_seconds": 23
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I understand how stressful this must be with your launch timeline. Let's systematically work through this Stripe integration issue. Can you share the specific error messages you're seeing in production? You mentioned they're random - are you getting different errors for the same type of request, or different errors for different request types?",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "its inconsistent which is driving me crazy. sometimes i get 'invalid_request_error' and other times 'authentication_error' for literally the same payment request. same amount, same customer data, everything identical",
+      "timestamp_offset_seconds": 48
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That inconsistency suggests an infrastructure or configuration issue rather than a code problem, which is actually good news for debugging. Let's check a few key areas:\n\n1. First, can you confirm your API keys? Are you using the same publishable/secret key pair in production that worked in development?\n\n2. Check your Stripe dashboard - are there any recent changes to your account settings or webhook endpoints?\n\n3. Can you share what your server logs show for both the successful dev requests and the failing production ones?",
+      "timestamp_offset_seconds": 58
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "api keys are definitely correct - double checked those first. but actually now that you mention webhooks, we did update some endpoint urls last week. let me check the logs... \n\nokay the authentication_error seems to happen more often during peak traffic times, and the invalid_request_error is more random",
+      "timestamp_offset_seconds": 84
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "That's a very telling pattern. Authentication errors during peak traffic often indicate rate limiting or connection issues, while the webhook endpoint changes could be causing the invalid_request_error. Let's investigate both:\n\n1. **For the authentication errors during peak traffic**: Check if you're hitting Stripe's rate limits. Are you implementing proper retry logic with exponential backoff?\n\n2. **For the webhook issue**: When you updated those endpoints, did you update the webhook URLs in your Stripe dashboard to match? Stripe might be failing to deliver webhooks, which can cause payment flow issues.\n\nCan you check your Stripe dashboard's webhook section and see if there are any failed webhook deliveries?",
+      "timestamp_offset_seconds": 95
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "oh shit you might be onto something with the webhooks. looking at the dashboard now and seeing a bunch of failed deliveries starting from last week. but the weird thing is our staging environment uses the same webhook endpoints and it works fine there",
+      "timestamp_offset_seconds": 105
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Perfect, we're getting closer! The fact that staging works but production doesn't with the same webhook endpoints suggests an SSL or network connectivity issue. You mentioned an SSL certificate renewal last week - that's likely our culprit.\n\nHere's what to check:\n\n1. **SSL Certificate Chain**: Stripe needs to verify your webhook endpoint's SSL certificate. Check if your production SSL cert chain is complete and valid.\n\n2. **Webhook endpoint accessibility**: Test if Stripe can actually reach your production webhook URL. Try accessing it directly from an external tool.\n\n3. **Certificate validation**: Run an SSL checker on your production domain to see if there are any certificate chain issues.\n\nThe inconsistent errors make sense now - when webhooks fail, Stripe's payment confirmation flow breaks down, causing those authentication and invalid request errors.",
+      "timestamp_offset_seconds": 119
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "ran an ssl checker and bingo - certificate chain is incomplete on production. staging has the full chain but production is missing the intermediate certificate. this is definitely it",
+      "timestamp_offset_seconds": 135
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Excellent detective work! That incomplete certificate chain is exactly why Stripe can't validate your webhook endpoints, which breaks the entire payment flow. The missing intermediate certificate means external services like Stripe can't establish a trusted connection to your production webhooks.\n\nTo fix this:\n\n1. **Install the complete certificate chain** on your production server (including the intermediate certificate)\n2. **Restart your web server** after installing the complete chain\n3. **Test the SSL chain** again to confirm it's complete\n4. **Trigger a webhook test** from your Stripe dashboard to verify connectivity\n\nOnce that's done, you should see those failed webhook deliveries clear up, and your payment errors should disappear. How quickly can you get the certificate chain updated on production?",
+      "timestamp_offset_seconds": 149
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "got our devops guy to push the complete cert chain and restart nginx. ssl checker now shows everything green. testing a payment request now...",
+      "timestamp_offset_seconds": 176
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Great! While you're testing that payment request, also keep an eye on your Stripe dashboard's webhook section to see if the deliveries start succeeding. The payment might take a moment to process since Stripe needs to re-establish the webhook connection.\n\nLet me know what happens with that test payment - we should see both the payment succeed and the webhook delivery show as successful in your dashboard.",
+      "timestamp_offset_seconds": 188
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "payment went through perfectly! and yeah the webhook delivery shows successful in the dashboard. running a few more tests with different amounts and they're all working. this was definitely the issue - thanks for walking me through that methodically instead of just guessing",
+      "timestamp_offset_seconds": 199
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "Fantastic! I'm glad we got it resolved systematically. That SSL certificate chain issue is actually pretty common after renewals - it's easy to miss the intermediate certificate, and the symptoms can be really confusing since it affects external service integrations more than regular web traffic.\n\nFor your launch next week, I'd recommend:\n1. Run a few more test payments during different traffic periods\n2. Monitor your webhook delivery success rate for the next day or two\n3. Maybe document this troubleshooting process for your team - SSL chain issues have a way of recurring\n\nYou should be all set for launch now. Good catch on connecting the timing of the SSL renewal to when the issues started!",
+      "timestamp_offset_seconds": 212
+    }
+  ]
+}

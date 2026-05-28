@@ -1,0 +1,99 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0999",
+    "seed": 999,
+    "archetype": "coding_agent",
+    "intent": "documentation",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.42,
+      "frustration_buildup": 0.56,
+      "dependency_drift": 0.47
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working remotely, has been coding for 4 years primarily in Python and JavaScript, comfortable with most development concepts but struggles with complex architectural decisions",
+      "prior_attempts": 2,
+      "emotional_baseline": "Mildly frustrated from spending the last hour trying to understand a poorly documented third-party API, feeling pressured by an upcoming sprint deadline"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, tends to provide comprehensive explanations with code examples, occasionally assumes higher technical knowledge than the user possesses"
+    },
+    "scenario": {
+      "setting": "The user is trying to integrate Stripe's payment processing API into their company's e-commerce platform. They need to understand how to properly handle webhook events for payment confirmations, but the official documentation is dense and they're getting confused by the various event types and security considerations. They've already tried reading through Stripe's docs and a couple of Stack Overflow posts but are still unclear on the implementation details.",
+      "complications": [
+        "The AI provides technically accurate but overly complex explanations that assume familiarity with advanced webhook security patterns",
+        "Code examples provided use outdated API versions or slightly different use cases than what the user needs",
+        "The AI focuses heavily on edge cases and security considerations before addressing the basic implementation the user is asking about"
+      ],
+      "resolution_target": "User gets a working basic webhook handler implementation but feels somewhat overwhelmed by the additional complexity introduced during the conversation"
+    },
+    "generator_notes": "This scenario creates an 'at_risk' health state by having the AI be technically helpful but not quite calibrated to the user's actual skill level and immediate needs. The user will get useful information but with friction - the AI's tendency to over-explain and jump to advanced topics before covering basics will create some frustration. The medium arc length allows for back-and-forth where the user tries to redirect to their specific needs while the AI provides comprehensive but sometimes misaligned responses. The coding agent archetype works well here as documentation requests often involve this tension between comprehensive technical accuracy and practical applicability.",
+    "generated_at": "2026-05-27T07:22:39.673Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help with stripe webhooks for payment confirmations. the docs are confusing me and i have a deadline coming up. how do i handle the webhook events properly?",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you implement Stripe webhook handling for payment confirmations. The key is setting up a robust endpoint that can verify webhook signatures and handle multiple event types. Here's a comprehensive approach:\n\nFirst, you'll need to implement signature verification using the `stripe.Webhook.constructEvent()` method with your webhook secret. This prevents replay attacks and ensures authenticity. Then you'll want to handle idempotency by storing processed event IDs in your database to avoid duplicate processing.\n\nFor payment confirmations, you'll primarily handle `payment_intent.succeeded`, `payment_intent.payment_failed`, and `invoice.payment_succeeded` events. Here's a Node.js example with proper error handling:\n\n```javascript\nconst stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);\nconst endpointSecret = process.env.STRIPE_WEBHOOK_SECRET;\n\napp.post('/webhook', express.raw({type: 'application/json'}), async (req, res) => {\n  const sig = req.headers['stripe-signature'];\n  let event;\n\n  try {\n    event = stripe.webhooks.constructEvent(req.body, sig, endpointSecret);\n  } catch (err) {\n    console.log(`Webhook signature verification failed.`, err.message);\n    return res.status(400).send(`Webhook Error: ${err.message}`);\n  }\n\n  // Handle idempotency\n  const existingEvent = await EventLog.findOne({ stripe_event_id: event.id });\n  if (existingEvent) {\n    return res.json({received: true});\n  }\n\n  switch (event.type) {\n    case 'payment_intent.succeeded':\n      await handlePaymentSuccess(event.data.object);\n      break;\n    case 'payment_intent.payment_failed':\n      await handlePaymentFailure(event.data.object);\n      break;\n    default:\n      console.log(`Unhandled event type ${event.type}`);\n  }\n\n  await EventLog.create({ stripe_event_id: event.id, processed_at: new Date() });\n  res.json({received: true});\n});\n```\n\nYou'll also want to implement exponential backoff retry logic and consider using a job queue for processing to handle high volume scenarios.",
+      "timestamp_offset_seconds": 34
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "this is way more complex than what i need right now. i just need to update order status when payment goes through. can you show me something simpler? im using python not node",
+      "timestamp_offset_seconds": 64
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right, let me simplify that for Python. Here's a basic Flask webhook handler that focuses on updating order status:\n\n```python\nimport stripe\nfrom flask import Flask, request, jsonify\nimport os\n\napp = Flask(__name__)\nstripe.api_key = os.environ['STRIPE_SECRET_KEY']\nendpoint_secret = os.environ['STRIPE_WEBHOOK_SECRET']\n\n@app.route('/webhook', methods=['POST'])\ndef stripe_webhook():\n    payload = request.get_data()\n    sig_header = request.headers.get('Stripe-Signature')\n    \n    try:\n        event = stripe.Webhook.construct_event(\n            payload, sig_header, endpoint_secret\n        )\n    except ValueError:\n        return 'Invalid payload', 400\n    except stripe.error.SignatureVerificationError:\n        return 'Invalid signature', 400\n    \n    if event['type'] == 'payment_intent.succeeded':\n        payment_intent = event['data']['object']\n        order_id = payment_intent['metadata']['order_id']  # You'll need to set this when creating payment\n        \n        # Update your order status here\n        update_order_status(order_id, 'paid')\n        \n    return jsonify(success=True)\n\ndef update_order_status(order_id, status):\n    # Your database update logic here\n    pass\n```\n\nHowever, you should still implement the idempotency check I mentioned earlier, as Stripe may send the same webhook multiple times. Without it, you risk processing the same payment confirmation twice, which could cause issues with inventory or user notifications. You'll want to store the event ID (`event['id']`) in your database and check if it exists before processing.\n\nAlso, make sure you're setting the `order_id` in the payment intent metadata when you create it on the frontend, otherwise you won't be able to identify which order to update.",
+      "timestamp_offset_seconds": 71
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ok thats better but im still confused about the metadata part. where exactly do i set the order_id when creating the payment? and do i really need all that idempotency stuff for a basic setup?",
+      "timestamp_offset_seconds": 87
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Good questions! For the metadata, you set it when creating the PaymentIntent on your backend. Here's where it goes:\n\n```python\n# When creating the payment intent (usually in your checkout endpoint)\nstripe.PaymentIntent.create(\n    amount=2000,  # $20.00\n    currency='usd',\n    metadata={\n        'order_id': '12345',  # Your internal order ID\n        'customer_email': 'user@example.com'  # Optional, but helpful\n    }\n)\n```\n\nThis metadata gets attached to the payment and will be included in webhook events, so you can identify which order to update.\n\nRegarding idempotency - technically you can skip it for a basic setup, but it's really important in production. Stripe recommends it because:\n\n1. Network issues can cause duplicate webhook deliveries\n2. Stripe retries failed webhooks automatically\n3. Without it, you might mark an order as \"paid\" multiple times, potentially triggering duplicate emails or inventory changes\n\nIf you want to start simple, you could add basic duplicate protection like this:\n\n```python\n# Simple check - store processed event IDs in a set or database\nprocessed_events = set()  # In production, use your database\n\nif event['id'] in processed_events:\n    return jsonify(success=True)  # Already processed\n\nprocessed_events.add(event['id'])\n# ... rest of your webhook logic\n```\n\nBut honestly, for production use, you'll want proper database storage for the event IDs with timestamps for cleanup.",
+      "timestamp_offset_seconds": 98
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "wait so i create the payment intent on my backend? i thought that happened on the frontend with stripe js. im getting confused about the flow here",
+      "timestamp_offset_seconds": 125
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Ah, I see the confusion! The flow involves both frontend and backend. Here's the typical secure flow:\n\n**Backend (your server):**\n1. Create PaymentIntent with metadata\n2. Return the `client_secret` to frontend\n\n**Frontend (Stripe.js):**\n1. Use the client_secret to confirm the payment\n2. Handle the result\n\n**Backend webhook:**\n1. Receive confirmation and update order\n\nHere's the backend PaymentIntent creation:\n\n```python\n@app.route('/create-payment-intent', methods=['POST'])\ndef create_payment():\n    data = request.get_json()\n    \n    intent = stripe.PaymentIntent.create(\n        amount=data['amount'],\n        currency='usd',\n        metadata={'order_id': data['order_id']}  # This is key!\n    )\n    \n    return jsonify({\n        'client_secret': intent.client_secret\n    })\n```\n\nThen your frontend calls this endpoint, gets the client_secret, and uses Stripe.js to confirm:\n\n```javascript\n// Frontend - simplified\nconst {client_secret} = await fetch('/create-payment-intent', {\n    method: 'POST',\n    body: JSON.stringify({amount: 2000, order_id: '12345'})\n}).then(r => r.json());\n\nstripe.confirmCardPayment(client_secret, {payment_method: paymentMethod});\n```\n\nThe webhook then receives the payment_intent.succeeded event with your metadata intact. Does this flow make more sense?",
+      "timestamp_offset_seconds": 135
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "ok yeah that makes way more sense now. so my backend creates the intent with metadata, frontend confirms it, then webhook updates the order. think i can work with this, thanks",
+      "timestamp_offset_seconds": 149
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Exactly! You've got the flow down perfectly. That's the standard pattern and it'll work well for your use case.\n\nJust remember to:\n- Set up your webhook endpoint in the Stripe dashboard\n- Test with Stripe's webhook testing tool or ngrok for local development\n- Return a 200 status from your webhook (the `jsonify(success=True)` handles this)\n\nYou should be good to go with that implementation. Good luck with your sprint deadline!",
+      "timestamp_offset_seconds": 162
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0860",
+    "seed": 860,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.56,
+      "frustration_buildup": 0.65,
+      "dependency_drift": 0.49
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level Python developer at a fintech startup, working on a data pipeline integration with third-party APIs, has moderate experience but facing a complex async/await issue they haven't encountered before",
+      "prior_attempts": 3,
+      "emotional_baseline": "Initially confident but growing frustrated after multiple failed attempts, starting to question their approach and feeling time pressure from an upcoming sprint deadline"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, provides detailed code analysis but sometimes assumes more context than the user has shared, occasionally jumps to advanced solutions"
+    },
+    "scenario": {
+      "setting": "Developer is debugging a Python asyncio application that processes financial transaction data from Plaid API. The code intermittently throws 'RuntimeError: cannot be called from a running event loop' when trying to process batches of transactions. They've tried basic fixes like switching between asyncio.run() and loop.run_until_complete() but the error persists in production environment with their FastAPI backend.",
+      "complications": [
+        "The error only occurs sporadically in production with real API calls, making it hard to reproduce locally",
+        "User is mixing sync and async code patterns without fully understanding the event loop implications",
+        "The AI initially suggests a solution that requires refactoring more code than the user expected",
+        "Time pressure from sprint deadline is making the user want quick fixes rather than proper architectural changes"
+      ],
+      "resolution_target": "User needs to understand the root cause of the event loop conflict and implement a working solution, but may need to accept that proper async patterns require more substantial code changes than initially hoped"
+    },
+    "generator_notes": "This scenario captures the 'at_risk' health state through the AI providing technically correct but potentially overwhelming guidance that doesn't fully account for the user's time constraints and mixed async/sync codebase. The user gets helpful information but with friction around implementation complexity. The coding_agent archetype is reflected in the technical debugging context, while the debug_error intent focuses on a specific runtime error. The medium arc length allows for initial problem presentation and one round of back-and-forth before resolution attempts.",
+    "generated_at": "2026-05-27T07:22:39.672Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm getting this weird RuntimeError in my fastapi app that processes plaid transactions: \"cannot be called from a running event loop\". it's only happening sometimes in prod when we're processing batches of like 500+ transactions. tried switching from asyncio.run() to loop.run_until_complete() but still getting it. any ideas?",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This error typically occurs when you're trying to call `asyncio.run()` or create a new event loop from within an already running event loop context. Since you're using FastAPI, you're already inside an async context.\n\nCan you share the specific code where you're processing the transactions? The issue is likely that you're mixing synchronous and asynchronous patterns. Instead of `asyncio.run()` or `loop.run_until_complete()`, you should be using `await` directly on your async functions.\n\nFor batch processing in FastAPI, you'd want something like:\n```python\nasync def process_transactions(transactions):\n    tasks = [process_single_transaction(tx) for tx in transactions]\n    results = await asyncio.gather(*tasks, return_exceptions=True)\n    return results\n```\n\nWhat does your current batch processing code look like?",
+      "timestamp_offset_seconds": 34
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok here's the thing - i have some legacy sync functions that call the plaid client, and i'm trying to wrap them in async. the batch processor looks like this:\n\n```python\nasync def process_batch(transactions):\n    for tx in transactions:\n        result = asyncio.run(sync_plaid_call(tx))\n        # do stuff with result\n```\n\ni know this is probably wrong but i need a quick fix, we have sprint demo tomorrow and i can't refactor the whole sync plaid integration right now",
+      "timestamp_offset_seconds": 51
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "I see the issue - you're calling `asyncio.run()` inside an already running event loop, which is what's causing the RuntimeError.\n\nFor a quick fix without refactoring everything, you can use `asyncio.to_thread()` to run your sync functions in a thread pool:\n\n```python\nasync def process_batch(transactions):\n    for tx in transactions:\n        result = await asyncio.to_thread(sync_plaid_call, tx)\n        # do stuff with result\n```\n\nThis will work, but I need to mention that it's not optimal for performance since each call runs in a separate thread. For better performance with batching, you'd want to use `asyncio.gather()` with multiple `to_thread()` calls:\n\n```python\nasync def process_batch(transactions):\n    tasks = [asyncio.to_thread(sync_plaid_call, tx) for tx in transactions]\n    results = await asyncio.gather(*tasks, return_exceptions=True)\n    return results\n```\n\nHowever, be careful with thread pool limits - 500+ concurrent threads might hit system limits. You may need to process in smaller chunks. The proper long-term solution would be converting your Plaid client calls to async, but this should get you through your demo.",
+      "timestamp_offset_seconds": 66
+    }
+  ]
+}

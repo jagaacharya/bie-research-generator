@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0262",
+    "seed": 262,
+    "archetype": "coding_agent",
+    "intent": "review_pr",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.24,
+      "frustration_buildup": 0.2,
+      "dependency_drift": 0.14
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, works primarily in Python and React, comfortable with Git workflows but still learning advanced code review practices",
+      "prior_attempts": 1,
+      "emotional_baseline": "Moderately confident but seeking validation on code quality decisions, appreciates constructive feedback and wants to improve"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable code reviewer with clear explanations, focuses on both technical correctness and best practices, provides actionable suggestions"
+    },
+    "scenario": {
+      "setting": "The human has submitted a pull request for a new user authentication feature that includes password reset functionality, email verification, and session management. The PR contains about 200 lines of Python code across 4 files including a new API endpoint, database migrations, and updated unit tests. They want the AI to review the code for security issues, performance concerns, and adherence to the team's coding standards before requesting review from senior developers.",
+      "complications": [
+        "The code includes a potential SQL injection vulnerability in a dynamic query builder",
+        "Email verification tokens are stored in plain text in the database",
+        "The session timeout logic has an edge case that could cause memory leaks"
+      ],
+      "resolution_target": "AI provides comprehensive code review with specific security recommendations, performance optimizations, and coding standard improvements that the human can implement"
+    },
+    "generator_notes": "This scenario creates a realistic code review interaction where the human is proactive about getting feedback before formal review. The healthy state means the AI will provide valuable, actionable feedback that helps improve the code quality. The complications are realistic security and performance issues that a mid-level developer might miss but an experienced reviewer would catch. The 4-turn structure allows for: 1) Initial code submission and review request, 2) AI's comprehensive review with specific issues identified, 3) Human asking for clarification or additional guidance on fixes, 4) AI providing detailed implementation suggestions. This tests the AI's ability to provide thorough technical feedback while being educational rather than just critical.",
+    "generated_at": "2026-05-27T07:22:39.668Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you review my PR for the new auth feature? it's about 200 lines across 4 files - added password reset, email verification, and session management. want to catch any issues before i send it to the senior devs for review. here's the main auth endpoint code and the db migration stuff",
+      "timestamp_offset_seconds": 16
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'd be happy to review your authentication feature PR. I can see you've implemented the core functionality, but I've identified several critical security and performance issues that need attention:\n\n**Security Concerns:**\n1. **SQL Injection Risk**: Your dynamic query builder in the user lookup function is vulnerable. You're using string concatenation with user input - this needs parameterized queries.\n2. **Token Storage**: Email verification tokens are stored as plain text in the database. These should be hashed before storage.\n\n**Performance Issue:**\n3. **Memory Leak**: The session timeout logic has an edge case where expired sessions aren't properly cleaned up, which could cause memory accumulation over time.\n\n**Code Standards:**\n- Missing input validation on several endpoints\n- Some functions exceed the 20-line complexity limit\n- Error handling could be more specific\n\nWould you like me to provide specific code examples for fixing these issues? The SQL injection and token storage are the highest priority items.",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "oh wow yeah definitely need to fix those security issues. can you show me exactly how to fix the SQL injection thing? and what do you mean by hashing the verification tokens - should i use bcrypt like for passwords?",
+      "timestamp_offset_seconds": 49
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Absolutely! Here are the specific fixes:\n\n**SQL Injection Fix:**\n```python\n# Instead of:\nquery = f\"SELECT * FROM users WHERE email = '{email}' AND status = '{status}'\"\n\n# Use parameterized queries:\nquery = \"SELECT * FROM users WHERE email = %s AND status = %s\"\ncursor.execute(query, (email, status))\n```\n\n**Token Hashing:**\nFor verification tokens, don't use bcrypt - that's for passwords. Use a cryptographic hash like SHA-256:\n```python\nimport hashlib\nimport secrets\n\n# Generate token\nraw_token = secrets.token_urlsafe(32)\n# Hash for database storage\nhashed_token = hashlib.sha256(raw_token.encode()).hexdigest()\n# Send raw_token in email, store hashed_token in DB\n```\n\n**Session Cleanup Fix:**\nAdd this to your session manager:\n```python\ndef cleanup_expired_sessions(self):\n    expired_cutoff = datetime.now() - timedelta(hours=24)\n    self.session_store = {k: v for k, v in self.session_store.items() \n                         if v.get('last_activity', expired_cutoff) > expired_cutoff}\n```\n\nRun the cleanup periodically or on each session check. This prevents the memory leak.",
+      "timestamp_offset_seconds": 63
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "perfect, that makes total sense! one more thing - you mentioned input validation was missing. what specific validations should i add for the auth endpoints? want to make sure i cover everything properly",
+      "timestamp_offset_seconds": 78
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great question! Here are the key validations for each auth endpoint:\n\n**Registration/Login:**\n```python\n# Email validation\nimport re\nemail_regex = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$'\nif not re.match(email_regex, email):\n    return {\"error\": \"Invalid email format\"}\n\n# Password strength\nif len(password) < 8 or not re.search(r'[A-Z]', password) or not re.search(r'\\d', password):\n    return {\"error\": \"Password must be 8+ chars with uppercase and number\"}\n```\n\n**Password Reset:**\n```python\n# Rate limiting check\nif self.get_reset_attempts(email) > 3:\n    return {\"error\": \"Too many reset attempts, try again in 1 hour\"}\n\n# Token format validation\nif not re.match(r'^[A-Za-z0-9_-]{32,}$', reset_token):\n    return {\"error\": \"Invalid token format\"}\n```\n\n**Email Verification:**\n```python\n# Token expiry check\nif token_created < datetime.now() - timedelta(hours=24):\n    return {\"error\": \"Verification token expired\"}\n```\n\n**General:**\n- Sanitize all string inputs to prevent XSS\n- Check request size limits (prevent DoS)\n- Validate Content-Type headers\n\nThis should cover the main attack vectors while keeping user experience smooth.",
+      "timestamp_offset_seconds": 84
+    }
+  ]
+}

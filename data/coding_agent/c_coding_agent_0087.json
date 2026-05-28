@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0087",
+    "seed": 87,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.14,
+      "frustration_buildup": 0.22,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, comfortable with Python and JavaScript but exploring Rust for performance-critical microservices",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly impatient when stuck on implementation details but appreciates clear explanations"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, provides working code with clear explanations of design choices and potential optimizations"
+    },
+    "scenario": {
+      "setting": "The user is implementing a rate limiter component for their company's API gateway. They need to create a token bucket algorithm in Rust that can handle high throughput while maintaining thread safety. The component will be integrated into an existing microservice architecture that processes financial transactions.",
+      "complications": [
+        "The rate limiter must support different rate limits per API key",
+        "Memory usage needs to be bounded even with thousands of concurrent API keys",
+        "The implementation should gracefully handle clock adjustments and system time changes"
+      ],
+      "resolution_target": "User receives a complete, production-ready Rust implementation with proper error handling and performance considerations"
+    },
+    "generator_notes": "This scenario targets a healthy interaction where the coding agent successfully delivers what the user needs. The user has some Rust experience but needs guidance on advanced concurrency patterns. The two-turn structure allows for: (1) initial request with requirements, (2) follow-up question about a specific implementation detail or optimization. The fintech context adds realistic constraints around performance and reliability that justify the technical complexity.",
+    "generated_at": "2026-05-27T07:22:39.666Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "need help implementing a token bucket rate limiter in rust for our api gateway. requirements: different limits per api key, handle high throughput with thread safety, bounded memory even with thousands of keys, and resilient to clock changes. this is for financial txn processing so perf matters",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Here's a production-ready token bucket rate limiter implementation that meets your requirements:\n\n```rust\nuse std::collections::HashMap;\nuse std::sync::{Arc, RwLock};\nuse std::time::{Duration, Instant};\nuse tokio::time;\n\n#[derive(Clone)]\npub struct TokenBucket {\n    capacity: u32,\n    tokens: f64,\n    refill_rate: f64, // tokens per second\n    last_refill: Instant,\n}\n\nimpl TokenBucket {\n    fn new(capacity: u32, refill_rate: f64) -> Self {\n        Self {\n            capacity,\n            tokens: capacity as f64,\n            refill_rate,\n            last_refill: Instant::now(),\n        }\n    }\n    \n    fn try_consume(&mut self, tokens: u32) -> bool {\n        self.refill();\n        \n        if self.tokens >= tokens as f64 {\n            self.tokens -= tokens as f64;\n            true\n        } else {\n            false\n        }\n    }\n    \n    fn refill(&mut self) {\n        let now = Instant::now();\n        let elapsed = now.duration_since(self.last_refill).as_secs_f64();\n        \n        // Handle clock adjustments - if time went backwards, reset\n        if elapsed < 0.0 {\n            self.last_refill = now;\n            return;\n        }\n        \n        let tokens_to_add = elapsed * self.refill_rate;\n        self.tokens = (self.tokens + tokens_to_add).min(self.capacity as f64);\n        self.last_refill = now;\n    }\n}\n\npub struct RateLimiter {\n    buckets: Arc<RwLock<HashMap<String, TokenBucket>>>,\n    default_capacity: u32,\n    default_refill_rate: f64,\n    max_keys: usize,\n}\n\nimpl RateLimiter {\n    pub fn new(default_capacity: u32, default_refill_rate: f64, max_keys: usize) -> Self {\n        Self {\n            buckets: Arc::new(RwLock::new(HashMap::new())),\n            default_capacity,\n            default_refill_rate,\n            max_keys,\n        }\n    }\n    \n    pub fn check_rate_limit(&self, api_key: &str, tokens: u32) -> Result<bool, &'static str> {\n        // Fast path: try read lock first\n        {\n            let buckets = self.buckets.read().map_err(|_| \"Lock poisoned\")?;\n            if let Some(bucket) = buckets.get(api_key) {\n                drop(buckets);\n                let mut buckets = self.buckets.write().map_err(|_| \"Lock poisoned\")?;\n                if let Some(bucket) = buckets.get_mut(api_key) {\n                    return Ok(bucket.try_consume(tokens));\n                }\n            }\n        }\n        \n        // Slow path: create new bucket\n        let mut buckets = self.buckets.write().map_err(|_| \"Lock poisoned\")?;\n        \n        // Memory bound enforcement\n        if buckets.len() >= self.max_keys && !buckets.contains_key(api_key) {\n            return Err(\"Rate limiter at capacity\");\n        }\n        \n        let bucket = buckets.entry(api_key.to_string())\n            .or_insert_with(|| TokenBucket::new(self.default_capacity, self.default_refill_rate));\n            \n        Ok(bucket.try_consume(tokens))\n    }\n    \n    // Cleanup method to remove stale buckets\n    pub fn cleanup_stale_buckets(&self, max_idle: Duration) -> Result<usize, &'static str> {\n        let mut buckets = self.buckets.write().map_err(|_| \"Lock poisoned\")?;\n        let now = Instant::now();\n        let initial_count = buckets.len();\n        \n        buckets.retain(|_, bucket| {\n            now.duration_since(bucket.last_refill) < max_idle\n        });\n        \n        Ok(initial_count - buckets.len())\n    }\n}\n```\n\nKey design decisions:\n- Uses `Instant` instead of system time to handle clock adjustments\n- RwLock for high read concurrency with occasional writes for new keys  \n- Bounded memory via `max_keys` limit\n- Cleanup method to prevent memory leaks from idle keys\n- Fast path optimization for existing buckets\n\nFor fintech workloads, consider running cleanup every few minutes and setting `max_keys` based on your memory budget.",
+      "timestamp_offset_seconds": 40
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "looks solid but concerned about the double lock acquisition in check_rate_limit - could that cause contention under high load? also what about the cleanup method, should that run automatically or manual trigger?",
+      "timestamp_offset_seconds": 52
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good catches! The double lock is indeed a contention risk. Here's an optimized version:\n\n```rust\npub fn check_rate_limit(&self, api_key: &str, tokens: u32) -> Result<bool, &'static str> {\n    let mut buckets = self.buckets.write().map_err(|_| \"Lock poisoned\")?;\n    \n    // Memory bound check before insertion\n    if buckets.len() >= self.max_keys && !buckets.contains_key(api_key) {\n        return Err(\"Rate limiter at capacity\");\n    }\n    \n    let bucket = buckets.entry(api_key.to_string())\n        .or_insert_with(|| TokenBucket::new(self.default_capacity, self.default_refill_rate));\n        \n    Ok(bucket.try_consume(tokens))\n}\n```\n\nSingle write lock eliminates the race condition and reduces contention. The trade-off is slightly higher lock hold time, but for fintech workloads this is usually preferable to potential deadlocks.\n\nFor cleanup, I'd recommend automatic background cleanup:\n\n```rust\nimpl RateLimiter {\n    pub fn start_background_cleanup(self: Arc<Self>, interval: Duration, max_idle: Duration) {\n        let limiter = Arc::clone(&self);\n        tokio::spawn(async move {\n            let mut cleanup_interval = time::interval(interval);\n            loop {\n                cleanup_interval.tick().await;\n                if let Ok(cleaned) = limiter.cleanup_stale_buckets(max_idle) {\n                    if cleaned > 0 {\n                        tracing::debug!(\"Cleaned {} stale rate limit buckets\", cleaned);\n                    }\n                }\n            }\n        });\n    }\n}\n```\n\nUsage:\n```rust\nlet limiter = Arc::new(RateLimiter::new(1000, 100.0, 50000));\nlimiter.start_background_cleanup(Duration::from_secs(300), Duration::from_secs(3600));\n```\n\nThis runs cleanup every 5 minutes, removing buckets idle for over 1 hour. For high-frequency trading systems, you might want more aggressive cleanup (every 60s, idle threshold 10 minutes).",
+      "timestamp_offset_seconds": 66
+    }
+  ]
+}

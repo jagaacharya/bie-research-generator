@@ -1,0 +1,62 @@
+{
+  "spec": {
+    "conversation_id": "c_internal_copilot_0641",
+    "seed": 641,
+    "archetype": "internal_copilot",
+    "intent": "code_review",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.06,
+      "frustration_buildup": 0.22,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Senior software engineer at a fintech startup, 8 years experience in Python and JavaScript, working on a payment processing microservice",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to upcoming sprint deadline but generally confident in their coding abilities"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, offering specific actionable feedback with clear explanations of potential issues and best practices"
+    },
+    "scenario": {
+      "setting": "The engineer has just finished implementing a new API endpoint for processing recurring payment subscriptions. The code includes input validation, database transactions, error handling, and integration with a third-party payment gateway (Stripe). They want a thorough review before submitting the pull request, particularly focusing on security considerations and edge cases since this handles sensitive financial data.",
+      "complications": [
+        "The code contains a subtle race condition in the transaction handling that could lead to duplicate charges",
+        "Input validation is missing for certain edge cases with international payment methods"
+      ],
+      "resolution_target": "AI provides comprehensive code review identifying the race condition and validation gaps, with specific suggestions for fixes and security improvements"
+    },
+    "generator_notes": "This scenario represents a healthy internal copilot interaction where the AI successfully identifies real technical issues and provides actionable feedback. The 2-turn structure allows for: (1) human presenting code for review, (2) AI providing detailed analysis and recommendations. The fintech context adds appropriate stakes for thorough review. The complications are realistic technical issues that experienced developers might miss but an AI code reviewer should catch. The healthy state means the AI will be helpful and the human will be satisfied with the quality of feedback received.\"",
+    "generated_at": "2026-05-27T04:30:29.891Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you review this subscription endpoint code before i submit the PR? it's handling recurring payments so want to make sure i didn't miss anything security-wise\n\n```python\ndef create_subscription(user_id, plan_id, payment_method_id):\n    # Validate inputs\n    if not user_id or not plan_id or not payment_method_id:\n        raise ValueError(\"Missing required parameters\")\n    \n    # Get plan details\n    plan = Plan.query.get(plan_id)\n    if not plan or not plan.active:\n        raise ValueError(\"Invalid plan\")\n    \n    # Start transaction\n    with db.session.begin():\n        # Check if user already has active subscription\n        existing = Subscription.query.filter_by(\n            user_id=user_id, status='active'\n        ).first()\n        \n        if existing:\n            raise ValueError(\"User already has active subscription\")\n        \n        # Create Stripe subscription\n        stripe_sub = stripe.Subscription.create(\n            customer=user_id,\n            items=[{'price': plan.stripe_price_id}],\n            default_payment_method=payment_method_id,\n            expand=['latest_invoice.payment_intent']\n        )\n        \n        # Create local subscription record\n        subscription = Subscription(\n            user_id=user_id,\n            plan_id=plan_id,\n            stripe_subscription_id=stripe_sub.id,\n            status='active'\n        )\n        \n        db.session.add(subscription)\n        db.session.commit()\n        \n    return subscription\n```",
+      "timestamp_offset_seconds": 17
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I see several critical issues in this subscription code that need addressing before production:\n\n**Race Condition (Critical):**\nThe check for existing subscriptions happens outside the database transaction, creating a race condition. Two concurrent requests could both pass the `existing` check and create duplicate subscriptions. Move this check inside the transaction and use `SELECT FOR UPDATE`:\n\n```python\nwith db.session.begin():\n    existing = Subscription.query.filter_by(\n        user_id=user_id, status='active'\n    ).with_for_update().first()\n```\n\n**Input Validation Gaps:**\n- `user_id` should be validated as a valid UUID/integer format\n- `payment_method_id` needs format validation (pm_xxx for Stripe)\n- Missing validation for international payment methods - some regions have specific requirements\n\n**Error Handling Issues:**\n- Stripe API calls can fail after your DB transaction starts, leaving orphaned records\n- No rollback mechanism if Stripe succeeds but local DB fails\n- Consider implementing idempotency keys for Stripe calls\n\n**Security Recommendations:**\n- Add rate limiting per user to prevent subscription spam\n- Log all subscription creation attempts for audit trails\n- Validate that the payment_method belongs to the user\n\n**Suggested Fix Pattern:**\n```python\n# Generate idempotency key\nidempotency_key = f\"sub_{user_id}_{int(time.time())}\"\n\n# Move Stripe call outside transaction, use idempotency\nstripe_sub = stripe.Subscription.create(\n    # ... your params\n    idempotency_key=idempotency_key\n)\n\n# Then do DB work with proper locking\n```\n\nWant me to elaborate on any of these points?",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ah good catch on the race condition - totally missed that. the idempotency key approach makes sense too. quick question though - for the payment method validation, what specific format checks should i be doing beyond just checking if it starts with pm_? and any particular international edge cases i should watch for?",
+      "timestamp_offset_seconds": 57
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "For payment method validation:\n\n**Format Checks:**\n```python\n# Stripe payment methods follow specific patterns\nif not re.match(r'^pm_[a-zA-Z0-9]{24}$', payment_method_id):\n    raise ValueError(\"Invalid payment method format\")\n\n# Also validate it exists and belongs to the customer\nstripe_pm = stripe.PaymentMethod.retrieve(payment_method_id)\nif stripe_pm.customer != user_id:\n    raise ValueError(\"Payment method doesn't belong to user\")\n```\n\n**International Edge Cases to Handle:**\n\n1. **SEPA Direct Debit (EU)** - requires 14-day advance notice for first payment, can't be used for immediate subscriptions\n2. **Indian cards** - may need additional authentication steps, check if `payment_method.card.checks.cvc_check` passed\n3. **Brazilian cards** - often require CPF validation, Stripe stores this in `payment_method.billing_details.tax_id`\n4. **3D Secure requirements** - EU/UK cards may require SCA, check `latest_invoice.payment_intent.next_action`\n\n**Practical Implementation:**\n```python\n# Check payment method capabilities\nif stripe_pm.type == 'sepa_debit':\n    # Delay first charge by 14 days\n    stripe_sub = stripe.Subscription.create(\n        # ... other params\n        billing_cycle_anchor=int(time.time()) + (14 * 24 * 60 * 60)\n    )\nelif stripe_pm.type == 'card' and stripe_pm.card.country in ['IN', 'BR']:\n    # Additional validation checks\n    if not stripe_pm.card.checks.cvc_check == 'pass':\n        raise ValueError(\"Card validation failed\")\n```\n\nAlso consider adding a `supported_payment_methods` allowlist in your config - easier to maintain than hardcoding business rules for every country.",
+      "timestamp_offset_seconds": 70
+    }
+  ]
+}

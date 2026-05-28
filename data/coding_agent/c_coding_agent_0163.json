@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0163",
+    "seed": 163,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.46,
+      "frustration_buildup": 0.55,
+      "dependency_drift": 0.41
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level backend developer at a fintech startup, 4 years experience with Python/Django, recently tasked with modernizing legacy authentication system",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially confident but growing anxious about timeline pressures and potential security implications of the migration"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, provides detailed code examples but sometimes assumes more context than the user has established"
+    },
+    "scenario": {
+      "setting": "Developer is migrating their company's user authentication system from custom JWT implementation to OAuth 2.0 with PKCE. They have a working local setup but are struggling with production deployment configuration, specifically around refresh token rotation and session management. The migration affects 50k+ active users and must maintain backward compatibility during rollout.",
+      "complications": [
+        "Production environment has different CORS policies than local development",
+        "Legacy mobile app clients don't support PKCE extension properly",
+        "Database schema changes required for new token storage conflict with existing user session data"
+      ],
+      "resolution_target": "User gets partial guidance on OAuth implementation but encounters friction around production-specific configuration details that require more context than initially provided"
+    },
+    "generator_notes": "This scenario creates natural friction through the complexity gap between development and production OAuth deployments. The 'at_risk' health state manifests as the AI providing technically sound advice that doesn't fully account for the user's specific production constraints. The medium arc length allows for initial problem statement, one round of AI guidance with gaps, and user clarification/frustration. The coding_agent archetype fits well with OAuth migration complexity, and migrate_pattern intent aligns with the authentication system modernization challenge.\"",
+    "generated_at": "2026-05-27T07:22:39.667Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, struggling with oauth2 + pkce migration in production. got it working locally but prod deployment is failing on token refresh. legacy jwt system worked fine but need to modernize for compliance. mobile clients are throwing cors errors and refresh token rotation isn't working properly. any ideas?",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you troubleshoot the OAuth 2.0 with PKCE migration. Let's address the main issues:\n\nFor CORS errors with mobile clients:\n```python\n# In your Django settings.py\nCORS_ALLOWED_ORIGINS = [\n    \"https://yourdomain.com\",\n    \"https://api.yourdomain.com\",\n]\nCORS_ALLOW_CREDENTIALS = True\nCORS_ALLOWED_HEADERS = [\n    'authorization',\n    'content-type',\n    'x-requested-with',\n]\n```\n\nFor refresh token rotation, implement this pattern:\n```python\ndef refresh_access_token(refresh_token):\n    # Validate current refresh token\n    if not validate_refresh_token(refresh_token):\n        raise InvalidTokenError()\n    \n    # Generate new tokens\n    new_access_token = generate_access_token(user_id)\n    new_refresh_token = generate_refresh_token(user_id)\n    \n    # Store new refresh token, invalidate old one\n    store_refresh_token(new_refresh_token)\n    invalidate_refresh_token(refresh_token)\n    \n    return {\n        'access_token': new_access_token,\n        'refresh_token': new_refresh_token\n    }\n```\n\nWhat specific error messages are you seeing in production? Also, are you using a particular OAuth library like Authlib or Django OAuth Toolkit?",
+      "timestamp_offset_seconds": 38
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "the cors config looks standard but our mobile app is legacy - built 2 years ago and doesn't actually support pkce properly. it's sending code_challenge but not code_verifier on token exchange. also our prod has different subdomain setup than local (api.company.com vs localhost:8000) and the redirect URIs are getting rejected. \n\nusing django-oauth-toolkit. error is \"invalid_client\" on the token endpoint even though client_id is correct",
+      "timestamp_offset_seconds": 58
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Ah, this is a common issue with legacy mobile clients and subdomain mismatches. Here's how to handle it:\n\n**For the PKCE compatibility issue with legacy mobile apps:**\n```python\n# In your OAuth application settings\nfrom oauth2_provider.models import Application\n\n# Create a separate OAuth application for legacy clients\nlegacy_app = Application.objects.create(\n    name=\"Legacy Mobile App\",\n    client_type=Application.CLIENT_PUBLIC,\n    authorization_grant_type=Application.GRANT_AUTHORIZATION_CODE,\n    skip_authorization=True,  # For trusted first-party apps\n)\n\n# In your token endpoint, conditionally require PKCE\nclass CustomTokenView(TokenView):\n    def post(self, request, *args, **kwargs):\n        client_id = request.POST.get('client_id')\n        app = Application.objects.get(client_id=client_id)\n        \n        # Skip PKCE validation for legacy clients\n        if app.name == \"Legacy Mobile App\":\n            request.POST = request.POST.copy()\n            request.POST['code_verifier'] = 'legacy_bypass'\n        \n        return super().post(request, *args, **kwargs)\n```\n\n**For the redirect URI issue:**\n```python\n# Make sure your OAuth application has both URIs registered\nREDIRECT_URIS = [\n    \"http://localhost:8000/auth/callback/\",  # Development\n    \"https://api.company.com/auth/callback/\", # Production\n    \"myapp://oauth/callback\",  # Mobile deep link\n]\n```\n\nThe \"invalid_client\" error usually means the client_id doesn't match or the redirect_uri isn't registered. Can you verify your production OAuth application configuration in Django admin?",
+      "timestamp_offset_seconds": 72
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "wait this doesn't make sense. you're telling me to bypass pkce for legacy clients but that defeats the whole point of the migration - we need pkce for security compliance. also the custom token view approach seems hacky and might break with future django-oauth-toolkit updates. \n\nthe real issue is our prod environment uses a load balancer with different ssl termination than local. the redirect_uri validation is failing because the actual callback url structure is different. plus we have 50k active users and can't just \"create separate apps\" without affecting existing sessions",
+      "timestamp_offset_seconds": 92
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "You're absolutely right - bypassing PKCE defeats the security purpose and the separate app approach would disrupt existing users. Let me address the actual production infrastructure issues:\n\n**For load balancer SSL termination affecting redirect URIs:**\n```python\n# In your Django settings for production\nSECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')\nUSE_TZ = True\n\n# Custom redirect URI validation to handle load balancer forwarding\nfrom oauth2_provider.oauth2_validators import OAuth2Validator\n\nclass CustomOAuth2Validator(OAuth2Validator):\n    def validate_redirect_uri(self, client_id, redirect_uri, request, *args, **kwargs):\n        # Handle load balancer forwarded URIs\n        if request.META.get('HTTP_X_FORWARDED_PROTO') == 'https':\n            # Normalize the redirect_uri to account for proxy forwarding\n            normalized_uri = redirect_uri.replace('http://', 'https://')\n            return super().validate_redirect_uri(client_id, normalized_uri, request, *args, **kwargs)\n        return super().validate_redirect_uri(client_id, redirect_uri, request, *args, **kwargs)\n\n# In settings.py\nOAUTH2_PROVIDER = {\n    'OAUTH2_VALIDATOR_CLASS': 'your_app.validators.CustomOAuth2Validator',\n}\n```\n\nFor the legacy mobile PKCE issue - you'll need to update the mobile app to properly send code_verifier. There's no secure workaround that maintains compliance.\n\nWhat's your current database migration strategy for the 50k users? Are you planning a gradual rollout or maintaining dual authentication temporarily?",
+      "timestamp_offset_seconds": 100
+    }
+  ]
+}

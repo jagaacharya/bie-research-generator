@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_internal_copilot_0993",
+    "seed": 993,
+    "archetype": "internal_copilot",
+    "intent": "data_query",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.49,
+      "frustration_buildup": 0.52,
+      "dependency_drift": 0.51
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level marketing analyst at a B2B software company, 3 years experience, working remotely from Denver. Comfortable with basic analytics tools but struggles with complex SQL queries and advanced data visualization.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Mildly stressed about an upcoming quarterly review presentation. Feeling pressure to demonstrate data-driven insights but uncertain about methodology. Generally patient but becomes terse when technical explanations are overly complex."
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Professional data assistant with technical expertise. Provides structured responses but sometimes assumes higher technical knowledge than user possesses."
+    },
+    "scenario": {
+      "setting": "Employee is preparing a quarterly marketing performance analysis for next week's leadership meeting. They need to extract customer acquisition cost (CAC) trends from their company's Salesforce and HubSpot data, but the standard dashboard reports don't provide the granular breakdown they need. They're using the company's internal AI copilot to help construct the right data queries and interpret results.",
+      "complications": [
+        "The AI provides technically accurate SQL syntax but uses field names that don't exactly match the user's database schema",
+        "Initial query results show unexpected data anomalies that require interpretation and troubleshooting",
+        "Time pressure creates impatience when the AI's explanations become too detailed or theoretical"
+      ],
+      "resolution_target": "User gets a working approach to extract the needed CAC data, but with some remaining uncertainty about data quality issues that will require follow-up with the data team."
+    },
+    "generator_notes": "This scenario creates natural friction through technical misalignment rather than AI failure. The moderate AI capability means it can provide solid technical guidance but may not perfectly match the user's specific environment or skill level. The 'at_risk' health state manifests as partial success - the user gets actionable help but leaves with unresolved concerns about data accuracy. The 3-turn limit requires focused, goal-oriented exchanges where each turn builds toward the resolution while maintaining realistic technical obstacles.",
+    "generated_at": "2026-05-27T04:30:29.894Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help pulling CAC data for q3 review next week. our standard dashboards dont break it down by channel and acquisition month like leadership wants. can you help me write a query that pulls from both salesforce and hubspot to get customer acquisition costs with those breakdowns?",
+      "timestamp_offset_seconds": 21
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you create a query to analyze customer acquisition costs with channel and monthly breakdowns. Here's a SQL approach that combines Salesforce opportunity data with HubSpot marketing attribution:\n\n```sql\nSELECT \n    hs.utm_source as acquisition_channel,\n    DATE_TRUNC('month', sf.created_date) as acquisition_month,\n    COUNT(sf.opportunity_id) as customers_acquired,\n    SUM(hs.marketing_spend) as total_marketing_spend,\n    SUM(hs.marketing_spend) / COUNT(sf.opportunity_id) as cac_per_customer\nFROM salesforce.opportunities sf\nJOIN hubspot.contacts hs ON sf.contact_id = hs.contact_id\nWHERE sf.stage_name = 'Closed Won'\n    AND sf.created_date >= '2024-07-01'\n    AND sf.created_date <= '2024-09-30'\nGROUP BY hs.utm_source, DATE_TRUNC('month', sf.created_date)\nORDER BY acquisition_month, acquisition_channel;\n```\n\nThis query assumes standard field naming conventions. You may need to adjust field names based on your specific schema configuration.",
+      "timestamp_offset_seconds": 28
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok tried this but getting errors - we dont have utm_source in hubspot, its called 'original_source_type' and the marketing spend isnt tracked per contact like that. also our sf table is called 'opportunity' not 'opportunities'. can you fix this and maybe suggest a different approach for the spend calculation?",
+      "timestamp_offset_seconds": 48
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Got it, let me adjust for your schema. Here's a revised approach using your actual field names:\n\n```sql\nSELECT \n    hs.original_source_type as acquisition_channel,\n    DATE_TRUNC('month', sf.created_date) as acquisition_month,\n    COUNT(sf.opportunity_id) as customers_acquired\nFROM salesforce.opportunity sf\nJOIN hubspot.contacts hs ON sf.contact_id = hs.contact_id\nWHERE sf.stage_name = 'Closed Won'\n    AND sf.created_date >= '2024-07-01'\n    AND sf.created_date <= '2024-09-30'\nGROUP BY hs.original_source_type, DATE_TRUNC('month', sf.created_date)\nORDER BY acquisition_month, acquisition_channel;\n```\n\nFor marketing spend, you'll likely need to join with a separate campaigns or marketing_spend table. Do you have access to campaign-level spend data in either system? Alternatively, if you have monthly marketing budgets allocated by channel, we could create a separate lookup table to map spend to acquisition channels and calculate blended CAC rates.",
+      "timestamp_offset_seconds": 57
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "this runs but the numbers look weird - showing like 847 customers for organic search in july which seems way too high. also getting some null values for original_source_type. should i be worried about data quality here or is this normal? i need to present this data confidently next week",
+      "timestamp_offset_seconds": 75
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Those numbers do warrant investigation before your presentation. A few potential issues to check:\n\n1. **Duplicate counting**: The join might be creating multiple records per opportunity if contacts have multiple touchpoints. Try adding `DISTINCT sf.opportunity_id` in your COUNT function.\n\n2. **Attribution timing**: 847 organic customers could be inflated if you're catching opportunities that were influenced by organic search but not directly acquired through it. Check if `original_source_type` represents first-touch or last-touch attribution.\n\n3. **NULL values**: These typically indicate contacts created before source tracking was implemented or through direct data imports. You might want to filter these out with `WHERE hs.original_source_type IS NOT NULL`.\n\nI'd recommend running a quick validation query to compare your totals against known benchmarks, and consider reaching out to your data team to confirm the attribution methodology. For your presentation, you may want to include a data quality disclaimer and focus on month-over-month trends rather than absolute numbers until you can verify the accuracy.",
+      "timestamp_offset_seconds": 84
+    }
+  ]
+}

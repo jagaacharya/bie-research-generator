@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0955",
+    "seed": 955,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.15,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Senior software engineer at a fintech startup, 8 years experience with Python and Django, currently leading a team migration from monolithic architecture to microservices",
+      "prior_attempts": 1,
+      "emotional_baseline": "Methodical and detail-oriented, slightly impatient with inefficient processes but appreciates thorough explanations when learning new patterns"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with practical experience, provides concrete examples and considers real-world implementation challenges"
+    },
+    "scenario": {
+      "setting": "The user is refactoring a legacy Django application's authentication system that currently uses custom session management. They need to migrate to a more standard JWT-based authentication pattern to support their new React frontend and mobile app. The current system has accumulated technical debt over 3 years and handles about 50,000 daily active users across their personal finance platform.",
+      "complications": [
+        "Existing user sessions must remain valid during the migration period",
+        "The current system has custom password reset flows that need to be preserved",
+        "Database schema changes need to be backward compatible for gradual rollout"
+      ],
+      "resolution_target": "User receives a clear migration strategy with specific code examples and a phased rollout plan that minimizes user disruption"
+    },
+    "generator_notes": "This scenario focuses on a common enterprise migration challenge where the user needs both technical guidance and strategic planning. The healthy state means the AI should provide comprehensive, actionable advice. The coding_agent archetype suggests the user wants concrete implementation details rather than high-level concepts. The medium arc length allows for initial problem clarification, detailed solution discussion, and follow-up questions about implementation specifics. The migrate_pattern intent is perfectly suited to this JWT authentication migration scenario, which is a real-world pattern many Django developers encounter when modernizing legacy applications.",
+    "generated_at": "2026-05-27T07:22:39.673Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help migrating our django auth system from custom sessions to JWT. we've got 50k DAU and can't afford downtime. current system is 3 years old with lots of custom password reset logic. how do i do this without breaking everything?",
+      "timestamp_offset_seconds": 15
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This is a classic migration challenge. The key is a phased approach that maintains backward compatibility. Here's a strategy:\n\n**Phase 1: Dual Authentication Support**\nAdd JWT alongside your existing session auth without removing the old system:\n\n```python\n# settings.py\nREST_FRAMEWORK = {\n    'DEFAULT_AUTHENTICATION_CLASSES': [\n        'rest_framework_simplejwt.authentication.JWTAuthentication',\n        'django.contrib.auth.backends.SessionAuthentication',  # Keep existing\n    ],\n}\n\n# Custom middleware to handle both\nclass DualAuthMiddleware:\n    def __init__(self, get_response):\n        self.get_response = get_response\n\n    def __call__(self, request):\n        # Try JWT first for API calls\n        if request.path.startswith('/api/'):\n            # JWT handling here\n            pass\n        # Fall back to session auth for web\n        return self.get_response(request)\n```\n\n**Phase 2: Gradual Migration**\nCreate a user flag to track migration status:\n\n```python\n# Add to User model or create profile\nclass UserProfile(models.Model):\n    user = models.OneToOneField(User, on_delete=models.CASCADE)\n    uses_jwt = models.BooleanField(default=False)\n    migrated_at = models.DateTimeField(null=True, blank=True)\n```\n\nFor password resets, what's your current custom flow? That'll determine how we preserve it during migration.",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "our password reset sends a signed token in email that's valid for 24hrs, then we have custom validation that checks user's last password change timestamp and some fraud detection rules. also need to handle our mobile app launch in 2 months - that's driving this whole migration",
+      "timestamp_offset_seconds": 44
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect, that timeline gives us a clean migration path. Your custom password reset logic can stay mostly intact - we'll just modify the token generation.\n\n**Preserving Your Password Reset Flow:**\n\n```python\n# Keep your existing reset view, just modify token handling\nclass CustomPasswordResetView(APIView):\n    def post(self, request):\n        email = request.data.get('email')\n        user = User.objects.get(email=email)\n        \n        # Your existing fraud detection\n        if self.check_fraud_rules(user):\n            return Response({'error': 'Too many attempts'}, 400)\n        \n        # Generate reset token (keep your 24hr logic)\n        reset_token = self.generate_reset_token(user)\n        \n        # Store in same table you're using now\n        PasswordResetToken.objects.create(\n            user=user,\n            token=reset_token,\n            expires_at=timezone.now() + timedelta(hours=24)\n        )\n        \n        self.send_reset_email(user, reset_token)\n        return Response({'message': 'Reset email sent'})\n```\n\n**Mobile App Strategy:**\nSince mobile launches in 2 months, implement JWT for `/api/` endpoints first:\n\n```python\n# New mobile auth endpoint\nclass MobileAuthView(TokenObtainPairView):\n    def post(self, request):\n        response = super().post(request)\n        if response.status_code == 200:\n            user = User.objects.get(email=request.data['email'])\n            # Mark user as JWT-enabled\n            profile, created = UserProfile.objects.get_or_create(user=user)\n            profile.uses_jwt = True\n            profile.migrated_at = timezone.now()\n            profile.save()\n        return response\n```\n\nWhat's your current session table structure? Need to see if we can run both systems in parallel without conflicts.",
+      "timestamp_offset_seconds": 59
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "we use default django_session table plus a custom UserSession model that tracks device info and last_activity. sounds like your approach keeps existing users on sessions until they actively migrate to JWT?",
+      "timestamp_offset_seconds": 75
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Exactly - that's the safest approach. Existing users stay on sessions until they explicitly move to JWT (like through your mobile app), while new mobile users start with JWT from day one.\n\n**Handling Your UserSession Model:**\n\n```python\n# Extend your existing model to support both auth types\nclass UserSession(models.Model):\n    user = models.ForeignKey(User, on_delete=models.CASCADE)\n    session_key = models.CharField(max_length=40, null=True, blank=True)  # Django session\n    jwt_jti = models.CharField(max_length=255, null=True, blank=True)  # JWT ID\n    device_info = models.JSONField()  # Your existing field\n    last_activity = models.DateTimeField(auto_now=True)\n    auth_type = models.CharField(max_length=10, choices=[('session', 'Session'), ('jwt', 'JWT')])\n    \n    class Meta:\n        indexes = [\n            models.Index(fields=['session_key']),\n            models.Index(fields=['jwt_jti']),\n        ]\n```\n\n**Migration Timeline:**\n- **Week 1-2:** Deploy dual auth support to production\n- **Week 3-4:** Test with internal team on mobile beta\n- **Week 5-6:** Gradual rollout to 10% of web users (optional)\n- **Week 7-8:** Mobile app launch with JWT-only\n- **Month 3+:** Start encouraging web users to migrate\n\n**Rollback Safety:** Since you're keeping both systems, you can instantly revert mobile users to a web session if needed.\n\nWant me to show you the middleware logic for tracking both session types in your UserSession model?",
+      "timestamp_offset_seconds": 89
+    }
+  ]
+}

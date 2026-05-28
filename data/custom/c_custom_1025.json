@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_1025",
+    "seed": 1025,
+    "archetype": "custom",
+    "intent": "domain_specific_action",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.43,
+      "frustration_buildup": 0.51,
+      "dependency_drift": 0.34
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, has been dealing with increasing workload and tight deadlines",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially optimistic but growing impatient, expects technical solutions to work smoothly and becomes frustrated when they don't"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Professional and helpful but occasionally provides incomplete information or requires clarification on technical details"
+    },
+    "scenario": {
+      "setting": "The user is trying to set up automated deployment pipelines for their company's new microservices architecture using AWS CodePipeline and Docker containers. They need to configure environment-specific deployments (dev, staging, production) with proper secret management and rollback capabilities. The user has some DevOps experience but is new to this specific AWS service combination.",
+      "complications": [
+        "The AI provides configuration steps that work for basic setup but misses critical security considerations for production environments",
+        "Environment variable configuration instructions are partially correct but lack details about AWS Secrets Manager integration",
+        "The suggested IAM role permissions are too broad and don't follow least-privilege principles"
+      ],
+      "resolution_target": "User gets a working pipeline setup but realizes they need additional security hardening and seeks clarification on best practices"
+    },
+    "generator_notes": "This scenario creates an 'at_risk' health state where the user receives helpful technical guidance that gets them partially to their goal, but with gaps that create friction and potential security concerns. The AI's moderate capability means it can handle the technical domain but misses some nuanced best practices. The user's prior attempts (2) and growing impatience set up realistic frustration when the solution isn't complete. The medium arc length allows for initial setup guidance, discovery of issues, attempts at clarification, and partial resolution - fitting the 5-turn target where the user gets functional results but with remaining concerns.",
+    "generated_at": "2026-05-27T15:40:45.048Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help setting up codepipeline for our microservices. we have 3 environments (dev/staging/prod) and using docker containers. tried twice already but keep running into issues with secrets and deployment configs. can you walk me through the proper setup?",
+      "timestamp_offset_seconds": 15
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'd be happy to help you set up AWS CodePipeline for your microservices deployment! Here's a step-by-step approach:\n\n1. **Create your pipeline structure:**\n   - Source stage (connected to your Git repo)\n   - Build stage using CodeBuild with Docker\n   - Deploy stages for each environment\n\n2. **For the buildspec.yml:**\n   ```yaml\n   version: 0.2\n   phases:\n     build:\n       commands:\n         - docker build -t $IMAGE_REPO_NAME:$IMAGE_TAG .\n         - docker tag $IMAGE_REPO_NAME:$IMAGE_TAG $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPO_NAME:$IMAGE_TAG\n   ```\n\n3. **Environment variables:** Set up environment-specific variables in each deploy stage. You can use Parameter Store or environment variables in CodeBuild.\n\n4. **IAM roles:** Create a CodePipeline service role and CodeBuild role with permissions for ECR, ECS/EKS, and your deployment targets.\n\nWhat specific part are you getting stuck on?",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "the secrets part is what's killing me. we have db passwords, api keys, etc that need to be different per environment. you mentioned parameter store but how exactly do i integrate that with the pipeline? and what about the iam permissions - last time i gave too broad access and security flagged it",
+      "timestamp_offset_seconds": 42
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good point on the secrets management! Here's how to handle it properly:\n\n**For secrets with Parameter Store:**\n1. Store secrets like `/myapp/dev/db-password`, `/myapp/staging/db-password`, etc.\n2. In your buildspec.yml, reference them:\n   ```yaml\n   env:\n     parameter-store:\n       DB_PASSWORD: /myapp/$ENVIRONMENT/db-password\n       API_KEY: /myapp/$ENVIRONMENT/api-key\n   ```\n\n**For IAM permissions, your CodeBuild role needs:**\n- `ssm:GetParameter` for Parameter Store access\n- `ecr:BatchCheckLayerAvailability`, `ecr:GetDownloadUrlForLayer`, `ecr:BatchGetImage`\n- `ecr:GetAuthorizationToken`\n- Deployment permissions (ECS: `ecs:UpdateService`, `ecs:DescribeServices`)\n\n**Pipeline role needs:**\n- `codebuild:BatchGetBuilds`, `codebuild:StartBuild`\n- S3 access for artifacts\n- Access to your deployment service\n\nYou'll want to set the `ENVIRONMENT` variable in each deploy stage configuration. Are you deploying to ECS, EKS, or something else?",
+      "timestamp_offset_seconds": 55
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "we're using ECS. but wait, you said parameter store but shouldn't we be using secrets manager for actual secrets like db passwords? and those iam permissions still seem pretty broad... what's the difference between the two services and how do i scope the permissions better?",
+      "timestamp_offset_seconds": 84
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "You're absolutely right - AWS Secrets Manager is better for sensitive data like DB passwords! Here's the distinction:\n\n**Secrets Manager vs Parameter Store:**\n- Secrets Manager: Automatic rotation, encryption by default, better for DB passwords, API keys\n- Parameter Store: Configuration values, less sensitive data\n\n**For Secrets Manager integration:**\n```yaml\nenv:\n  secrets-manager:\n    DB_PASSWORD: myapp-dev-db-credentials:password\n    API_KEY: myapp-dev-api-key\n```\n\n**More specific IAM permissions:**\nFor CodeBuild role:\n- `secretsmanager:GetSecretValue` with resource ARN: `arn:aws:secretsmanager:region:account:secret:myapp-*`\n- `ecr:GetAuthorizationToken` (this one has to be broad)\n- `ecr:BatchCheckLayerAvailability` on specific repos: `arn:aws:ecr:region:account:repository/myapp-*`\n\nFor ECS deployment:\n- `ecs:UpdateService` on specific services: `arn:aws:ecs:region:account:service/cluster-name/service-name`\n- `ecs:DescribeServices` on the same services\n\nYou can use condition keys like `StringEquals` with environment tags to further restrict access. Does this help clarify the security approach?",
+      "timestamp_offset_seconds": 97
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ok this is getting clearer. got the pipeline running and secrets are pulling correctly. but now i'm worried about rollbacks - if something breaks in prod, how do i quickly revert? and is there a way to do blue/green or at least some safety checks before fully deploying to prod?",
+      "timestamp_offset_seconds": 123
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Great question! For production safety, you have several options:\n\n**Rollback strategies:**\n1. **ECS Service rollback:** ECS can automatically rollback failed deployments if you enable `enableExecuteCommand` and set deployment configuration with `minimumHealthyPercent`\n2. **Pipeline-level:** Keep previous task definition ARNs and create a simple rollback pipeline that redeploys the previous version\n3. **Manual:** Use AWS CLI to update service to previous task definition revision\n\n**Blue/Green with CodeDeploy:**\nAdd a CodeDeploy stage to your pipeline:\n- Set deployment type to `ECS Blue/Green`\n- Configure automatic rollback on CloudWatch alarms\n- Set traffic shifting (e.g., 10% for 5 minutes, then 100%)\n\n**Safety checks:**\n- Add manual approval stage before prod deployment\n- Set up CloudWatch alarms on key metrics (error rate, response time)\n- Use CodeDeploy hooks for health checks during deployment\n\n**Quick setup:** In your pipeline, add a deploy action with `CodeDeployToECS` provider and configure the appspec.yml for blue/green deployment configuration.\n\nThe blue/green approach gives you the safest rollback - just shifts traffic back to the previous version instantly. Would you like me to detail the CodeDeploy configuration?",
+      "timestamp_offset_seconds": 133
+    }
+  ]
+}

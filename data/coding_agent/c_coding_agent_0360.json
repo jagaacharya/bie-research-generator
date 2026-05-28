@@ -1,0 +1,50 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0360",
+    "seed": 360,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.25
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on modernizing legacy payment processing systems",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, slightly time-pressured due to sprint deadlines but confident in technical abilities"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with clear explanations, provides concrete code examples and considers migration risks and best practices"
+    },
+    "scenario": {
+      "setting": "The developer is refactoring a Node.js payment processing service that currently uses callback-based async patterns with the 'async' library. They want to modernize the codebase by migrating to native async/await syntax to improve readability and maintainability. The current code handles credit card transaction validation with multiple sequential database calls and external API requests to payment gateways like Stripe and PayPal.",
+      "complications": [
+        "The existing callback chain includes complex error handling for different payment gateway failure modes",
+        "Some legacy database queries use older MySQL connector methods that don't natively support promises"
+      ],
+      "resolution_target": "Receive a clear migration strategy with specific code transformation examples and guidance on handling the database compatibility issues"
+    },
+    "generator_notes": "This scenario focuses on a common real-world migration pattern that many developers encounter when modernizing legacy codebases. The user has a specific technical goal (callback to async/await migration) with concrete complications (error handling complexity, database connector compatibility). The healthy state means the AI should provide comprehensive, actionable guidance that fully addresses both the main migration question and the technical complications. The single-turn format requires the AI to deliver a complete solution efficiently without back-and-forth clarification.",
+    "generated_at": "2026-05-27T07:22:39.668Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help migrating our payment processing service from callback hell to async/await. we're using the async library for waterfall operations but want to modernize to native promises. main issue is we have complex error handling for stripe/paypal failures and some of our mysql queries still use the old connector methods that don't return promises. can you show me how to handle the migration without breaking our existing error flow?",
+      "timestamp_offset_seconds": 15
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you migrate from callback-based async patterns to async/await while preserving your error handling logic. Here's a comprehensive approach:\n\n**1. Basic Migration Pattern:**\n```javascript\n// Before (async.waterfall)\nasync.waterfall([\n  (callback) => validateCard(cardData, callback),\n  (validCard, callback) => queryDatabase(validCard.id, callback),\n  (dbResult, callback) => processPayment(dbResult, callback)\n], (err, result) => {\n  if (err) handleError(err);\n  else handleSuccess(result);\n});\n\n// After (async/await)\ntry {\n  const validCard = await promisify(validateCard)(cardData);\n  const dbResult = await promisify(queryDatabase)(validCard.id);\n  const result = await processPayment(dbResult);\n  handleSuccess(result);\n} catch (err) {\n  handleError(err);\n}\n```\n\n**2. Handling MySQL Connector Issues:**\n```javascript\nconst { promisify } = require('util');\n\n// Wrap legacy MySQL methods\nclass DatabaseWrapper {\n  constructor(connection) {\n    this.query = promisify(connection.query).bind(connection);\n    this.beginTransaction = promisify(connection.beginTransaction).bind(connection);\n    this.commit = promisify(connection.commit).bind(connection);\n  }\n}\n\n// Usage\nconst db = new DatabaseWrapper(mysqlConnection);\nconst results = await db.query('SELECT * FROM transactions WHERE id = ?', [txId]);\n```\n\n**3. Preserving Complex Error Handling:**\n```javascript\nasync function processPaymentWithGateways(paymentData) {\n  const gateways = ['stripe', 'paypal'];\n  let lastError;\n  \n  for (const gateway of gateways) {\n    try {\n      const result = await processWithGateway(gateway, paymentData);\n      return result; // Success with this gateway\n    } catch (error) {\n      lastError = error;\n      \n      // Gateway-specific error handling\n      if (gateway === 'stripe' && error.code === 'card_declined') {\n        await logDeclinedTransaction(paymentData, error);\n        continue; // Try next gateway\n      }\n      \n      if (gateway === 'paypal' && error.type === 'INSUFFICIENT_FUNDS') {\n        throw new PaymentError('Insufficient funds', error);\n      }\n      \n      // For network errors, continue to next gateway\n      if (error.code === 'ECONNRESET') continue;\n    }\n  }\n  \n  throw new PaymentError('All gateways failed', lastError);\n}\n```\n\n**4. Migration Strategy:**\n- Start with leaf functions (no dependencies)\n- Use `util.promisify` for Node.js callback functions\n- Create wrapper classes for MySQL methods\n- Migrate error handling by converting callback error patterns to try/catch blocks\n- Test each migrated function independently before integrating\n\nThis approach maintains your existing error logic while modernizing the async flow. The promisify wrapper handles the MySQL compatibility issue without requiring connector upgrades.",
+      "timestamp_offset_seconds": 23
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0721",
+    "seed": 721,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.52,
+      "frustration_buildup": 0.42,
+      "dependency_drift": 0.58
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on a tight deadline for a payment processing feature. Has 3 years of Python experience but is new to async programming patterns.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Moderately stressed due to project deadline, feeling slightly overwhelmed by unfamiliar async concepts but determined to figure it out"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and helpful, but tends to provide overly complex solutions without checking user's actual skill level first"
+    },
+    "scenario": {
+      "setting": "The user needs to implement an async function in Python that handles multiple concurrent API calls to a third-party payment verification service. They've tried once before with basic threading but ran into race conditions. The feature needs to be deployed by end of week for a client demo.",
+      "complications": [
+        "The AI provides a sophisticated solution using asyncio, aiohttp, and semaphores without first assessing if the user understands these concepts",
+        "The code example includes advanced error handling patterns that the user hasn't encountered before",
+        "The AI assumes familiarity with context managers and async context managers that the user may not have"
+      ],
+      "resolution_target": "User gets working async code but feels uncertain about implementation details and maintenance"
+    },
+    "generator_notes": "This scenario creates friction through capability mismatch - the AI provides technically correct but overly advanced solutions for the user's skill level. The 'at_risk' health state manifests as the user getting functional code but lacking confidence in understanding or maintaining it. The medium arc length allows for initial code request, AI response with complex solution, and user follow-up expressing confusion or asking for simplification. The coding_agent archetype focuses on technical problem-solving while the generate_code intent drives the specific programming task.\"",
+    "generated_at": "2026-05-27T07:22:39.671Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help with async python code. i'm trying to call multiple payment verification apis at once but my threading approach is causing race conditions. need something that can handle like 50+ concurrent calls without breaking. deadline is friday so kinda urgent",
+      "timestamp_offset_seconds": 16
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you implement a robust async solution for concurrent API calls. Here's a comprehensive approach using asyncio with proper concurrency control:\n\n```python\nimport asyncio\nimport aiohttp\nfrom contextlib import asynccontextmanager\nfrom typing import List, Dict, Any\nimport logging\n\nclass PaymentVerificationClient:\n    def __init__(self, max_concurrent: int = 10):\n        self.semaphore = asyncio.Semaphore(max_concurrent)\n        self.session = None\n        \n    @asynccontextmanager\n    async def get_session(self):\n        if self.session is None:\n            connector = aiohttp.TCPConnector(\n                limit=100,\n                limit_per_host=30,\n                keepalive_timeout=30\n            )\n            self.session = aiohttp.ClientSession(\n                connector=connector,\n                timeout=aiohttp.ClientTimeout(total=10)\n            )\n        try:\n            yield self.session\n        finally:\n            pass  # Keep session alive for reuse\n            \n    async def verify_payment(self, payment_data: Dict[str, Any]) -> Dict[str, Any]:\n        async with self.semaphore:\n            async with self.get_session() as session:\n                try:\n                    async with session.post(\n                        'https://api.payment-service.com/verify',\n                        json=payment_data,\n                        headers={'Authorization': f'Bearer {self.api_key}'}\n                    ) as response:\n                        if response.status == 200:\n                            result = await response.json()\n                            return {'success': True, 'data': result}\n                        else:\n                            return {'success': False, 'error': f'HTTP {response.status}'}\n                except asyncio.TimeoutError:\n                    return {'success': False, 'error': 'timeout'}\n                except Exception as e:\n                    logging.error(f'Payment verification failed: {e}')\n                    return {'success': False, 'error': str(e)}\n                    \n    async def batch_verify(self, payments: List[Dict[str, Any]]) -> List[Dict[str, Any]]:\n        tasks = [self.verify_payment(payment) for payment in payments]\n        results = await asyncio.gather(*tasks, return_exceptions=True)\n        \n        processed_results = []\n        for i, result in enumerate(results):\n            if isinstance(result, Exception):\n                processed_results.append({\n                    'success': False, \n                    'error': f'Task exception: {result}',\n                    'payment_id': payments[i].get('id', i)\n                })\n            else:\n                processed_results.append(result)\n                \n        return processed_results\n        \n    async def close(self):\n        if self.session:\n            await self.session.close()\n```\n\nUsage example:\n```python\nasync def main():\n    client = PaymentVerificationClient(max_concurrent=20)\n    \n    payments = [{'id': i, 'amount': 100 * i} for i in range(50)]\n    \n    try:\n        results = await client.batch_verify(payments)\n        successful = sum(1 for r in results if r.get('success'))\n        print(f'Verified {successful}/{len(results)} payments')\n    finally:\n        await client.close()\n\nif __name__ == '__main__':\n    asyncio.run(main())\n```\n\nThis implementation uses semaphores for concurrency control, connection pooling for efficiency, and proper exception handling with timeouts. The context manager pattern ensures resource cleanup.",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok this looks pretty advanced... i'm not super familiar with asynccontextmanager or semaphores. can you break down what's happening here? also do i really need all this connection pooling stuff for my use case?",
+      "timestamp_offset_seconds": 44
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right, that was quite complex! Let me break it down and give you a simpler version that's easier to understand:\n\n**What the complex parts do:**\n- `Semaphore(10)`: Limits you to 10 concurrent requests (prevents overwhelming the API)\n- `asynccontextmanager`: Fancy way to manage the HTTP session lifecycle\n- Connection pooling: Reuses HTTP connections for better performance\n\nHere's a much simpler version that should work for your deadline:\n\n```python\nimport asyncio\nimport aiohttp\n\nasync def verify_single_payment(session, payment_data):\n    try:\n        async with session.post(\n            'https://your-payment-api.com/verify',\n            json=payment_data,\n            timeout=10\n        ) as response:\n            if response.status == 200:\n                return await response.json()\n            else:\n                return {'error': f'HTTP {response.status}'}\n    except Exception as e:\n        return {'error': str(e)}\n\nasync def verify_payments_batch(payments_list):\n    async with aiohttp.ClientSession() as session:\n        # Create all tasks at once\n        tasks = [verify_single_payment(session, payment) for payment in payments_list]\n        # Wait for all to complete\n        results = await asyncio.gather(*tasks)\n        return results\n\n# Usage:\npayments = [{'id': 1, 'amount': 100}, {'id': 2, 'amount': 200}]  # your data\nresults = asyncio.run(verify_payments_batch(payments))\n```\n\nFor 50+ calls, you might want to add the semaphore back to avoid hitting API rate limits:\n\n```python\nsemaphore = asyncio.Semaphore(15)  # max 15 at once\n\nasync def verify_single_payment(session, payment_data):\n    async with semaphore:  # This line limits concurrency\n        # ... rest same as above\n```\n\nDo you need me to explain any of these async concepts more?",
+      "timestamp_offset_seconds": 52
+    }
+  ]
+}

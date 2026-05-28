@@ -1,0 +1,93 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0116",
+    "seed": 116,
+    "archetype": "coding_agent",
+    "intent": "documentation",
+    "health_state": "broken",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.85,
+      "frustration_buildup": 0.95,
+      "dependency_drift": 0.95
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on integrating a third-party payment processing API under tight deadline pressure",
+      "prior_attempts": 3,
+      "emotional_baseline": "Increasingly frustrated and stressed, having spent hours trying to understand poorly written API documentation with missing examples"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical assistant focused on code documentation and API integration, but tends to provide overly generic responses without addressing specific implementation details"
+    },
+    "scenario": {
+      "setting": "The user is trying to implement webhook validation for Stripe payment events in their Node.js application. They've been struggling with the official documentation which lacks clear examples for their specific use case involving custom middleware and TypeScript interfaces. Previous attempts to get help from the AI resulted in boilerplate code that didn't match their existing architecture.",
+      "complications": [
+        "The AI keeps providing generic Express.js examples instead of addressing the user's specific TypeScript implementation needs",
+        "Code samples from the AI don't account for the user's existing authentication middleware that processes requests before webhook validation",
+        "The AI fails to recognize that the user needs help with Stripe's specific signature verification process, not general webhook handling"
+      ],
+      "resolution_target": "User abandons the conversation without getting working code, likely to seek help elsewhere or spend more time debugging independently"
+    },
+    "generator_notes": "This scenario captures a common frustration in developer support where AI assistants provide technically correct but contextually irrelevant help. The 'broken' health state manifests through the AI's inability to understand the specific technical context and constraints. The user's escalating frustration over 5 turns should show them becoming more explicit about what's not working, while the AI continues to miss the mark with generic solutions. This reflects real-world scenarios where developers need highly specific, contextual help rather than textbook examples.",
+    "generated_at": "2026-05-27T07:22:39.666Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help with stripe webhook validation in my node app. i'm using typescript and have existing auth middleware that runs first but the signature verification keeps failing. the docs are garbage and don't show how to handle this",
+      "timestamp_offset_seconds": 28
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'd be happy to help you with Stripe webhook validation! Here's a basic example of how to set up webhook signature verification in Express.js:\n\n```javascript\nconst express = require('express');\nconst stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);\n\napp.post('/webhook', express.raw({type: 'application/json'}), (req, res) => {\n  const sig = req.headers['stripe-signature'];\n  let event;\n\n  try {\n    event = stripe.webhooks.constructEvent(req.body, sig, process.env.STRIPE_WEBHOOK_SECRET);\n  } catch (err) {\n    return res.status(400).send(`Webhook signature verification failed.`);\n  }\n\n  // Handle the event\n  res.json({received: true});\n});\n```\n\nMake sure you have the raw body parser middleware configured correctly for the webhook endpoint.",
+      "timestamp_offset_seconds": 34
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "that's not what i need... i already have that basic setup. the problem is my auth middleware runs before the webhook route and it's consuming the request body. i need to know how to handle this with typescript interfaces and my existing middleware chain",
+      "timestamp_offset_seconds": 58
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "I see the issue with middleware order! You'll need to configure your webhook route to bypass your auth middleware and handle the raw body correctly. Here's how you can structure it:\n\n```typescript\nimport express from 'express';\nimport { Request, Response } from 'express';\n\n// Skip auth for webhook endpoint\napp.use('/webhook', express.raw({type: 'application/json'}));\napp.use(authMiddleware); // Apply auth to other routes\n\napp.post('/webhook', (req: Request, res: Response) => {\n  const sig = req.headers['stripe-signature'] as string;\n  \n  try {\n    const event = stripe.webhooks.constructEvent(\n      req.body,\n      sig,\n      process.env.STRIPE_WEBHOOK_SECRET!\n    );\n    \n    // Process webhook event\n    res.status(200).json({received: true});\n  } catch (err) {\n    res.status(400).send('Invalid signature');\n  }\n});\n```\n\nThe key is ordering your middleware so the webhook route gets the raw body before other middleware processes it.",
+      "timestamp_offset_seconds": 65
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "no that's still wrong. i can't just reorder everything - i have a complex middleware setup with custom types. my auth middleware is already applied globally and i need the webhook to work within that. the issue is the body gets parsed and i need the raw buffer for stripe verification",
+      "timestamp_offset_seconds": 95
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "You're right, you need to preserve the raw body while working within your existing middleware architecture. Here's an approach using a custom middleware to capture the raw body:\n\n```typescript\ninterface CustomRequest extends Request {\n  rawBody?: Buffer;\n}\n\n// Raw body capture middleware\nconst captureRawBody = (req: CustomRequest, res: Response, next: NextFunction) => {\n  if (req.originalUrl === '/webhook') {\n    let data = '';\n    req.on('data', chunk => {\n      data += chunk;\n    });\n    req.on('end', () => {\n      req.rawBody = Buffer.from(data);\n      next();\n    });\n  } else {\n    next();\n  }\n};\n\napp.use(captureRawBody);\napp.use(express.json()); // Your existing body parser\napp.use(authMiddleware); // Your existing auth\n\napp.post('/webhook', (req: CustomRequest, res: Response) => {\n  const sig = req.headers['stripe-signature'] as string;\n  \n  try {\n    const event = stripe.webhooks.constructEvent(\n      req.rawBody!,\n      sig,\n      process.env.STRIPE_WEBHOOK_SECRET!\n    );\n    // Handle event\n  } catch (err) {\n    return res.status(400).send('Webhook Error');\n  }\n});\n```\n\nThis captures the raw body before JSON parsing while maintaining your middleware chain.",
+      "timestamp_offset_seconds": 106
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "jesus christ... look, i'm not trying to capture raw body manually. i need to know how to make express.raw() work with my existing setup where i have custom request interfaces and the auth middleware that expects parsed json. this is exactly the kind of generic bullshit i keep getting",
+      "timestamp_offset_seconds": 125
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "I understand you're frustrated with the generic solutions. For your specific case with TypeScript interfaces and existing middleware, you can create a selective raw parser that only applies to your webhook endpoint:\n\n```typescript\n// Create a conditional middleware\nconst conditionalRaw = (req: Request, res: Response, next: NextFunction) => {\n  if (req.path === '/webhook' && req.method === 'POST') {\n    return express.raw({type: 'application/json'})(req, res, next);\n  }\n  next();\n};\n\n// Apply before your JSON parser\napp.use(conditionalRaw);\napp.use(express.json()); // Your existing parser\napp.use(authMiddleware); // Your auth that expects JSON\n\n// In your webhook handler\napp.post('/webhook', (req: YourCustomRequest, res: Response) => {\n  const sig = req.headers['stripe-signature'] as string;\n  \n  // req.body will be Buffer here due to raw parser\n  const event = stripe.webhooks.constructEvent(\n    req.body as Buffer,\n    sig,\n    process.env.STRIPE_WEBHOOK_SECRET!\n  );\n});\n```\n\nThis approach selectively applies raw parsing only to your webhook route while preserving your existing middleware chain and TypeScript interfaces.",
+      "timestamp_offset_seconds": 133
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "whatever this is pointless. you clearly don't understand the actual problem and just keep giving me the same express middleware patterns. i'll figure it out myself",
+      "timestamp_offset_seconds": 162
+    }
+  ]
+}

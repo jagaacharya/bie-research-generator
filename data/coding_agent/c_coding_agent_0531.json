@@ -1,0 +1,69 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0531",
+    "seed": 531,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "broken",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.95,
+      "frustration_buildup": 0.95,
+      "dependency_drift": 0.8
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on a tight deadline for a payment processing feature. Has 3 years of Python experience but new to async programming patterns.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Stressed and under pressure from project manager. Feeling increasingly frustrated after previous attempts to get working code have failed. Starting to doubt their own abilities."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and confident, but tends to provide overly complex solutions without checking user's actual skill level or constraints."
+    },
+    "scenario": {
+      "setting": "User needs to implement an async webhook handler in Python using FastAPI to process Stripe payment confirmations. The handler must validate webhook signatures, parse payment data, and update their PostgreSQL database. They have a basic FastAPI app running but are struggling with the async database operations and proper error handling. Previous attempts resulted in blocking operations that crashed their development server.",
+      "complications": [
+        "AI provides advanced async patterns using asyncpg and connection pooling without explaining the basics",
+        "Code examples assume familiarity with context managers and async generators that user doesn't have",
+        "AI doesn't address the specific Stripe webhook signature validation the user actually needs"
+      ],
+      "resolution_target": "User abandons the conversation after getting overwhelmed by complex code they can't understand or implement"
+    },
+    "generator_notes": "This scenario creates a broken health state through capability mismatch - the AI has full technical capability but fails to calibrate to the user's actual skill level and immediate needs. The user is under time pressure and has already failed twice, making them emotionally vulnerable to further frustration. The AI's tendency to over-engineer solutions without proper scaffolding will likely cause the user to give up rather than ask for clarification, especially given their stressed state and self-doubt. The medium arc length allows for one exchange where the AI provides overly complex code, and a second turn where the user expresses confusion before ultimately disengaging.",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help with async webhook handler for stripe payments in fastapi. keep getting blocking operations that crash my dev server. tried twice already and im losing my mind here, pm breathing down my neck. need to validate webhook sigs and update postgres when payment confirmed",
+      "timestamp_offset_seconds": 14
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you build a robust async webhook handler for Stripe payments. Here's a production-ready implementation using asyncpg with connection pooling and proper error handling:\n\n```python\nimport asyncio\nimport asyncpg\nimport hmac\nimport hashlib\nimport json\nfrom contextlib import asynccontextmanager\nfrom fastapi import FastAPI, Request, HTTPException, Depends\nfrom typing import AsyncGenerator\n\nclass DatabasePool:\n    def __init__(self):\n        self.pool = None\n    \n    async def create_pool(self):\n        self.pool = await asyncpg.create_pool(\n            \"postgresql://user:pass@localhost/db\",\n            min_size=10,\n            max_size=20,\n            command_timeout=60\n        )\n    \n    async def close_pool(self):\n        if self.pool:\n            await self.pool.close()\n    \n    @asynccontextmanager\n    async def get_connection(self) -> AsyncGenerator[asyncpg.Connection, None]:\n        async with self.pool.acquire() as conn:\n            async with conn.transaction():\n                yield conn\n\ndb_pool = DatabasePool()\n\n@asynccontextmanager\nasync def lifespan(app: FastAPI):\n    await db_pool.create_pool()\n    yield\n    await db_pool.close_pool()\n\napp = FastAPI(lifespan=lifespan)\n\nasync def verify_stripe_signature(payload: bytes, signature: str, secret: str) -> bool:\n    expected = hmac.new(\n        secret.encode('utf-8'),\n        payload,\n        hashlib.sha256\n    ).hexdigest()\n    return hmac.compare_digest(f\"sha256={expected}\", signature)\n\n@app.post(\"/webhook/stripe\")\nasync def stripe_webhook(request: Request):\n    payload = await request.body()\n    signature = request.headers.get(\"stripe-signature\")\n    \n    if not await verify_stripe_signature(payload, signature, \"your_webhook_secret\"):\n        raise HTTPException(status_code=400, detail=\"Invalid signature\")\n    \n    event = json.loads(payload)\n    \n    if event[\"type\"] == \"payment_intent.succeeded\":\n        async with db_pool.get_connection() as conn:\n            await conn.execute(\n                \"UPDATE payments SET status = $1, updated_at = NOW() WHERE stripe_id = $2\",\n                \"completed\",\n                event[\"data\"][\"object\"][\"id\"]\n            )\n    \n    return {\"status\": \"success\"}\n```\n\nThis uses asyncpg's connection pooling with proper transaction management and context managers for resource cleanup. The signature verification runs asynchronously to avoid blocking.",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "wait what? this is way too complex for what i need. i dont understand half of this connection pooling stuff and asynccontextmanager things. i just have a basic fastapi app and need simple async db calls. also you didnt even show me how to actually connect to my existing db setup",
+      "timestamp_offset_seconds": 49
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right, let me simplify this with a more straightforward approach using SQLAlchemy async:\n\n```python\nfrom sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker\nfrom sqlalchemy.orm import declarative_base\nfrom fastapi import FastAPI, Request, HTTPException, Depends\nimport asyncio\nimport stripe\n\nengine = create_async_engine(\"postgresql+asyncpg://user:pass@localhost/db\")\nSessionLocal = async_sessionmaker(engine, expire_on_commit=False)\nBase = declarative_base()\n\nasync def get_db() -> AsyncSession:\n    async with SessionLocal() as session:\n        yield session\n\n@app.post(\"/stripe-webhook\")\nasync def handle_stripe_webhook(request: Request, db: AsyncSession = Depends(get_db)):\n    payload = await request.body()\n    sig_header = request.headers.get('stripe-signature')\n    \n    try:\n        event = stripe.Webhook.construct_event(payload, sig_header, webhook_secret)\n    except ValueError:\n        raise HTTPException(400, \"Invalid payload\")\n    except stripe.error.SignatureVerificationError:\n        raise HTTPException(400, \"Invalid signature\")\n    \n    if event['type'] == 'payment_intent.succeeded':\n        payment_intent = event['data']['object']\n        \n        # Update your payment record\n        result = await db.execute(\n            text(\"UPDATE payments SET status = :status WHERE stripe_id = :id\"),\n            {\"status\": \"completed\", \"id\": payment_intent['id']}\n        )\n        await db.commit()\n    \n    return {\"received\": True}\n```\n\nYou'll need to install: `pip install sqlalchemy[asyncio] asyncpg stripe`",
+      "timestamp_offset_seconds": 64
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ugh this is still not what i need. you keep assuming i have all this sqlalchemy setup and im using stripe sdk. i literally just need basic asyncpg calls in my existing fastapi route. forget it, this isnt helping",
+      "timestamp_offset_seconds": 79
+    }
+  ]
+}

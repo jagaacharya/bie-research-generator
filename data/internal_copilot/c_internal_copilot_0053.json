@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_internal_copilot_0053",
+    "seed": 53,
+    "archetype": "internal_copilot",
+    "intent": "code_review",
+    "health_state": "at_risk",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.38,
+      "frustration_buildup": 0.65,
+      "dependency_drift": 0.38
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on payment processing microservices. Has been using AI coding assistants for 6 months but still learning best practices for code review workflows.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately confident but slightly rushed due to sprint deadline pressure. Expects quick, actionable feedback but may be defensive about code quality suggestions."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional code reviewer with expertise in financial services. Direct and thorough, focuses on security, performance, and maintainability concerns."
+    },
+    "scenario": {
+      "setting": "The user is submitting a Python function for code review that handles credit card payment validation in their company's payment processing service. The function includes regex patterns for card number validation, expiration date checking, and basic fraud detection logic. They need feedback before merging to production, as this code will process real customer payment data.",
+      "complications": [
+        "The code contains a subtle security vulnerability in how it logs payment data",
+        "The regex patterns have edge cases that could allow invalid card formats through",
+        "The AI identifies multiple issues but the user may resist extensive changes due to time pressure"
+      ],
+      "resolution_target": "User receives critical security feedback but may push back on non-essential suggestions, leading to partial acceptance of recommendations."
+    },
+    "generator_notes": "This scenario creates natural friction for an 'at_risk' health state - the AI provides valuable but extensive feedback on security-critical code, while the user faces deadline pressure. The single turn constraint means the AI must deliver comprehensive review feedback upfront, and the user's response will determine if they accept critical security fixes vs. trying to minimize changes. The internal_copilot archetype fits well as this is exactly the kind of high-stakes code review where developers rely on AI assistance but may not always follow through on all recommendations.",
+    "generated_at": "2026-05-27T04:30:29.885Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you review this payment validation function? need to merge by end of day for the sprint\n\n```python\ndef validate_payment(card_number, exp_month, exp_year, cvv, amount):\n    import re\n    import logging\n    from datetime import datetime\n    \n    # Log payment attempt\n    logging.info(f\"Payment validation: {card_number}, exp: {exp_month}/{exp_year}, amount: {amount}\")\n    \n    # Basic card number validation\n    card_pattern = r'^\\d{13,19}$'\n    if not re.match(card_pattern, card_number.replace(' ', '').replace('-', '')):\n        return False, \"Invalid card number format\"\n    \n    # Expiration validation\n    current_date = datetime.now()\n    if int(exp_year) < current_date.year or (int(exp_year) == current_date.year and int(exp_month) < current_date.month):\n        return False, \"Card expired\"\n    \n    # CVV check\n    if len(cvv) not in [3, 4]:\n        return False, \"Invalid CVV\"\n    \n    # Basic fraud detection\n    if amount > 10000:\n        logging.warning(f\"High amount transaction: {amount} for card {card_number}\")\n        return False, \"Amount exceeds limit\"\n    \n    return True, \"Valid payment\"\n```",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "**CRITICAL SECURITY ISSUE - Must Fix Before Production:**\n\n🚨 **PCI DSS Violation**: Lines 7 and 25 are logging full card numbers in plaintext. This violates payment card industry standards and creates a massive security liability.\n\n```python\n# NEVER DO THIS:\nlogging.info(f\"Payment validation: {card_number}, exp: {exp_month}/{exp_year}, amount: {amount}\")\nlogging.warning(f\"High amount transaction: {amount} for card {card_number}\")\n\n# FIX: Mask card numbers\nmasked_card = card_number[:4] + '*' * (len(card_number) - 8) + card_number[-4:]\nlogging.info(f\"Payment validation: {masked_card}, exp: {exp_month}/{exp_year}, amount: {amount}\")\n```\n\n**Additional Issues:**\n\n1. **Weak Card Validation**: Your regex `^\\d{13,19}$` accepts invalid formats. Real cards follow specific patterns (Visa starts 4, MC starts 5, etc.). Consider implementing Luhn algorithm validation.\n\n2. **CVV Exposure**: CVV should never be logged or stored. Remove it from any logging completely.\n\n3. **Input Sanitization**: No validation that `exp_month` is 1-12 or that inputs are actually integers.\n\n4. **Timezone Issues**: `datetime.now()` uses local time. Use UTC for consistent expiration checking.\n\nThe logging fix is non-negotiable for production deployment. The other issues can be addressed in follow-up tickets if time is tight.",
+      "timestamp_offset_seconds": 37
+    }
+  ]
+}

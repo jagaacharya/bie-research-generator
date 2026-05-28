@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0887",
+    "seed": 887,
+    "archetype": "coding_agent",
+    "intent": "dependency_question",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.15,
+      "frustration_buildup": 0.09,
+      "dependency_drift": 0.22
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React-based trading dashboard",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately confident but seeking validation on architectural decisions, slightly time-pressured due to sprint deadline"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable coding mentor who provides detailed explanations with practical examples and considers long-term maintainability"
+    },
+    "scenario": {
+      "setting": "The user is implementing a real-time price feed component for their trading dashboard and needs to decide between WebSockets and Server-Sent Events (SSE). They've already tried a basic WebSocket implementation but are concerned about connection reliability and whether they're overengineering the solution. The component needs to display live cryptocurrency prices that update every few seconds, and they want to understand the trade-offs between different approaches.",
+      "complications": [
+        "The user's current WebSocket implementation occasionally drops connections during high market volatility",
+        "Their team lead mentioned SSE might be simpler but the user isn't sure about browser compatibility",
+        "They need to handle connection recovery gracefully without disrupting the user experience"
+      ],
+      "resolution_target": "User gains clear understanding of when to use WebSockets vs SSE, receives practical implementation guidance, and feels confident about their architectural choice"
+    },
+    "generator_notes": "This scenario targets a healthy dependency_question interaction where the user seeks architectural guidance rather than basic coding help. The coding_agent archetype allows for deep technical discussion about real-world trade-offs. The medium arc length (4 turns) permits exploration of the technical nuances, comparison of approaches, and practical implementation details. The user has some experience (prior_attempts: 2) but needs expert validation on their approach, creating natural dependency on the AI's expertise without being overly reliant. The fintech context provides concrete stakes and realistic constraints that make the technical decision meaningful.",
+    "generated_at": "2026-05-27T07:22:39.672Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm building a live crypto price feed for our trading dashboard and trying to decide between websockets vs server-sent events. i've got a basic websocket setup working but it keeps dropping connections when the market gets crazy volatile. my team lead suggested SSE might be simpler but im not sure if thats the right call here. thoughts?",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Great question! The connection drops during high volatility are likely due to WebSocket's bidirectional nature - when the server gets overwhelmed, it can struggle to maintain the persistent TCP connections. For your use case (displaying live crypto prices), SSE is actually a strong choice.\n\nHere's why SSE might work better for you:\n- **Automatic reconnection**: Built-in browser handling of dropped connections with exponential backoff\n- **Simpler server implementation**: Just HTTP responses, no connection state management\n- **Better with load balancers**: Standard HTTP, so easier to scale horizontally\n- **Browser compatibility**: Excellent (IE10+, all modern browsers)\n\nWebSockets shine when you need bidirectional communication (like placing trades), but for price feeds, you're really just consuming data. Are you planning to send any data back to the server from this component, or is it purely display?",
+      "timestamp_offset_seconds": 40
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "its mostly just displaying prices, but users can add/remove symbols to their watchlist which would need to update the subscription. does that change things? also worried about the reconnection handling - my current websocket code is pretty janky when it comes to recovering from drops",
+      "timestamp_offset_seconds": 59
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Ah, the subscription management does complicate things a bit. You have a few solid options:\n\n**Option 1: Hybrid approach (recommended)**\n- Use SSE for the price feed (handles reconnection gracefully)\n- Regular HTTP POST/DELETE for watchlist changes\n- Server updates the SSE stream based on current subscriptions\n\n**Option 2: Stick with WebSockets but improve reliability**\n- Implement proper heartbeat/ping-pong to detect dead connections\n- Add exponential backoff reconnection logic\n- Consider using a library like `ws` with built-in reconnection\n\nFor the reconnection handling, here's a quick SSE example:\n```javascript\nconst eventSource = new EventSource('/api/prices');\neventSource.onmessage = (event) => {\n  updatePrices(JSON.parse(event.data));\n};\n// Browser handles reconnection automatically!\n```\n\nGiven your timeline pressure and the existing connection issues, I'd lean toward the hybrid approach. The subscription changes happen less frequently than price updates, so the HTTP overhead is minimal. What's your current server stack? That might influence the implementation complexity.",
+      "timestamp_offset_seconds": 74
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "we're using node/express with redis for caching. the hybrid approach sounds interesting - so basically i'd keep using regular api calls for the watchlist crud but switch the live feed to SSE? that actually sounds way cleaner than trying to fix my websocket reconnection mess",
+      "timestamp_offset_seconds": 97
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Exactly! That's a really clean separation of concerns. With Node/Express + Redis, you're perfectly set up for this:\n\n**Implementation approach:**\n1. **Watchlist management**: Standard REST endpoints (POST/DELETE `/api/watchlist/:symbol`)\n2. **Live feed**: SSE endpoint (`/api/prices/stream`) that reads user's current watchlist from Redis\n3. **Server-side**: Use Redis pub/sub to broadcast price updates, filter by user's subscriptions\n\nHere's a rough server structure:\n```javascript\napp.get('/api/prices/stream', (req, res) => {\n  res.writeHead(200, {\n    'Content-Type': 'text/event-stream',\n    'Cache-Control': 'no-cache',\n    'Connection': 'keep-alive'\n  });\n  \n  // Subscribe to Redis price updates\n  // Filter by user's watchlist\n  // Send as SSE events\n});\n```\n\nThe beauty is Redis already handles the pub/sub for price distribution, and SSE handles client reconnection. Your WebSocket complexity disappears, and you get better reliability during those volatile market periods. Plus, it's much easier to debug HTTP-based SSE streams than WebSocket state management.\n\nThis should be way more maintainable for your team too!",
+      "timestamp_offset_seconds": 106
+    }
+  ]
+}

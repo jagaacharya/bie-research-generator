@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0593",
+    "seed": 593,
+    "archetype": "custom",
+    "intent": "domain_specific_action",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.12,
+      "frustration_buildup": 0.26,
+      "dependency_drift": 0.13
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, has experience with APIs but new to cryptocurrency trading platforms",
+      "prior_attempts": 2,
+      "emotional_baseline": "Methodical and detail-oriented, slightly impatient when technical processes don't work as expected, appreciates clear step-by-step guidance"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional and technically precise, uses specific terminology appropriately, provides structured responses with clear action items"
+    },
+    "scenario": {
+      "setting": "User is trying to set up automated DCA (Dollar Cost Averaging) purchases for Bitcoin on Coinbase Pro using their API. They want to schedule weekly $200 purchases but are encountering authentication errors when testing their API key permissions. They have already generated API keys and attempted basic connection tests twice, but the automated trading functionality isn't working as expected.",
+      "complications": [
+        "API key was created with insufficient permissions for automated trading",
+        "User's test environment is using sandbox credentials mixed with production endpoints",
+        "Rate limiting is being triggered by repeated failed authentication attempts"
+      ],
+      "resolution_target": "Successfully configure API permissions and implement working DCA automation script with proper error handling"
+    },
+    "generator_notes": "This scenario targets a domain-specific technical action (cryptocurrency API integration) with a healthy outcome where the user achieves their goal through systematic troubleshooting. The 5-turn arc allows for: 1) Problem description and initial diagnosis, 2) API permission verification and correction, 3) Environment configuration fixes, 4) Implementation testing and refinement, 5) Final validation and success confirmation. The user's prior attempts create realistic context for their current frustration level while maintaining a professional, solution-focused interaction.",
+    "generated_at": "2026-05-27T15:40:45.044Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm having issues with coinbase pro api for setting up DCA. got my keys generated but keep getting 401 errors when trying to test automated buys. already tried this twice and the basic connection works fine but trading calls fail. any ideas what permissions i might be missing?",
+      "timestamp_offset_seconds": 21
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "A 401 error on trading calls while basic connection works typically indicates insufficient API key permissions. Let's verify your API key configuration:\n\n1. **Check API Key Permissions**: In Coinbase Pro, go to API settings and ensure your key has these permissions enabled:\n   - View\n   - Trade\n   - Transfer (if moving funds between accounts)\n\n2. **Verify Endpoint Environment**: Confirm you're using production endpoints (api.pro.coinbase.com) with production API keys, not mixing sandbox credentials.\n\n3. **Check Rate Limiting**: Multiple failed attempts can trigger rate limiting. Wait 5-10 minutes before retesting.\n\nCan you confirm which permissions are currently enabled on your API key and which endpoint URL you're using in your requests?",
+      "timestamp_offset_seconds": 33
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ah that might be it - i only have view and transfer enabled. i was being cautious about the trade permission. let me add that real quick... \n\nokay added trade permission. also just realized i might have been testing against sandbox earlier but using prod keys. let me clean that up. using api.pro.coinbase.com now with the updated key",
+      "timestamp_offset_seconds": 55
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect - that sandbox/production mismatch is a common issue that causes exactly those symptoms. Now that you've added Trade permissions and confirmed you're using the production endpoint, here's how to test your setup:\n\n1. **Test with a small market order first** to verify trading permissions work\n2. **For DCA implementation**, you'll want to use the recurring order endpoint or schedule individual limit orders\n3. **Authentication headers** should include CB-ACCESS-KEY, CB-ACCESS-SIGN, CB-ACCESS-TIMESTAMP, and CB-ACCESS-PASSPHRASE\n\nSince you mentioned rate limiting from previous attempts, wait about 10 minutes before testing. Then try a simple GET request to `/accounts` first to confirm authentication, followed by a small test order.\n\nWhat programming language/framework are you using for the DCA script? I can provide specific implementation guidance.",
+      "timestamp_offset_seconds": 70
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "using python with requests lib. waited about 15 min and just tested - accounts endpoint works perfectly now! tried a small $5 market buy and that went through too. now for the DCA part - i want to do $200 weekly buys. should i be using recurring orders or just scheduling individual orders with cron?",
+      "timestamp_offset_seconds": 90
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great progress! For $200 weekly DCA, I'd recommend **scheduling individual orders with cron** rather than Coinbase Pro's recurring orders. Here's why:\n\n**Advantages of cron + individual orders:**\n- More control over execution timing and error handling\n- Easier to modify amounts or pause/resume\n- Better logging and monitoring capabilities\n- Can implement your own retry logic for failed orders\n\n**Implementation approach:**\n1. **Use limit orders** slightly above current market price (~1-2%) to ensure execution while avoiding market order fees\n2. **Add error handling** for insufficient funds, API outages, etc.\n3. **Log all transactions** for tracking and tax purposes\n4. **Set up cron** for weekly execution (e.g., `0 9 * * 1` for Mondays at 9 AM)\n\n**Sample structure:**\n```python\n# Get current BTC price, set limit order at price * 1.015\n# POST to /orders with type='limit', side='buy', size=$200/price\n# Include proper error handling and logging\n```\n\nWould you like me to help you structure the error handling logic or the order placement code specifically?",
+      "timestamp_offset_seconds": 100
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "that makes perfect sense, especially the error handling part. yeah can you help with the order placement code? i've got the auth headers working now but want to make sure i'm calculating the size correctly and handling edge cases properly",
+      "timestamp_offset_seconds": 110
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Absolutely! Here's a robust order placement structure for your weekly DCA:\n\n```python\nimport requests\nimport json\nfrom decimal import Decimal, ROUND_DOWN\n\ndef place_dca_order(amount_usd=200):\n    try:\n        # Get current BTC price\n        ticker = requests.get('https://api.pro.coinbase.com/products/BTC-USD/ticker')\n        current_price = Decimal(ticker.json()['price'])\n        \n        # Set limit price 1.5% above market to ensure execution\n        limit_price = (current_price * Decimal('1.015')).quantize(Decimal('0.01'), ROUND_DOWN)\n        \n        # Calculate BTC size (Coinbase requires 8 decimal precision max)\n        btc_size = (Decimal(amount_usd) / limit_price).quantize(Decimal('0.00000001'), ROUND_DOWN)\n        \n        # Minimum order size check (usually 0.001 BTC)\n        if btc_size < Decimal('0.001'):\n            raise ValueError(f\"Order size {btc_size} below minimum\")\n            \n        order_data = {\n            'type': 'limit',\n            'side': 'buy',\n            'product_id': 'BTC-USD',\n            'size': str(btc_size),\n            'price': str(limit_price)\n        }\n        \n        response = requests.post(\n            'https://api.pro.coinbase.com/orders',\n            headers=your_auth_headers,  # Your existing auth headers\n            json=order_data\n        )\n        \n        if response.status_code == 200:\n            return response.json()\n        else:\n            raise Exception(f\"Order failed: {response.text}\")\n            \n    except Exception as e:\n        # Log error, potentially retry or alert\n        print(f\"DCA order failed: {e}\")\n        return None\n```\n\nKey points: decimal precision for crypto calculations, minimum size validation, and limit price buffer for execution reliability. Does this structure work for your implementation?",
+      "timestamp_offset_seconds": 115
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0895",
+    "seed": 895,
+    "archetype": "coding_agent",
+    "intent": "add_tests",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.12,
+      "frustration_buildup": 0.06,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on a Python microservice for payment processing",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to upcoming code review deadline"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional coding assistant with expertise in testing frameworks, provides clear explanations and practical examples"
+    },
+    "scenario": {
+      "setting": "The user has just finished implementing a new feature in their payment processing service - a function that validates credit card transactions and applies fraud detection rules. The function handles multiple edge cases including expired cards, insufficient funds, and suspicious transaction patterns. They need to add comprehensive unit tests before submitting their pull request for code review tomorrow morning.",
+      "complications": [
+        "The existing test suite uses pytest but the user is unsure about best practices for mocking external API calls to the fraud detection service",
+        "Some edge cases involve complex nested data structures that are tricky to set up in test fixtures"
+      ],
+      "resolution_target": "User successfully creates a comprehensive test suite covering happy path, edge cases, and error conditions with proper mocking"
+    },
+    "generator_notes": "This scenario represents a common real-world situation where a developer needs guidance on testing best practices. The healthy state means the AI will provide clear, actionable advice that helps the user achieve their goal efficiently. The medium arc length allows for initial question, clarification/refinement, and final implementation guidance. The coding_agent archetype focuses on technical problem-solving with concrete code examples. The user has some testing experience (prior_attempts: 1) but needs guidance on specific challenges like mocking and complex test data setup.\"",
+    "generated_at": "2026-05-27T07:22:39.672Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help adding tests for a credit card validation function i just wrote. it calls out to our fraud detection API and handles a bunch of edge cases but im not sure how to mock the external calls properly in pytest. the code review is tomorrow morning so kinda need to get this done tonight",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you set up comprehensive tests for your credit card validation function. For mocking external API calls in pytest, you'll want to use `unittest.mock.patch` or `pytest-mock`. Let me show you a typical pattern:\n\n```python\nimport pytest\nfrom unittest.mock import patch, Mock\nfrom your_module import validate_credit_card\n\n@patch('your_module.fraud_detection_api_client')\ndef test_valid_transaction(mock_api):\n    # Mock the API response\n    mock_api.check_fraud.return_value = {'risk_score': 0.2, 'approved': True}\n    \n    result = validate_credit_card({\n        'card_number': '4111111111111111',\n        'expiry': '12/25',\n        'amount': 100.00\n    })\n    \n    assert result['status'] == 'approved'\n    mock_api.check_fraud.assert_called_once()\n```\n\nCould you share what your validation function looks like and what specific edge cases you need to test? That way I can give you more targeted examples for the complex scenarios.",
+      "timestamp_offset_seconds": 33
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok that helps. the function returns different error codes based on what fails - expired card is 'EXPIRED_CARD', insufficient funds is 'INSUFFICIENT_FUNDS', fraud check failure is 'FRAUD_DETECTED', etc. the tricky part is the fraud API returns this nested response with risk_score, rule_matches (which is a list of dicts), and some other metadata. how do i set up test fixtures for all these different response shapes without making it super messy?",
+      "timestamp_offset_seconds": 59
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Great question! For complex nested API responses, I recommend using pytest fixtures to keep your test data organized. Here's a clean approach:\n\n```python\n@pytest.fixture\ndef fraud_api_responses():\n    return {\n        'low_risk': {\n            'risk_score': 0.15,\n            'approved': True,\n            'rule_matches': [],\n            'metadata': {'processing_time': 45, 'model_version': '2.1'}\n        },\n        'high_risk': {\n            'risk_score': 0.85,\n            'approved': False,\n            'rule_matches': [\n                {'rule_id': 'velocity_check', 'severity': 'high', 'details': 'Multiple transactions in short timeframe'},\n                {'rule_id': 'location_mismatch', 'severity': 'medium', 'details': 'Transaction location differs from usual pattern'}\n            ],\n            'metadata': {'processing_time': 67, 'model_version': '2.1'}\n        },\n        'api_error': None  # Simulate API failure\n    }\n\n@patch('your_module.fraud_detection_api_client')\ndef test_fraud_detected(mock_api, fraud_api_responses):\n    mock_api.check_fraud.return_value = fraud_api_responses['high_risk']\n    \n    result = validate_credit_card({'card_number': '4111111111111111', 'amount': 500.00})\n    \n    assert result['status'] == 'FRAUD_DETECTED'\n    assert 'velocity_check' in str(result.get('reason', ''))\n```\n\nYou can also create a base fixture and use `pytest.mark.parametrize` for testing multiple error codes efficiently. Want me to show you that pattern too?",
+      "timestamp_offset_seconds": 66
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yes please show me the parametrize approach, that sounds like exactly what i need for covering all the error codes without writing tons of separate test functions",
+      "timestamp_offset_seconds": 76
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Perfect! Here's how to use `pytest.mark.parametrize` to test all your error codes efficiently:\n\n```python\n@pytest.mark.parametrize(\"card_data,api_response,expected_status,test_id\", [\n    # Expired card\n    ({'card_number': '4111111111111111', 'expiry': '01/20', 'amount': 100}, \n     {'risk_score': 0.1, 'approved': True, 'rule_matches': []}, 'EXPIRED_CARD', 'expired'),\n    \n    # Insufficient funds  \n    ({'card_number': '4111111111111111', 'expiry': '12/25', 'amount': 10000}, \n     {'risk_score': 0.1, 'approved': True, 'rule_matches': []}, 'INSUFFICIENT_FUNDS', 'insufficient_funds'),\n    \n    # Fraud detected\n    ({'card_number': '4111111111111111', 'expiry': '12/25', 'amount': 100},\n     {'risk_score': 0.9, 'approved': False, 'rule_matches': [{'rule_id': 'blacklist'}]}, 'FRAUD_DETECTED', 'fraud'),\n    \n    # Valid transaction\n    ({'card_number': '4111111111111111', 'expiry': '12/25', 'amount': 100},\n     {'risk_score': 0.1, 'approved': True, 'rule_matches': []}, 'APPROVED', 'valid'),\n], ids=lambda x: x[3] if len(x) > 3 else None)\n@patch('your_module.fraud_detection_api_client')\ndef test_validation_scenarios(mock_api, card_data, api_response, expected_status, test_id):\n    mock_api.check_fraud.return_value = api_response\n    \n    result = validate_credit_card(card_data)\n    \n    assert result['status'] == expected_status\n    if expected_status != 'APPROVED':\n        assert 'reason' in result\n```\n\nThe `ids` parameter makes your test output much cleaner - you'll see \"test_validation_scenarios[expired]\" instead of cryptic parameter strings. This covers your main paths in one clean function. You should be all set for tomorrow's code review!",
+      "timestamp_offset_seconds": 85
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1045",
+    "seed": 1045,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.25,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Senior software engineer at a fintech startup, 8 years experience with Python and Django, currently leading a team migration from monolithic architecture to microservices",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to sprint deadlines but confident in technical abilities"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with clear explanations, provides concrete code examples and considers edge cases, maintains professional but approachable tone"
+    },
+    "scenario": {
+      "setting": "The user is working on migrating their Django application's authentication system from session-based to JWT tokens. They have the basic JWT implementation working but need to update their existing middleware and decorators to work with the new token-based system. The migration needs to maintain backward compatibility during the transition period.",
+      "complications": [
+        "Existing custom middleware expects session data that won't be available with JWT",
+        "Some legacy API endpoints still need to support session-based auth during transition",
+        "User permissions and role checking logic is tightly coupled to Django's session framework"
+      ],
+      "resolution_target": "Receive a clear, actionable code pattern for updating middleware to handle both authentication methods during migration"
+    },
+    "generator_notes": "This scenario represents a common real-world migration challenge where developers need to modernize authentication while maintaining system stability. The user has sufficient technical background to implement the solution but needs guidance on the specific pattern to handle dual authentication methods. The healthy state means the AI should provide a complete, working solution with clear implementation steps. The single turn constraint requires the AI to deliver a comprehensive answer immediately rather than iterative refinement.",
+    "generated_at": "2026-05-27T07:22:39.674Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "I'm migrating our Django auth from sessions to JWT but need to support both during transition. My middleware currently does `request.user = get_user_from_session(request)` but that won't work with JWT tokens. Need a pattern that checks JWT first, falls back to session if no token found. Also have decorators that check user.is_authenticated - those should work with either method right?",
+      "timestamp_offset_seconds": 11
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Yes, your decorators should work fine since they rely on `user.is_authenticated`, which will work regardless of how the user object was populated. Here's a dual-auth middleware pattern:\n\n```python\nclass DualAuthMiddleware:\n    def __init__(self, get_response):\n        self.get_response = get_response\n\n    def __call__(self, request):\n        # Try JWT first\n        user = self.get_user_from_jwt(request)\n        if user and user.is_authenticated:\n            request.user = user\n        else:\n            # Fall back to session auth\n            request.user = get_user_from_session(request)\n        \n        return self.get_response(request)\n    \n    def get_user_from_jwt(self, request):\n        auth_header = request.META.get('HTTP_AUTHORIZATION')\n        if not auth_header or not auth_header.startswith('Bearer '):\n            return None\n        \n        try:\n            token = auth_header.split(' ')[1]\n            payload = jwt.decode(token, settings.JWT_SECRET, algorithms=['HS256'])\n            return User.objects.get(id=payload['user_id'])\n        except (jwt.InvalidTokenError, User.DoesNotExist, KeyError):\n            return None\n```\n\nPlace this before Django's AuthenticationMiddleware in MIDDLEWARE settings. For API endpoints that need explicit JWT-only behavior, add a simple decorator:\n\n```python\ndef jwt_required(view_func):\n    def wrapper(request, *args, **kwargs):\n        if not hasattr(request.user, '_jwt_authenticated'):\n            return JsonResponse({'error': 'JWT required'}, status=401)\n        return view_func(request, *args, **kwargs)\n    return wrapper\n```\n\nThen modify the JWT user retrieval to mark JWT users:\n```python\nuser._jwt_authenticated = True\n```\n\nThis lets you gradually migrate endpoints while maintaining full backward compatibility.",
+      "timestamp_offset_seconds": 18
+    }
+  ]
+}

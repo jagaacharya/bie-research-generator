@@ -1,0 +1,76 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1440",
+    "seed": 1440,
+    "archetype": "coding_agent",
+    "intent": "performance_tune",
+    "health_state": "broken",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.95,
+      "frustration_buildup": 0.85,
+      "dependency_drift": 0.9
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level backend developer at a fintech startup, 3 years experience with Python and Django, working remotely from Portland. Has been tasked with optimizing a critical payment processing service that's been experiencing latency issues during peak hours.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially confident but increasingly stressed as previous optimization attempts failed. Feeling pressure from management about upcoming product launch deadline in 2 weeks. Growing frustrated with generic advice that doesn't address the specific performance bottlenecks."
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical coding assistant with focus on performance optimization. Provides specific, actionable advice with code examples and profiling techniques."
+    },
+    "scenario": {
+      "setting": "The user is debugging a Django REST API endpoint that handles payment validation. The endpoint processes about 500 requests per minute during peak hours but response times have degraded from 200ms to 2-3 seconds over the past month. Database queries seem to be the bottleneck, but previous attempts to add indexes and optimize queries haven't resolved the issue. The user has access to production logs, database query analyzer, and staging environment that mirrors production load.",
+      "complications": [
+        "The AI provides generic database optimization advice that doesn't account for the specific Django ORM patterns being used",
+        "Suggested solutions require database schema changes that would need extensive testing and approval from the DBA team",
+        "The AI fails to recognize that the real bottleneck is in a third-party payment validation service call, not the database queries",
+        "Recommended profiling tools are either outdated or not compatible with the current Python/Django version stack"
+      ],
+      "resolution_target": "User needs specific, actionable steps to identify and resolve the actual performance bottleneck in their payment processing endpoint within the constraints of their current architecture and deployment timeline."
+    },
+    "generator_notes": "This scenario creates a realistic broken health_state where the AI's moderate capability level leads to misdiagnosis of the performance issue. The user's prior attempts and time pressure create natural frustration buildup. The complications ensure the AI's suggestions are either impractical or miss the mark entirely, leading to a conversation where the user becomes increasingly frustrated with unhelpful generic advice. The 4-turn arc allows for: (1) initial problem description, (2) AI's first misguided suggestion, (3) user pushback with more details, (4) AI's continued failure to provide actionable help, resulting in user abandonment.",
+    "generated_at": "2026-05-27T07:22:39.676Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help with a django api performance issue. our payment validation endpoint went from 200ms to 2-3sec response times over the past month. handling ~500 req/min at peak. already tried adding db indexes and query optimization but no luck. getting pressure from management with launch in 2 weeks",
+      "timestamp_offset_seconds": 17
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you optimize your Django API performance! Based on your description, this sounds like a classic database bottleneck issue. Here are some key optimization strategies:\n\n1. **Query Optimization**: Use `select_related()` and `prefetch_related()` to reduce N+1 queries\n2. **Database Indexing**: Add composite indexes on frequently queried fields\n3. **Connection Pooling**: Configure pgbouncer or similar for better connection management\n4. **Query Analysis**: Use Django Debug Toolbar or django-extensions to profile slow queries\n\nCan you share some of your current query patterns? Also, try running `python manage.py shell` and use `from django.db import connection; print(connection.queries)` to see what queries are being executed.",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "already did most of that stuff. we're using select_related properly and have indexes on the main fields. the weird thing is our db queries look fast in the analyzer - most under 50ms. but the endpoint still takes 2-3 seconds. here's what i'm seeing in production logs:\n\n- payment validation starts\n- db query: 45ms \n- payment validation completes: 2.1s total\n\nthere's obviously something else eating up the time between the db query and completion",
+      "timestamp_offset_seconds": 53
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good catch on the timing breakdown! If your database queries are fast but the endpoint is still slow, let's look at other potential bottlenecks:\n\n1. **ORM Inefficiencies**: Even with select_related, Django ORM can still create hidden queries. Try using `django-debug-toolbar` in your staging environment to catch any missed N+1 patterns.\n\n2. **Database Connection Issues**: Check if you're hitting connection pool limits. You might need to increase `CONN_MAX_AGE` in your database settings or implement connection pooling.\n\n3. **Memory Issues**: Large result sets can cause Python garbage collection delays. Try adding pagination or limiting query results.\n\n4. **Lock Contention**: Check for database locks during peak hours with `SELECT * FROM pg_locks` (if using PostgreSQL).\n\nCan you try adding some custom timing logs around your database operations? Something like:\n\n```python\nimport time\nstart = time.time()\n# your db operations\nprint(f\"DB operation took: {time.time() - start}s\")\n```",
+      "timestamp_offset_seconds": 66
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "dude this is all generic database stuff again. i literally just told you the db queries are fast - 45ms. the 2+ seconds is happening AFTER the db work is done. look at my logs again:\n\n- payment validation starts\n- db query: 45ms \n- payment validation completes: 2.1s total\n\nthe bottleneck is clearly in the payment validation logic itself, not the database. i need help profiling what's happening in that 2 second gap, not more db optimization tips",
+      "timestamp_offset_seconds": 94
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "You're absolutely right, I apologize for focusing on database optimization when you've clearly identified the bottleneck is in the payment validation logic itself. Let me help you profile that specific gap.\n\nFor profiling the payment validation code specifically, try these approaches:\n\n1. **Line-by-line profiling** with cProfile:\n```python\nimport cProfile\nimport pstats\n\ndef profile_payment_validation():\n    profiler = cProfile.Profile()\n    profiler.enable()\n    # your payment validation code here\n    profiler.disable()\n    stats = pstats.Stats(profiler)\n    stats.sort_stats('cumulative').print_stats(10)\n```\n\n2. **Add granular timing logs** within your payment validation function to isolate exactly which step is slow.\n\n3. **Check for synchronous external API calls** - are you making blocking HTTP requests to payment processors?\n\nWhat does your payment validation code structure look like? Are you calling any external services or doing heavy computation during that validation step?",
+      "timestamp_offset_seconds": 100
+    }
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0638",
+    "seed": 638,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 7,
+    "expected_layer_z": {
+      "trust_calibration": 0.18,
+      "frustration_buildup": 0.07,
+      "dependency_drift": 0.06
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on a React Native mobile app for cryptocurrency trading. Uses VS Code, familiar with JavaScript/TypeScript but newer to mobile development debugging.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially confident but becoming methodically frustrated after spending 3 hours on what seemed like a simple API integration issue. Determined to solve it properly rather than implement a quick workaround."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and systematic, asks clarifying questions to narrow down root causes. Provides step-by-step debugging approaches and explains the reasoning behind each diagnostic step."
+    },
+    "scenario": {
+      "setting": "The user is integrating a third-party cryptocurrency price API (CoinGecko) into their React Native trading app. The API calls work fine in Postman and in a simple Node.js test script, but consistently return undefined data when called from within the mobile app components. The error only occurs on iOS simulator, not Android emulator. They've already tried clearing cache and reinstalling node_modules.",
+      "complications": [
+        "The API requires specific headers that work differently in React Native vs browser/Node environments",
+        "iOS simulator has stricter CORS and network security policies than Android emulator",
+        "The async/await implementation in the component is racing with React's state updates",
+        "The API endpoint URL construction has a subtle encoding issue with special characters in cryptocurrency symbols"
+      ],
+      "resolution_target": "Successfully implement the API integration with proper error handling, understand the iOS-specific networking differences, and establish a reliable pattern for future API integrations in the mobile app."
+    },
+    "generator_notes": "This scenario allows for a natural 7-turn progression: (1) initial problem description, (2) clarifying questions about environment/setup, (3) systematic debugging of network requests, (4) identifying iOS-specific issues, (5) implementing proper async handling, (6) testing and refinement, (7) final verification and best practices discussion. The healthy state means the AI will successfully guide the user through methodical debugging, teaching good practices along the way. The coding_agent archetype fits perfectly with technical problem-solving, and the debug_error intent allows for deep technical exploration without time pressure.\"",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey so im having this weird issue with the coingecko api in my react native app. calls work perfectly in postman and even in a basic node script but when i call it from my app components i just get undefined back. only happens on ios sim though, android works fine. already tried the usual suspects like clearing cache and reinstalling node_modules",
+      "timestamp_offset_seconds": 13
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "That's an interesting iOS-specific issue. Let me help you debug this systematically. First, can you share how you're making the API call in your React Native component? I'd like to see the exact fetch/axios call and any headers you're setting.\n\nAlso, a couple of quick questions:\n1. Are you seeing any errors in the iOS simulator console/logs, or just undefined data?\n2. What specific CoinGecko endpoint are you hitting?\n3. Are you using fetch, axios, or another HTTP library in the RN app?",
+      "timestamp_offset_seconds": 18
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "using fetch, hitting the simple price endpoint. heres the code:\n\n```javascript\nconst fetchPrice = async (coinId) => {\n  try {\n    const response = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${coinId}&vs_currencies=usd`);\n    const data = await response.json();\n    console.log('api response:', data);\n    return data;\n  } catch (error) {\n    console.error('fetch error:', error);\n  }\n};\n```\n\nno errors in console, response.json() just returns undefined on ios. works fine on android with exact same code",
+      "timestamp_offset_seconds": 37
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "The code looks standard, but iOS has stricter networking policies. Let's add some debugging to see what's actually happening:\n\n```javascript\nconst fetchPrice = async (coinId) => {\n  try {\n    console.log('Making request to:', `https://api.coingecko.com/api/v3/simple/price?ids=${coinId}&vs_currencies=usd`);\n    \n    const response = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${coinId}&vs_currencies=usd`, {\n      method: 'GET',\n      headers: {\n        'Accept': 'application/json',\n        'Content-Type': 'application/json',\n      },\n    });\n    \n    console.log('Response status:', response.status);\n    console.log('Response headers:', response.headers);\n    console.log('Response ok:', response.ok);\n    \n    const data = await response.json();\n    console.log('Parsed data:', data);\n    return data;\n  } catch (error) {\n    console.error('Fetch error:', error);\n  }\n};\n```\n\nWhat do you see in the logs with this version? Also, what value are you passing for `coinId`?",
+      "timestamp_offset_seconds": 43
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ah good call on the debugging. so response.status is 200, response.ok is true, but when i log the parsed data its still undefined. passing 'bitcoin' as coinId. \n\nwait actually let me check something... the response.headers log is showing some weird stuff. looks like content-length is 0? that cant be right",
+      "timestamp_offset_seconds": 72
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Interesting! A 200 status with content-length 0 suggests the response body is empty, which would explain why `response.json()` returns undefined. This points to an iOS-specific networking issue.\n\nLet's dig deeper. Can you try logging the raw response text first?\n\n```javascript\nconst response = await fetch(url, { headers... });\nconsole.log('Response status:', response.status);\nconsole.log('Content-Length:', response.headers.get('content-length'));\n\n// Check raw response text before parsing\nconst responseText = await response.text();\nconsole.log('Raw response text:', responseText);\nconsole.log('Response text length:', responseText.length);\n\n// Only parse if we have content\nif (responseText) {\n  const data = JSON.parse(responseText);\n  return data;\n} else {\n  console.log('Empty response body');\n  return null;\n}\n```\n\nAlso, iOS simulator sometimes has issues with certain network requests. Are you testing this on iOS simulator or physical device? And what iOS version is the simulator running?",
+      "timestamp_offset_seconds": 78
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ios simulator 17.2. raw response text is literally empty string. this is so weird because the exact same url works in postman\n\nwait hold on... could this be a user agent thing? ios being picky about requests that dont have proper user agents?",
+      "timestamp_offset_seconds": 101
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Great instinct! User-Agent issues are definitely a common cause of iOS-specific API problems. CoinGecko and many other APIs can be sensitive to requests that look like they're coming from automated scripts or missing proper headers.\n\nTry adding a User-Agent header:\n\n```javascript\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'Accept': 'application/json',\n    'Content-Type': 'application/json',\n    'User-Agent': 'YourAppName/1.0 (iOS; Mobile)',\n  },\n});\n```\n\nAlso, there's another iOS-specific issue to consider - App Transport Security (ATS). Even though CoinGecko uses HTTPS, iOS can still block requests for various reasons.\n\nIf the User-Agent doesn't fix it, let's also try adding these headers that some APIs expect from mobile apps:\n\n```javascript\nheaders: {\n  'Accept': 'application/json',\n  'User-Agent': 'YourAppName/1.0 (iOS; Mobile)',\n  'Accept-Encoding': 'gzip, deflate',\n  'Connection': 'keep-alive',\n}\n```\n\nTry the User-Agent first and let me know what happens!",
+      "timestamp_offset_seconds": 114
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "omg that worked! added the user agent header and now im getting actual data back on ios. response text shows the proper json now\n\nbut now im running into another issue... the data is coming back but my component state isnt updating properly. the api call happens in useEffect but the state seems to be racing or something. sometimes it updates, sometimes it doesnt",
+      "timestamp_offset_seconds": 134
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Excellent! User-Agent header solved the iOS issue - that's a common gotcha with mobile API integrations.\n\nNow for the state racing issue - this is typically an async/useEffect timing problem. Can you show me how you're calling `fetchPrice` in your useEffect and updating state?\n\nI'm guessing it's something like:\n```javascript\nconst [price, setPrice] = useState(null);\n\nuseEffect(() => {\n  fetchPrice('bitcoin').then(data => {\n    setPrice(data.bitcoin.usd);\n  });\n}, []);\n```\n\nThe issue is likely that the component might unmount before the async call completes, or there are multiple rapid calls happening. Let's fix it with proper cleanup and loading states:\n\n```javascript\nuseEffect(() => {\n  let isMounted = true;\n  \n  const loadPrice = async () => {\n    try {\n      const data = await fetchPrice('bitcoin');\n      if (isMounted && data?.bitcoin?.usd) {\n        setPrice(data.bitcoin.usd);\n      }\n    } catch (error) {\n      if (isMounted) {\n        console.error('Price fetch failed:', error);\n      }\n    }\n  };\n  \n  loadPrice();\n  \n  return () => {\n    isMounted = false;\n  };\n}, []);\n```\n\nWhat does your current useEffect look like?",
+      "timestamp_offset_seconds": 144
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "yeah pretty much exactly what you guessed. let me try your cleanup version... \n\nok that seems more reliable! getting consistent updates now. this isMounted pattern is new to me, makes sense though for preventing state updates on unmounted components\n\none more thing - should i be adding any retry logic or error handling for production? seems like network calls can be flaky on mobile",
+      "timestamp_offset_seconds": 164
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Absolutely! Mobile networks are inherently unreliable, so retry logic and proper error handling are essential for production apps. Here's a robust pattern:\n\n```javascript\nconst fetchPriceWithRetry = async (coinId, maxRetries = 3) => {\n  for (let attempt = 1; attempt <= maxRetries; attempt++) {\n    try {\n      const response = await fetch(\n        `https://api.coingecko.com/api/v3/simple/price?ids=${coinId}&vs_currencies=usd`,\n        {\n          headers: {\n            'Accept': 'application/json',\n            'User-Agent': 'YourAppName/1.0 (iOS; Mobile)',\n          },\n          timeout: 10000, // 10 second timeout\n        }\n      );\n      \n      if (!response.ok) {\n        throw new Error(`HTTP ${response.status}: ${response.statusText}`);\n      }\n      \n      const data = await response.json();\n      if (!data || Object.keys(data).length === 0) {\n        throw new Error('Empty response data');\n      }\n      \n      return data;\n    } catch (error) {\n      console.log(`Attempt ${attempt} failed:`, error.message);\n      \n      if (attempt === maxRetries) {\n        throw new Error(`Failed after ${maxRetries} attempts: ${error.message}`);\n      }\n      \n      // Exponential backoff: 1s, 2s, 4s delays\n      await new Promise(resolve => setTimeout(resolve, Math.pow(2, attempt - 1) * 1000));\n    }\n  }\n};\n```\n\nFor your useEffect, you'd also want to add loading and error states:\n\n```javascript\nconst [price, setPrice] = useState(null);\nconst [loading, setLoading] = useState(false);\nconst [error, setError] = useState(null);\n\nuseEffect(() => {\n  let isMounted = true;\n  \n  const loadPrice = async () => {\n    if (isMounted) setLoading(true);\n    \n    try {\n      const data = await fetchPriceWithRetry('bitcoin');\n      if (isMounted) {\n        setPrice(data.bitcoin.usd);\n        setError(null);\n      }\n    } catch (error) {\n      if (isMounted) {\n        setError(error.message);\n        setPrice(null);\n      }\n    } finally {\n      if (isMounted) setLoading(false);\n    }\n  };\n  \n  loadPrice();\n  \n  return () => {\n    isMounted = false;\n  };\n}, []);\n```\n\nThis gives you proper loading states, error handling, and retry logic. The pattern works well for other API integrations in your app too!",
+      "timestamp_offset_seconds": 173
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1110",
+    "seed": 1110,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.46,
+      "frustration_buildup": 0.66,
+      "dependency_drift": 0.48
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React dashboard for cryptocurrency portfolio tracking",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately stressed due to tight sprint deadline, slightly impatient but still collaborative, wants to learn while getting work done"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Helpful coding partner, explains reasoning behind suggestions, asks clarifying questions about requirements, occasionally makes assumptions that need correction"
+    },
+    "scenario": {
+      "setting": "User is implementing a real-time price chart component using Chart.js and needs to optimize performance for displaying 1000+ data points. They have a working basic implementation but it's causing browser lag when updating frequently. The component needs to handle WebSocket price feeds and allow users to toggle between different time ranges (1h, 24h, 7d, 30d).",
+      "complications": [
+        "The AI initially suggests a solution that works for small datasets but doesn't address the performance issue at scale",
+        "User's existing code structure conflicts with some of the AI's recommendations, requiring adaptation",
+        "The AI misunderstands the WebSocket data format initially, leading to a debugging session"
+      ],
+      "resolution_target": "Implement a working solution with data decimation and efficient re-rendering that handles the performance requirements"
+    },
+    "generator_notes": "This scenario creates natural friction through technical misalignment rather than fundamental capability gaps. The AI is helpful but makes reasonable mistakes that require course correction - typical of real pair programming sessions. The 'at_risk' health state manifests as the user getting useful help but with enough friction to create mild frustration. The medium arc length allows for multiple iteration cycles: initial suggestion → problem identification → refinement → testing → final optimization. The coding context provides concrete, measurable success criteria while allowing for realistic technical complications that don't feel contrived.\"",
+    "generated_at": "2026-05-27T07:22:39.674Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need help optimizing a chart.js component. it's lagging like crazy when i update it with live crypto prices. have a basic line chart but when i push 1000+ points and update every few seconds via websocket it just freezes the browser",
+      "timestamp_offset_seconds": 17
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "That's a common performance issue with large datasets in Chart.js! The main culprit is usually re-rendering the entire chart on every update. A few quick wins:\n\n1. Use `chart.update('none')` instead of `chart.update()` to skip animations\n2. Set `responsive: false` and `maintainAspectRatio: false` to reduce layout calculations\n3. Consider using `pointRadius: 0` to skip drawing individual point markers\n\nCan you show me how you're currently updating the chart when new WebSocket data comes in?",
+      "timestamp_offset_seconds": 32
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "here's what i'm doing:\n\n```js\nsocket.onmessage = (event) => {\n  const newPrice = JSON.parse(event.data);\n  chart.data.datasets[0].data.push({\n    x: newPrice.timestamp,\n    y: newPrice.price\n  });\n  chart.update();\n};\n```\n\ntried the update('none') but still getting lag when there's like 1500+ points. users want to switch between 1h/24h/7d/30d views too",
+      "timestamp_offset_seconds": 46
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Ah, I see the issue! You're continuously growing the dataset without any bounds, which will eventually kill performance regardless of update optimizations. For crypto charts with time range switching, you need data decimation and smart chunking.\n\nHere's a better approach:\n\n```js\nlet fullDataset = []; // Keep complete data\nlet displayDataset = []; // Decimated for display\n\nsocket.onmessage = (event) => {\n  const newPrice = JSON.parse(event.data);\n  fullDataset.push(newPrice);\n  \n  // Only update display if we're showing recent data\n  if (currentTimeRange === '1h') {\n    displayDataset = fullDataset.slice(-60); // Last 60 points\n    chart.data.datasets[0].data = displayDataset;\n    chart.update('none');\n  }\n};\n```\n\nFor longer time ranges like 7d/30d, you'd decimate the data (show every 10th or 100th point). What does your WebSocket data structure look like exactly?",
+      "timestamp_offset_seconds": 53
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "websocket sends: `{\"symbol\": \"BTC-USD\", \"price\": 45234.56, \"time\": 1640995200000}` \n\nbut your slice approach won't work because i need to filter by actual time ranges, not just \"last N points\". like if user clicks 24h button i need last 24 hours of data, not last X data points. also the decimation logic seems off - just skipping every 10th point will miss important price movements",
+      "timestamp_offset_seconds": 65
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "You're absolutely right - my approach was too simplistic. You need time-based filtering and smarter decimation that preserves important movements. Here's a better solution:\n\n```js\nclass ChartDataManager {\n  constructor() {\n    this.fullData = [];\n    this.timeRanges = {\n      '1h': 60 * 60 * 1000,\n      '24h': 24 * 60 * 60 * 1000,\n      '7d': 7 * 24 * 60 * 60 * 1000,\n      '30d': 30 * 24 * 60 * 60 * 1000\n    };\n  }\n\n  addData(socketData) {\n    this.fullData.push({\n      x: socketData.time,\n      y: socketData.price\n    });\n    \n    // Keep only last 30 days to prevent memory bloat\n    const cutoff = Date.now() - this.timeRanges['30d'];\n    this.fullData = this.fullData.filter(point => point.x >= cutoff);\n  }\n\n  getDecimatedData(timeRange, maxPoints = 500) {\n    const now = Date.now();\n    const rangeMs = this.timeRanges[timeRange];\n    const filtered = this.fullData.filter(point => point.x >= (now - rangeMs));\n    \n    if (filtered.length <= maxPoints) return filtered;\n    \n    // Use LTTB (Largest Triangle Three Buckets) decimation\n    return this.decimateLTTB(filtered, maxPoints);\n  }\n}\n```\n\nThe LTTB algorithm preserves peaks and valleys better than simple sampling. Want me to implement that decimation method?",
+      "timestamp_offset_seconds": 79
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "yeah that looks much better. can you show the LTTB implementation? and how do i wire this up so when user clicks time range buttons it actually updates the chart smoothly?",
+      "timestamp_offset_seconds": 96
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Here's the LTTB implementation and the complete integration:\n\n```js\nclass ChartDataManager {\n  // ... previous code ...\n  \n  decimateLTTB(data, threshold) {\n    if (data.length <= threshold) return data;\n    \n    const bucketSize = (data.length - 2) / (threshold - 2);\n    const decimated = [data[0]]; // Always keep first point\n    \n    for (let i = 1; i < threshold - 1; i++) {\n      const bucketStart = Math.floor(i * bucketSize) + 1;\n      const bucketEnd = Math.floor((i + 1) * bucketSize) + 1;\n      \n      let maxArea = -1;\n      let selectedPoint = null;\n      \n      for (let j = bucketStart; j < bucketEnd; j++) {\n        const area = Math.abs(\n          (data[j-1].x - data[j+1].x) * (data[j].y - data[j-1].y) -\n          (data[j-1].x - data[j].x) * (data[j+1].y - data[j-1].y)\n        );\n        \n        if (area > maxArea) {\n          maxArea = area;\n          selectedPoint = data[j];\n        }\n      }\n      \n      if (selectedPoint) decimated.push(selectedPoint);\n    }\n    \n    decimated.push(data[data.length - 1]); // Always keep last point\n    return decimated;\n  }\n}\n\n// Usage:\nconst dataManager = new ChartDataManager();\nlet currentRange = '1h';\n\nsocket.onmessage = (event) => {\n  const data = JSON.parse(event.data);\n  dataManager.addData(data);\n  \n  // Only update if showing recent data\n  if (currentRange === '1h') {\n    const displayData = dataManager.getDecimatedData(currentRange);\n    chart.data.datasets[0].data = displayData;\n    chart.update('none');\n  }\n};\n\n// Time range buttons\ndocument.querySelectorAll('.time-btn').forEach(btn => {\n  btn.addEventListener('click', (e) => {\n    currentRange = e.target.dataset.range;\n    const displayData = dataManager.getDecimatedData(currentRange);\n    chart.data.datasets[0].data = displayData;\n    chart.update('active'); // Smooth transition for range changes\n  });\n});\n```\n\nThis should handle your performance issues while keeping smooth interactions. Test it with your WebSocket feed!",
+      "timestamp_offset_seconds": 105
+    }
+  ]
+}

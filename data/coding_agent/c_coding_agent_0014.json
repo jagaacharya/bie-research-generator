@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0014",
+    "seed": 14,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.17,
+      "frustration_buildup": 0.13,
+      "dependency_drift": 0.08
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, comfortable with modern frameworks but encountering legacy patterns for the first time",
+      "prior_attempts": 1,
+      "emotional_baseline": "Cautiously optimistic but slightly overwhelmed by the scope of refactoring needed"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Experienced technical mentor who provides clear explanations with concrete examples and considers both immediate fixes and long-term maintainability"
+    },
+    "scenario": {
+      "setting": "The user is working on modernizing a payment processing service that currently uses an outdated Observer pattern implementation with tightly coupled event handlers. The codebase has grown organically over 3 years and now handles multiple payment providers (Stripe, PayPal, Square) with inconsistent error handling and notification systems. The current pattern makes it difficult to add new payment methods or modify existing behavior without touching multiple files.",
+      "complications": [
+        "The existing Observer implementation uses string-based event names that are scattered throughout the codebase with no central registry",
+        "Some event handlers have side effects that depend on execution order, but the current system doesn't guarantee ordering",
+        "The team needs to maintain backward compatibility during the migration since the service processes live transactions"
+      ],
+      "resolution_target": "Successfully migrate from the legacy Observer pattern to a more maintainable event-driven architecture using modern patterns like Event Sourcing or a message queue system"
+    },
+    "generator_notes": "This scenario targets a healthy interaction where the coding agent can provide comprehensive guidance on pattern migration. The user has some experience but needs expert guidance on architectural decisions. The 3-turn structure allows for: (1) initial problem description and pattern assessment, (2) detailed migration strategy discussion, and (3) implementation planning with specific next steps. The fintech context adds realistic constraints around reliability and backward compatibility that make the technical decisions more nuanced and interesting.",
+    "generated_at": "2026-05-27T07:22:39.665Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, so i'm dealing with this payment service that's become a bit of a nightmare. we've got this observer pattern that was probably fine when it started but now we're handling stripe, paypal, and square integrations and every time we need to add something new or fix a bug it's like playing jenga. the event names are just strings scattered everywhere and i'm pretty sure some handlers depend on others running first but there's no guaranteed order. my lead wants me to modernize this but i'm not sure what pattern to migrate to - any thoughts?",
+      "timestamp_offset_seconds": 12
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "That's a classic case of Observer pattern growing beyond its intended scope! String-based events with implicit ordering dependencies are definitely red flags. For a payment service handling multiple providers, you have a few solid modernization paths:\n\n**Event Sourcing** would be my top recommendation here. Instead of scattered string events, you'd have strongly-typed event classes (PaymentInitiated, PaymentCompleted, PaymentFailed, etc.) that get persisted to an event store. This gives you:\n- Complete audit trail (crucial for fintech)\n- Guaranteed ordering per payment aggregate\n- Easy replay for debugging or new projections\n- Natural backward compatibility during migration\n\n**Message Queue approach** (like using Redis Streams or RabbitMQ) is another solid option if you want something lighter than full event sourcing. You'd still get typed events and ordering guarantees, plus better decoupling between payment providers.\n\nGiven that you're processing live transactions, which approach feels more aligned with your team's comfort level and infrastructure? Also, are you currently storing payment state in a traditional database, or do you have any event-like logging already?",
+      "timestamp_offset_seconds": 23
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "we're using postgres for payment state right now, pretty standard tables. the event sourcing approach sounds interesting but honestly feels like a big leap - we'd basically be rewriting how we think about data storage right? the message queue route might be more digestible for the team. how would you approach migrating without breaking live payments? that's my biggest worry",
+      "timestamp_offset_seconds": 44
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Smart instinct - message queues are definitely a more incremental migration path. You can keep your existing Postgres tables and gradually introduce the new pattern alongside the old one.\n\nHere's a safe migration strategy:\n\n**Phase 1: Dual Write Pattern**\n- Keep your current Observer implementation running\n- Add a new EventPublisher that sends typed events to Redis Streams (or your chosen queue)\n- Start with one payment provider (maybe your simplest one) and publish events for both old and new systems\n- New event handlers just log initially - no business logic yet\n\n**Phase 2: Shadow Mode**\n- Implement new event handlers with full business logic\n- Run both old and new handlers in parallel, but only act on the old ones\n- Compare outputs to validate the new system works identically\n- Add feature flags so you can toggle between systems per payment provider\n\n**Phase 3: Gradual Cutover**\n- Switch one provider at a time to use only the new event system\n- Monitor closely for a few days before moving to the next provider\n- Keep the old Observer code as a fallback until all providers are migrated\n\nFor event structure, I'd suggest something like `PaymentEvents::StripePaymentInitiated` with a common interface. This gives you type safety while keeping provider-specific details contained.\n\nDoes this phased approach feel manageable? What's your current deployment cadence like?",
+      "timestamp_offset_seconds": 51
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yeah that sounds much more reasonable, especially the dual write approach. we deploy pretty frequently, usually 2-3 times a week so we could iterate on this pretty quickly. i like the idea of starting with our simplest provider - probably square since it has the least custom logic. one question though - for the typed events, should i be thinking about this as one big event hierarchy or separate event types per provider? and do you have any suggestions for structuring the event data itself?",
+      "timestamp_offset_seconds": 77
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great choice starting with Square! For the event structure, I'd recommend a hybrid approach:\n\n**Base Event Interface + Provider-Specific Extensions**\n```typescript\n// Common interface\ninterface PaymentEvent {\n  eventId: string;\n  timestamp: Date;\n  paymentId: string;\n  provider: 'stripe' | 'square' | 'paypal';\n  eventType: string;\n  version: number; // for future schema evolution\n}\n\n// Provider-agnostic events\nclass PaymentInitiated extends PaymentEvent {\n  amount: number;\n  currency: string;\n  customerId: string;\n}\n\n// Provider-specific when needed\nclass StripePaymentMethodAttached extends PaymentEvent {\n  paymentMethodId: string;\n  cardFingerprint: string;\n}\n```\n\nThis way you get the benefits of shared tooling for common events (logging, retry logic, dead letter handling) while still allowing provider-specific events when their APIs have unique concepts.\n\n**For event data structure:**\n- Keep the core payment data provider-agnostic (amount, customer, status)\n- Add a `providerData` field for provider-specific metadata you might need later\n- Include correlation IDs for tracing across provider calls\n- Always include the original provider response (sanitized) for debugging\n\nSince you're deploying 2-3x per week, you could probably get the dual-write setup for Square done in your next sprint, then validate it for a week before adding the shadow handlers. Sound like a solid plan?",
+      "timestamp_offset_seconds": 84
+    }
+  ]
+}

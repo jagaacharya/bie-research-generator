@@ -1,0 +1,62 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0438",
+    "seed": 438,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.16,
+      "frustration_buildup": 0.33,
+      "dependency_drift": 0.25
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software developer at a fintech startup, working remotely, has 3 years experience with Python but newer to async programming patterns",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused but slightly pressured due to upcoming sprint deadline, generally confident in coding abilities but knows when to ask for help"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, provides clear explanations with code examples, asks targeted diagnostic questions to narrow down issues efficiently"
+    },
+    "scenario": {
+      "setting": "Developer is working on a payment processing microservice that integrates with Stripe API. They're implementing an async webhook handler using FastAPI and asyncio, but encountering a cryptic error when testing the endpoint locally. The error occurs intermittently when processing multiple concurrent webhook events, suggesting a race condition or improper async handling. They have the error traceback and relevant code snippets ready to share.",
+      "complications": [
+        "The error only happens under load testing with multiple simultaneous requests",
+        "Stack trace points to asyncio event loop but the root cause isn't immediately obvious"
+      ],
+      "resolution_target": "AI successfully identifies the issue as improper async context handling in the database connection pool and provides a working code fix"
+    },
+    "generator_notes": "This scenario represents a realistic debugging situation where a developer encounters an async programming issue that's common but not immediately obvious. The healthy state means the AI will successfully diagnose and resolve the problem within 2 turns. The coding agent archetype fits perfectly as this requires technical debugging expertise. The medium arc length allows for one diagnostic exchange followed by a solution. The complications add realistic complexity without making the problem unsolvable - race conditions in async code are common pain points that experienced coding assistants can identify and fix.",
+    "generated_at": "2026-05-27T07:22:39.669Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, running into a weird async issue with my fastapi webhook handler. getting this error intermittently when load testing:\n\n```\nRuntimeError: Task <Task pending name='Task-47' coro=<process_webhook() at webhook.py:23>> got Future <Future pending cb=[Task.task_wakeup()]> attached to a different loop\n```\n\nonly happens with multiple concurrent requests. here's the relevant code:\n\n```python\n@app.post(\"/webhook\")\nasync def process_webhook(request: Request):\n    payload = await request.body()\n    event = stripe.Webhook.construct_event(payload, sig_header, webhook_secret)\n    \n    async with get_db_session() as session:\n        result = await handle_payment_event(session, event)\n        await session.commit()\n    \n    return {\"status\": \"processed\"}\n```\n\nthe get_db_session() is using asyncpg connection pool. works fine with single requests but breaks under load",
+      "timestamp_offset_seconds": 20
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This error indicates you're sharing asyncio resources across different event loops, which commonly happens with connection pools in async web apps under concurrent load.\n\nCan you show me how you're initializing your database connection pool? Specifically:\n\n1. Where and how is `get_db_session()` defined?\n2. Is the connection pool being created at module level or inside an async context?\n\nMy suspicion is the pool is being created in the main thread but accessed from FastAPI's event loop threads. Here's what I expect we'll need to fix:\n\n```python\n# Instead of module-level pool creation\nfrom contextlib import asynccontextmanager\n\n@asynccontextmanager\nasync def lifespan(app: FastAPI):\n    # Create pool here, in the same event loop as requests\n    app.state.db_pool = await asyncpg.create_pool(...)\n    yield\n    await app.state.db_pool.close()\n\napp = FastAPI(lifespan=lifespan)\n```\n\nBut let me see your current setup first to give you the exact fix.",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ah yeah that's probably it! here's my current setup:\n\n```python\n# db.py\nimport asyncpg\nfrom contextlib import asynccontextmanager\n\n# this is the problem - creating pool at module level\npool = asyncpg.create_pool(DATABASE_URL, min_size=5, max_size=20)\n\n@asynccontextmanager\nasync def get_db_session():\n    async with pool.acquire() as conn:\n        yield conn\n```\n\nso yeah the pool gets created when the module is imported, before fastapi starts its event loop. how do I fix this with the lifespan approach you mentioned?",
+      "timestamp_offset_seconds": 48
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Exactly! The pool is being created during import, which happens in the main thread, but FastAPI runs requests in its own event loop. Here's the fix:\n\n```python\n# db.py\nimport asyncpg\nfrom contextlib import asynccontextmanager\nfrom fastapi import FastAPI\n\n# Remove the module-level pool creation\n# pool = asyncpg.create_pool(...)  # DELETE THIS\n\n@asynccontextmanager\nasync def get_db_session():\n    # Get pool from app state instead\n    from main import app  # or however you access your app instance\n    async with app.state.db_pool.acquire() as conn:\n        yield conn\n\n# main.py (or wherever your FastAPI app is)\nfrom contextlib import asynccontextmanager\nfrom fastapi import FastAPI\n\n@asynccontextmanager\nasync def lifespan(app: FastAPI):\n    # Create pool in FastAPI's event loop\n    app.state.db_pool = await asyncpg.create_pool(\n        DATABASE_URL, min_size=5, max_size=20\n    )\n    yield\n    # Clean shutdown\n    await app.state.db_pool.close()\n\napp = FastAPI(lifespan=lifespan)\n```\n\nThis ensures the pool is created in the same event loop that processes your webhook requests. The intermittent failures should disappear since all async operations will be in the same loop context.",
+      "timestamp_offset_seconds": 56
+    }
+  ]
+}

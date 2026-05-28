@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0200",
+    "seed": 200,
+    "archetype": "coding_agent",
+    "intent": "add_tests",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.47,
+      "frustration_buildup": 0.52,
+      "dependency_drift": 0.56
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on a payment processing microservice with tight deadlines",
+      "prior_attempts": 1,
+      "emotional_baseline": "Moderately stressed about code quality and test coverage requirements, feeling pressure from recent production bugs"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical and helpful but occasionally suggests overly complex solutions or misses context about existing codebase patterns"
+    },
+    "scenario": {
+      "setting": "Developer is working on a Node.js Express API for processing credit card transactions. They have a working endpoint that validates payment data and calls a third-party payment processor, but the code currently has no unit tests. The team lead has flagged this in code review and requested comprehensive test coverage before the feature can be merged to main branch.",
+      "complications": [
+        "The existing code has some tightly coupled dependencies that make testing difficult",
+        "The payment processor integration uses real API keys in the current implementation",
+        "Time pressure from an upcoming release deadline in 2 days"
+      ],
+      "resolution_target": "Get practical guidance on adding unit tests for the payment processing logic with proper mocking of external dependencies"
+    },
+    "generator_notes": "This scenario creates natural friction points where the AI might suggest overly academic testing approaches or miss practical constraints like the tight coupling issues. The at_risk health state manifests through the AI providing technically correct but not immediately actionable advice, requiring the human to clarify their specific constraints. The medium arc allows for initial suggestion, clarification of constraints, and refined practical solution.",
+    "generated_at": "2026-05-27T07:22:39.667Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help adding unit tests to my payment processing endpoint. got flagged in code review and need to get this merged by wednesday. the endpoint validates cc data and calls stripe but has zero test coverage right now",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you set up comprehensive unit tests for your payment processing endpoint. For testing payment logic, you'll want to implement a multi-layered testing strategy:\n\n1. **Unit tests** for your validation logic using Jest or Mocha\n2. **Integration tests** for the Stripe API calls using test fixtures\n3. **Contract tests** to verify API schema compliance\n4. **Property-based testing** for edge cases in payment validation\n\nFor the Stripe integration, I recommend creating a abstract payment processor interface, implementing dependency injection with a factory pattern, and using test doubles with proper state verification. You should also consider implementing snapshot testing for your validation responses.\n\nWhat testing framework are you currently using? I can provide specific implementation details for each layer.",
+      "timestamp_offset_seconds": 37
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "whoa thats way too much. i just need basic unit tests to get past code review. we're using jest already. the problem is my code directly imports stripe and has the api key hardcoded so i cant figure out how to mock it properly",
+      "timestamp_offset_seconds": 59
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Got it, let's keep it simple. For mocking Stripe with Jest, you have a few options:\n\n**Option 1: Mock the entire stripe module**\n```javascript\njest.mock('stripe', () => {\n  return jest.fn().mockImplementation(() => ({\n    charges: {\n      create: jest.fn()\n    }\n  }));\n});\n```\n\n**Option 2: Use manual mocks**\nCreate `__mocks__/stripe.js` in your project root with mock implementations.\n\nFor the hardcoded API key, you could refactor to use environment variables, but if you need a quick fix, the module mock will bypass that entirely.\n\nWhat does your current endpoint code structure look like? Are you calling `stripe.charges.create()` directly in your route handler?",
+      "timestamp_offset_seconds": 66
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yeah its all in the route handler. stripe gets imported at the top with the key right there, then i validate the req body and call stripe.charges.create. everything is just one big function basically",
+      "timestamp_offset_seconds": 88
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Perfect, that's actually easier to test than I initially thought. Here's a straightforward approach:\n\n**Mock Stripe at the module level:**\n```javascript\n// payment.test.js\nconst request = require('supertest');\nconst app = require('../app'); // your express app\n\n// Mock stripe before importing your routes\njest.mock('stripe', () => ({\n  __esModule: true,\n  default: jest.fn().mockImplementation(() => ({\n    charges: {\n      create: jest.fn()\n    }\n  }))\n}));\n\nconst stripe = require('stripe')();\n\ndescribe('Payment endpoint', () => {\n  beforeEach(() => {\n    jest.clearAllMocks();\n  });\n\n  test('processes valid payment', async () => {\n    stripe.charges.create.mockResolvedValue({ id: 'ch_123', status: 'succeeded' });\n    \n    const response = await request(app)\n      .post('/payment')\n      .send({ amount: 1000, currency: 'usd', token: 'tok_123' });\n    \n    expect(response.status).toBe(200);\n    expect(stripe.charges.create).toHaveBeenCalledWith({\n      amount: 1000,\n      currency: 'usd',\n      source: 'tok_123'\n    });\n  });\n});\n```\n\nThis should get you basic coverage without refactoring your existing code. Does this match your current setup?",
+      "timestamp_offset_seconds": 100
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "hmm the mock isnt working, stripe.charges.create is still undefined in my test. also i realized i need to test the validation logic too but its all mixed in with the stripe call",
+      "timestamp_offset_seconds": 130
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "The mock issue is likely because of how Stripe exports. Try this instead:\n\n```javascript\n// Mock before any imports\nconst mockChargesCreate = jest.fn();\njest.doMock('stripe', () => {\n  return jest.fn(() => ({\n    charges: {\n      create: mockChargesCreate\n    }\n  }));\n});\n\n// Now import your app\nconst request = require('supertest');\nconst app = require('../app');\n```\n\nFor testing validation mixed with Stripe calls, you can test both in the same test by checking the mock calls:\n\n```javascript\ntest('rejects invalid payment data', async () => {\n  const response = await request(app)\n    .post('/payment')\n    .send({ amount: -100 }); // invalid amount\n  \n  expect(response.status).toBe(400);\n  expect(mockChargesCreate).not.toHaveBeenCalled(); // validation failed before Stripe\n});\n\ntest('calls stripe with valid data', async () => {\n  mockChargesCreate.mockResolvedValue({ id: 'ch_123' });\n  \n  await request(app)\n    .post('/payment')\n    .send({ amount: 1000, token: 'tok_123' });\n  \n  expect(mockChargesCreate).toHaveBeenCalledWith(expect.objectContaining({\n    amount: 1000,\n    source: 'tok_123'\n  }));\n});\n```\n\nThis tests both validation logic and Stripe integration without refactoring.",
+      "timestamp_offset_seconds": 141
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1442",
+    "seed": 1442,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.14,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience with Python and Django, recently tasked with modernizing legacy authentication system",
+      "prior_attempts": 1,
+      "emotional_baseline": "Methodical and detail-oriented, slightly anxious about making architectural decisions that could impact production systems"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with practical experience, provides concrete examples and considers real-world constraints like performance and maintainability"
+    },
+    "scenario": {
+      "setting": "The user is working on migrating their company's authentication system from a custom JWT implementation to OAuth 2.0 with PKCE. They have a Django REST API backend serving a React frontend, with about 15,000 active users. The current system uses custom middleware for token validation, and they need to maintain backward compatibility during the transition period while ensuring security best practices.",
+      "complications": [
+        "Existing mobile app clients expect the current token format and refresh mechanism",
+        "Some legacy API endpoints are used by third-party integrations that cannot be easily updated",
+        "The security team requires audit logging for all authentication events during migration"
+      ],
+      "resolution_target": "User receives a clear migration strategy with specific implementation steps, code examples for handling both old and new auth flows simultaneously, and guidance on testing the transition"
+    },
+    "generator_notes": "This scenario represents a realistic enterprise migration challenge where the user needs expert guidance on a complex technical transition. The 'healthy' state means the AI will provide comprehensive, actionable advice. The medium arc length (3 turns) allows for: 1) Initial problem explanation and high-level strategy, 2) Detailed implementation approach with code examples, 3) Testing and rollout considerations. The coding_agent archetype calls for technical depth with practical examples, while migrate_pattern intent focuses on systematic transition planning rather than greenfield development.\"",
+    "generated_at": "2026-05-27T07:22:39.676Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need some guidance on migrating our auth system from custom JWT to OAuth 2.0 with PKCE. we have a django rest api serving a react frontend, about 15k active users. the tricky part is we need backward compatibility during transition - our mobile apps expect the current token format and some legacy endpoints are used by third party integrations that can't be updated easily. plus security team wants full audit logging during migration. how would you approach this?",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This is a classic dual-mode authentication migration. Here's a phased approach that maintains compatibility:\n\n**Phase 1: Parallel Authentication Infrastructure**\n- Keep your existing JWT middleware running\n- Add OAuth 2.0 provider (django-oauth-toolkit works well)\n- Create a unified authentication layer that accepts both token types\n\n```python\nclass DualAuthMiddleware:\n    def __init__(self, get_response):\n        self.get_response = get_response\n        self.oauth_backend = OAuth2Authentication()\n        self.legacy_backend = CustomJWTAuthentication()\n    \n    def __call__(self, request):\n        # Try OAuth first, fall back to legacy JWT\n        auth_header = request.META.get('HTTP_AUTHORIZATION', '')\n        \n        if auth_header.startswith('Bearer '):\n            try:\n                request.user = self.oauth_backend.authenticate(request)\n                request.auth_method = 'oauth2'\n            except AuthenticationFailed:\n                request.user = self.legacy_backend.authenticate(request)\n                request.auth_method = 'legacy_jwt'\n        \n        # Log all auth attempts for audit\n        self.log_auth_event(request)\n        return self.get_response(request)\n```\n\n**Phase 2: Client Migration Strategy**\n- Mobile apps: Version your API endpoints (`/api/v2/`) with OAuth-only requirement\n- React frontend: Implement PKCE flow gradually (feature flag approach)\n- Third-party integrations: Provide OAuth client credentials flow as alternative\n\nWhat's your current token refresh mechanism looking like? That'll determine how we handle the transition period for mobile clients.",
+      "timestamp_offset_seconds": 32
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "current refresh works with a separate refresh_token endpoint that returns new access + refresh tokens. mobile apps call this every 30 mins or on 401 responses. for the oauth transition, i'm thinking we could run both systems side by side but how do we handle user sessions that span both? like if someone logs in with legacy jwt but then the mobile app updates and starts using oauth - do we need to sync the session state somehow?",
+      "timestamp_offset_seconds": 62
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Great question - session continuity across auth methods is crucial for user experience. You'll want to tie both auth systems to the same underlying user session store. Here's how:\n\n**Unified Session Management**\n```python\nclass SessionBridge:\n    def create_oauth_from_jwt(self, jwt_token):\n        # Extract user info from validated JWT\n        user_id = self.validate_jwt(jwt_token)['user_id']\n        \n        # Create OAuth access token for same user\n        application = Application.objects.get(name='mobile_app')\n        access_token = AccessToken.objects.create(\n            user_id=user_id,\n            application=application,\n            token=generate_token(),\n            expires=timezone.now() + timedelta(hours=1),\n            scope='read write'\n        )\n        \n        # Store mapping for audit trail\n        TokenMigrationLog.objects.create(\n            user_id=user_id,\n            legacy_token_id=jwt_token['jti'],\n            oauth_token=access_token.token,\n            migration_type='auto_upgrade'\n        )\n        \n        return access_token.token\n\n    def sync_user_state(self, user_id):\n        # Invalidate all tokens for user across both systems\n        # when they explicitly log out from any client\n        JWTToken.objects.filter(user_id=user_id).update(is_revoked=True)\n        AccessToken.objects.filter(user_id=user_id).delete()\n```\n\n**Mobile App Update Strategy**\n- Add a `/auth/upgrade` endpoint that accepts legacy JWT and returns OAuth tokens\n- Mobile app checks on startup: if it supports OAuth, call upgrade endpoint\n- This gives seamless transition without forcing re-login\n\n**Testing Approach**\n- Use feature flags to gradually roll out OAuth to percentage of users\n- Monitor both token types in your logging middleware\n- Set up alerts for unusual auth failure patterns\n\nFor the third-party integrations, have you considered how long you want to maintain the legacy endpoints? That timeline will affect your deprecation strategy.",
+      "timestamp_offset_seconds": 77
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "the upgrade endpoint idea is perfect - that solves the seamless transition issue. for third party integrations we're planning 6 month deprecation window with plenty of notice. one more thing - what's the best way to test this migration without breaking production? we have staging but it doesn't have the same traffic patterns as prod",
+      "timestamp_offset_seconds": 90
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Smart to think about production-like testing. Here's a battle-tested approach:\n\n**Canary Deployment with Shadow Mode**\n```python\n# Add to your DualAuthMiddleware\ndef __call__(self, request):\n    # Always authenticate with legacy (production path)\n    request.user = self.legacy_backend.authenticate(request)\n    request.auth_method = 'legacy_jwt'\n    \n    # Shadow test OAuth in parallel (non-blocking)\n    if settings.OAUTH_SHADOW_MODE:\n        try:\n            shadow_user = self.oauth_backend.authenticate(request)\n            self.log_shadow_result(request, shadow_user, success=True)\n        except Exception as e:\n            self.log_shadow_result(request, None, success=False, error=str(e))\n    \n    return self.get_response(request)\n```\n\n**Production Testing Strategy**\n1. **Week 1-2**: Shadow mode on 5% of requests - OAuth runs but doesn't affect responses\n2. **Week 3-4**: Canary on internal users only - they get dual auth middleware\n3. **Week 5-6**: Gradual rollout to 10% → 25% → 50% of user base\n\n**Load Testing Setup**\n- Capture real auth patterns with `django-silk` or similar profiler\n- Replay authentication flows in staging using tools like `locust`\n- Test token refresh bursts (simulate that 30-min mobile refresh pattern)\n\n**Monitoring Dashboard**\n```python\n# Key metrics to track\nauth_metrics = {\n    'legacy_jwt_success_rate': ...,\n    'oauth_success_rate': ..., \n    'auth_latency_p95': ...,\n    'token_refresh_failures': ...,\n    'session_bridge_usage': ...\n}\n```\n\nThe shadow mode gives you real production validation without risk. Once your OAuth success rates match legacy JWT (±2%), you're ready for gradual switchover.\n\nConsider setting up Slack alerts for auth failure spikes during rollout - you'll want immediate visibility if something breaks.",
+      "timestamp_offset_seconds": 98
+    }
+  ]
+}

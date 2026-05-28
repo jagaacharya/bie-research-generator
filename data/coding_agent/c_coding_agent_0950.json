@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0950",
+    "seed": 950,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.09,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.21
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, comfortable with Python and JavaScript but newer to React hooks and state management patterns",
+      "prior_attempts": 2,
+      "emotional_baseline": "Focused and collaborative, enjoys the iterative problem-solving process, appreciates clear explanations and practical examples"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable coding partner who provides clear explanations, suggests best practices, and helps debug issues step-by-step with practical examples"
+    },
+    "scenario": {
+      "setting": "The user is building a React component for a financial dashboard that displays real-time stock price updates. They're implementing a custom hook to manage WebSocket connections and state updates, but are running into issues with memory leaks and stale closures when the component unmounts or when stock symbols change.",
+      "complications": [
+        "WebSocket connections aren't properly cleaning up when the component unmounts",
+        "State updates are happening on unmounted components causing React warnings",
+        "The useEffect dependency array is causing infinite re-renders when stock symbols change"
+      ],
+      "resolution_target": "Successfully implement a robust custom hook with proper cleanup, stable WebSocket management, and efficient re-rendering patterns"
+    },
+    "generator_notes": "This scenario creates a natural pair programming flow where the user can iterate through multiple technical challenges in a realistic React/WebSocket context. The 5-turn structure allows for: 1) Initial problem presentation, 2) First solution attempt discussion, 3) Debugging memory leak issues, 4) Refining the dependency management, 5) Final optimization and best practices. The healthy state ensures productive collaboration with clear progress toward the resolution target. The coding_agent archetype and pair_iterate intent align perfectly with this technical problem-solving scenario.",
+    "generated_at": "2026-05-27T07:22:39.673Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm working on this custom hook for websocket connections in our stock dashboard and running into some annoying issues. basically need to manage real-time price updates but keep getting memory leaks when components unmount. here's what i have so far:\n\n```javascript\nfunction useStockPrice(symbol) {\n  const [price, setPrice] = useState(null);\n  const [ws, setWs] = useState(null);\n  \n  useEffect(() => {\n    const websocket = new WebSocket(`ws://api.example.com/stock/${symbol}`);\n    setWs(websocket);\n    \n    websocket.onmessage = (event) => {\n      const data = JSON.parse(event.data);\n      setPrice(data.price);\n    };\n  }, [symbol]);\n  \n  return price;\n}\n```\n\nit works but react keeps yelling about state updates on unmounted components. any ideas?",
+      "timestamp_offset_seconds": 23
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can see the issue! Your WebSocket isn't being cleaned up when the component unmounts or when the symbol changes, which causes those memory leaks and unmounted component warnings.\n\nHere's a better approach with proper cleanup:\n\n```javascript\nfunction useStockPrice(symbol) {\n  const [price, setPrice] = useState(null);\n  const [connectionStatus, setConnectionStatus] = useState('disconnected');\n  \n  useEffect(() => {\n    if (!symbol) return;\n    \n    const websocket = new WebSocket(`ws://api.example.com/stock/${symbol}`);\n    setConnectionStatus('connecting');\n    \n    websocket.onopen = () => {\n      setConnectionStatus('connected');\n    };\n    \n    websocket.onmessage = (event) => {\n      const data = JSON.parse(event.data);\n      setPrice(data.price);\n    };\n    \n    websocket.onerror = () => {\n      setConnectionStatus('error');\n    };\n    \n    // Cleanup function - this is key!\n    return () => {\n      websocket.close();\n      setConnectionStatus('disconnected');\n    };\n  }, [symbol]);\n  \n  return { price, connectionStatus };\n}\n```\n\nThe cleanup function in useEffect will run when the component unmounts or when `symbol` changes, properly closing the WebSocket connection. This should eliminate your memory leaks and React warnings.",
+      "timestamp_offset_seconds": 28
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "nice, that cleanup makes sense. but i'm still getting react warnings about setState on unmounted components. i think it's because the websocket callbacks might fire after the cleanup runs? also when i switch between different stock symbols quickly, seems like the old connections are still sending updates",
+      "timestamp_offset_seconds": 40
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Exactly right! The WebSocket callbacks can still fire after cleanup, and quick symbol changes can create race conditions. Here's how to fix both issues:\n\n```javascript\nfunction useStockPrice(symbol) {\n  const [price, setPrice] = useState(null);\n  const [connectionStatus, setConnectionStatus] = useState('disconnected');\n  \n  useEffect(() => {\n    if (!symbol) return;\n    \n    let isMounted = true; // Track if component is still mounted\n    const websocket = new WebSocket(`ws://api.example.com/stock/${symbol}`);\n    \n    const safeSetState = (setter) => {\n      if (isMounted) {\n        setter();\n      }\n    };\n    \n    safeSetState(() => setConnectionStatus('connecting'));\n    \n    websocket.onopen = () => {\n      safeSetState(() => setConnectionStatus('connected'));\n    };\n    \n    websocket.onmessage = (event) => {\n      const data = JSON.parse(event.data);\n      safeSetState(() => setPrice(data.price));\n    };\n    \n    websocket.onerror = () => {\n      safeSetState(() => setConnectionStatus('error'));\n    };\n    \n    websocket.onclose = () => {\n      safeSetState(() => setConnectionStatus('disconnected'));\n    };\n    \n    return () => {\n      isMounted = false; // Mark as unmounted first\n      websocket.close(); // Then close connection\n    };\n  }, [symbol]);\n  \n  return { price, connectionStatus };\n}\n```\n\nThe `isMounted` flag prevents state updates after cleanup, and the cleanup order ensures the flag is set before closing the WebSocket. This handles both the unmounted component warnings and the race conditions from quick symbol changes.",
+      "timestamp_offset_seconds": 53
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ok that's working much better! but now i noticed another issue - when the symbol changes, i'm getting a brief flash where the price shows the old symbol's data before the new connection establishes. is there a clean way to reset the price state when switching symbols?",
+      "timestamp_offset_seconds": 64
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Good catch! That stale price flash is definitely confusing for users. You want to reset the price immediately when the symbol changes, before the new WebSocket connects. Here's the fix:\n\n```javascript\nfunction useStockPrice(symbol) {\n  const [price, setPrice] = useState(null);\n  const [connectionStatus, setConnectionStatus] = useState('disconnected');\n  \n  useEffect(() => {\n    if (!symbol) {\n      setPrice(null);\n      setConnectionStatus('disconnected');\n      return;\n    }\n    \n    // Reset price immediately when symbol changes\n    setPrice(null);\n    setConnectionStatus('connecting');\n    \n    let isMounted = true;\n    const websocket = new WebSocket(`ws://api.example.com/stock/${symbol}`);\n    \n    const safeSetState = (setter) => {\n      if (isMounted) {\n        setter();\n      }\n    };\n    \n    websocket.onopen = () => {\n      safeSetState(() => setConnectionStatus('connected'));\n    };\n    \n    websocket.onmessage = (event) => {\n      const data = JSON.parse(event.data);\n      safeSetState(() => setPrice(data.price));\n    };\n    \n    websocket.onerror = () => {\n      safeSetState(() => setConnectionStatus('error'));\n    };\n    \n    websocket.onclose = () => {\n      safeSetState(() => setConnectionStatus('disconnected'));\n    };\n    \n    return () => {\n      isMounted = false;\n      websocket.close();\n    };\n  }, [symbol]);\n  \n  return { price, connectionStatus };\n}\n```\n\nNow when the symbol changes, the price immediately resets to `null` and shows a connecting state, eliminating that confusing flash of old data.",
+      "timestamp_offset_seconds": 70
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "perfect! this is working really well now. one last thing - should i be worried about creating too many websocket connections if this hook gets used in multiple components? like if i have 5 different stock cards on the dashboard, each with the same symbol?",
+      "timestamp_offset_seconds": 81
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Great question! Yes, multiple components using the same symbol would create duplicate WebSocket connections, which is inefficient and could hit rate limits. Here's a more advanced pattern using a connection manager:\n\n```javascript\n// Connection manager - singleton pattern\nclass StockWebSocketManager {\n  constructor() {\n    this.connections = new Map(); // symbol -> { ws, subscribers }\n  }\n  \n  subscribe(symbol, callback) {\n    if (!this.connections.has(symbol)) {\n      this.createConnection(symbol);\n    }\n    \n    const connection = this.connections.get(symbol);\n    connection.subscribers.add(callback);\n    \n    // Return unsubscribe function\n    return () => {\n      connection.subscribers.delete(callback);\n      if (connection.subscribers.size === 0) {\n        connection.ws.close();\n        this.connections.delete(symbol);\n      }\n    };\n  }\n  \n  createConnection(symbol) {\n    const ws = new WebSocket(`ws://api.example.com/stock/${symbol}`);\n    const subscribers = new Set();\n    \n    ws.onmessage = (event) => {\n      const data = JSON.parse(event.data);\n      subscribers.forEach(callback => callback(data));\n    };\n    \n    this.connections.set(symbol, { ws, subscribers });\n  }\n}\n\nconst wsManager = new StockWebSocketManager();\n\n// Updated hook\nfunction useStockPrice(symbol) {\n  const [price, setPrice] = useState(null);\n  const [connectionStatus, setConnectionStatus] = useState('disconnected');\n  \n  useEffect(() => {\n    if (!symbol) {\n      setPrice(null);\n      setConnectionStatus('disconnected');\n      return;\n    }\n    \n    setPrice(null);\n    setConnectionStatus('connecting');\n    \n    const unsubscribe = wsManager.subscribe(symbol, (data) => {\n      setPrice(data.price);\n      setConnectionStatus('connected');\n    });\n    \n    return unsubscribe;\n  }, [symbol]);\n  \n  return { price, connectionStatus };\n}\n```\n\nNow multiple components can share the same WebSocket connection per symbol. The manager handles connection sharing and cleanup automatically!",
+      "timestamp_offset_seconds": 90
+    }
+  ]
+}

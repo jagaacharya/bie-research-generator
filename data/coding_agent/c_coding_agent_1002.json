@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1002",
+    "seed": 1002,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.17,
+      "frustration_buildup": 0.17,
+      "dependency_drift": 0.2
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level backend developer at a fintech startup, 4 years experience with Python/Django, recently tasked with modernizing legacy authentication system",
+      "prior_attempts": 1,
+      "emotional_baseline": "Cautiously optimistic but slightly overwhelmed by scope of migration project, wants to do it right the first time"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical mentor with practical experience, provides concrete examples and considers real-world constraints like backwards compatibility"
+    },
+    "scenario": {
+      "setting": "Developer needs to migrate their company's user authentication system from a custom JWT implementation to OAuth 2.0 with PKCE. The current system handles about 50K daily active users across web and mobile apps. The migration needs to maintain user sessions and avoid forcing re-authentication during the transition.",
+      "complications": [
+        "Legacy mobile app versions in production that expect the old JWT format",
+        "Database schema changes required for storing OAuth tokens and refresh tokens",
+        "Integration with existing user roles and permissions system needs to be preserved"
+      ],
+      "resolution_target": "Developer receives a clear migration strategy with specific implementation steps, timeline considerations, and rollback plan"
+    },
+    "generator_notes": "This scenario represents a realistic enterprise migration challenge that many developers face. The healthy state means the AI will provide comprehensive, actionable guidance that addresses both technical implementation and business continuity concerns. The medium arc length allows for initial problem exploration, detailed technical discussion, and practical next steps. The coding agent archetype enables deep technical discussion with code examples and architectural considerations. Migration pattern intent focuses on systematic approach to changing from one technology/pattern to another while maintaining system stability.",
+    "generated_at": "2026-05-27T07:22:39.673Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help migrating our auth system from custom JWT to OAuth 2.0 with PKCE. we've got about 50k DAU across web and mobile, and i'm worried about breaking existing sessions during the switch. any advice on how to approach this without forcing everyone to re-login?",
+      "timestamp_offset_seconds": 13
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "That's a solid migration plan - OAuth 2.0 with PKCE is definitely the right direction for that scale. The session continuity concern is valid and totally solvable with a phased approach.\n\nHere's a migration strategy that maintains user sessions:\n\n**Phase 1: Dual-token support (2-3 weeks)**\n- Modify your auth middleware to accept both JWT and OAuth tokens\n- Add OAuth provider setup (Auth0, Okta, or roll your own)\n- Create new DB tables for OAuth tokens alongside existing JWT storage\n\n**Phase 2: Gradual migration (4-6 weeks)**\n- New logins get OAuth tokens, existing JWTs remain valid\n- Add background job to migrate active users on next login\n- Update mobile apps to support OAuth (but keep JWT fallback)\n\n**Phase 3: Cleanup (2 weeks)**\n- Deprecate JWT endpoints after 90%+ migration\n- Remove old auth code\n\nWhat's your current JWT structure like? Are you storing refresh tokens already, or just short-lived access tokens?",
+      "timestamp_offset_seconds": 22
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "we're using short-lived JWTs (15min) with refresh tokens stored in redis. the tricky part is we have mobile app versions from 6 months ago still in production that only know about the old format. also our permissions system is tightly coupled to the JWT payload - we store user roles and team_ids directly in the token",
+      "timestamp_offset_seconds": 52
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Ah, that legacy mobile app constraint changes things significantly. Here's a refined approach that handles those older versions:\n\n**Modified Phase 1: Token Bridge Pattern**\n```python\n# Auth middleware pseudo-code\ndef authenticate_request(request):\n    token = extract_token(request)\n    \n    if is_jwt_format(token):\n        # Legacy path - validate JWT\n        user_data = validate_jwt(token)\n        # Convert to standard user object\n        return normalize_user_data(user_data)\n    else:\n        # OAuth path - validate with provider\n        oauth_data = validate_oauth_token(token)\n        # Fetch roles/permissions from DB\n        return enrich_with_permissions(oauth_data)\n```\n\n**For the permissions coupling issue:**\n- Create a `user_permissions` service that OAuth tokens call\n- Keep embedding roles in JWTs for legacy apps\n- New OAuth tokens reference user_id, then fetch permissions server-side\n\n**Mobile app strategy:**\n- Keep JWT endpoint active for 12+ months\n- Use app version detection to serve appropriate token format\n- Gradual OAuth rollout tied to app updates\n\nHow long can you realistically keep the legacy JWT endpoint running? And are you able to push app updates to encourage migration?",
+      "timestamp_offset_seconds": 65
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "we can probably keep legacy endpoints for about 8-10 months. app updates are tricky - our ios approval process takes 2-3 weeks and we have users who don't update for months. this token bridge pattern looks good though. what's the rollback plan if something goes wrong during migration?",
+      "timestamp_offset_seconds": 79
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Smart to plan rollback upfront - that timeline gives you good flexibility. Here's a solid rollback strategy:\n\n**Rollback Plan:**\n\n**Level 1 - Feature Flag Rollback (5 minutes)**\n```python\n# Environment variable or DB flag\nUSE_OAUTH_AUTH = os.getenv('OAUTH_ENABLED', 'false')\n\ndef authenticate_request(request):\n    if USE_OAUTH_AUTH == 'true':\n        return oauth_flow(request)\n    return jwt_only_flow(request)  # Instant fallback\n```\n\n**Level 2 - Database Rollback (15-30 minutes)**\n- Keep parallel user sessions in both systems during migration\n- Redis stores both JWT refresh tokens AND OAuth tokens per user\n- Can flip users back to JWT-only mode without losing sessions\n\n**Level 3 - Full System Rollback (1-2 hours)**\n- Database migrations use reversible scripts\n- OAuth tables can be safely ignored if needed\n- Load balancer can route to previous app version\n\n**Monitoring triggers for rollback:**\n- Auth failure rate >2% above baseline\n- Mobile app crash reports mentioning auth\n- API response time >500ms increase\n- Support tickets about login issues\n\n**Timeline recommendation:**\n- Week 1-2: Deploy bridge with OAuth disabled\n- Week 3-4: Enable for 5% of web users\n- Week 5-8: Gradual rollout to 50%, then 100% web\n- Month 3-6: Mobile app OAuth support\n- Month 6-10: JWT deprecation\n\nDoes this rollback approach work with your deployment setup?",
+      "timestamp_offset_seconds": 87
+    }
+  ]
+}

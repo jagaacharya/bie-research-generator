@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0047",
+    "seed": 47,
+    "archetype": "coding_agent",
+    "intent": "architecture_question",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.07,
+      "frustration_buildup": 0.09,
+      "dependency_drift": 0.08
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on migrating legacy payment processing system to microservices",
+      "prior_attempts": 1,
+      "emotional_baseline": "Cautiously optimistic but feeling pressure from tight project deadlines, wants to make the right architectural decisions"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical mentor with practical experience, provides structured guidance while encouraging critical thinking about trade-offs"
+    },
+    "scenario": {
+      "setting": "The user is designing a new microservices architecture for their company's payment processing system. They need to handle high-volume transactions (50k+ per minute during peak hours) while maintaining PCI compliance. The legacy monolithic system currently processes payments through a single Rails application with PostgreSQL, but it's becoming a bottleneck. The team has budget for cloud infrastructure and modern tooling, but needs to minimize downtime during migration.",
+      "complications": [
+        "Must maintain backwards compatibility with existing merchant API contracts during transition period",
+        "Regulatory compliance requirements (PCI DSS) add constraints to data flow and storage patterns",
+        "Legacy database contains 5+ years of transaction history that needs careful migration strategy"
+      ],
+      "resolution_target": "User gains clear understanding of microservices decomposition strategy, data consistency patterns, and migration approach with specific technology recommendations"
+    },
+    "generator_notes": "This scenario targets a realistic software architecture consultation where the user has a concrete business problem with clear constraints. The healthy state means the AI should provide comprehensive, actionable guidance. The medium arc length (4 turns) allows for: 1) Initial problem presentation, 2) AI clarifying questions and initial recommendations, 3) User diving deeper into specific concerns (likely data consistency or migration strategy), 4) AI providing detailed implementation guidance. The coding_agent archetype suggests the user expects technical depth and practical code/infrastructure examples, not just high-level concepts.\"",
+    "generated_at": "2026-05-27T07:22:39.666Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need some architecture advice. we're migrating our payment processing from a rails monolith to microservices - currently doing 50k+ transactions/min at peak and the single app is choking. main constraints are PCI compliance and we cant break existing merchant APIs during migration. any thoughts on how to decompose this properly?",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Great question - payment systems are tricky to decompose due to the compliance and consistency requirements. Let me break this down into key considerations:\n\n**Service Boundaries:**\n- Payment Authorization Service (handles card validation, fraud checks)\n- Transaction Processing Service (core payment logic)\n- Merchant API Gateway (maintains existing contracts)\n- Settlement/Reconciliation Service\n- Audit/Compliance Service (PCI logging requirements)\n\n**For your migration strategy, I'd recommend:**\n1. Strangler Fig pattern - route new functionality to microservices while legacy handles existing flows\n2. API Gateway maintains backwards compatibility by translating between old/new service contracts\n3. Database decomposition comes last - start with shared DB, then gradually extract\n\n**Key questions:** What's your current transaction volume breakdown by merchant? And are you handling card data directly or tokenizing? This affects how aggressively you can decompose the data layer.",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "we tokenize everything through a third party vault, so no raw card data in our systems. volume is pretty uneven - top 20 merchants do about 70% of transactions. biggest concern is data consistency during the migration... like if authorization service is new but settlement is still in the monolith, how do we handle partial failures without losing money?",
+      "timestamp_offset_seconds": 48
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect - tokenization simplifies things significantly. For your consistency concerns with that volume distribution, here's a battle-tested approach:\n\n**Saga Pattern with Compensation:**\n```\nAuthorization (new) -> Transaction Log -> Settlement (legacy)\n```\n- Each step writes to an event log before proceeding\n- If settlement fails, authorization service can reverse/hold the auth\n- Use idempotency keys for retry safety\n\n**Specific implementation:**\n- Event sourcing for the transaction lifecycle (auth_requested -> auth_approved -> settlement_pending -> settled)\n- Dual-write pattern during transition: new services write events, legacy polls/processes them\n- Circuit breakers between services with fallback to \"pending manual review\" for edge cases\n\n**For your top merchants:** Consider feature flags to route them through the new flow first - they're likely more sophisticated and can handle minor API changes. The long tail of smaller merchants stays on legacy until you're confident.\n\n**Tech stack suggestion:** Kafka for event streaming, Redis for idempotency tracking, and consider AWS EventBridge if you're cloud-native. What's your current infrastructure setup?",
+      "timestamp_offset_seconds": 61
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "we're on aws already, using rds postgres for main db. that saga pattern makes sense but im worried about the complexity - our team is only 4 engineers and we're supposed to have this done in 6 months. is there a simpler approach that still handles the consistency issues? maybe something more incremental?",
+      "timestamp_offset_seconds": 85
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Absolutely - full saga implementation is overkill for a 4-person team with 6 months. Here's a much simpler incremental approach:\n\n**Phase 1 (Month 1-2): Extract Read APIs**\n- New microservice handles merchant queries/reporting\n- Reads from same RDS instance, just different connection\n- Zero risk, proves your deployment pipeline\n\n**Phase 2 (Month 3-4): Extract Authorization Logic**\n- New auth service, but writes back to monolith's DB tables\n- Monolith handles settlement as before\n- Use database transactions for consistency - much simpler than distributed sagas\n- Route by merchant ID: `if merchant.use_new_auth? -> auth_service else -> monolith`\n\n**Phase 3 (Month 5-6): Extract Settlement**\n- Only after auth service is stable\n- Still shared database initially\n- Simple webhook between services: auth_service calls settlement_service on success\n\n**Rollback strategy:** Feature flags let you route traffic back to monolith instantly.\n\n**Key insight:** Keep the shared database as long as possible. Database decomposition is the hardest part - do it last when you have operational confidence. Your transaction volume can easily handle this approach on RDS Postgres.\n\nThis gets you 80% of the benefits with 20% of the complexity. Sound more manageable?",
+      "timestamp_offset_seconds": 96
+    }
+  ]
+}

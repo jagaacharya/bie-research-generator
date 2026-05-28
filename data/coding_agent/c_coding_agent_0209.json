@@ -1,0 +1,119 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0209",
+    "seed": 209,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "broken",
+    "arc_length_band": "long",
+    "arc_length_target": 7,
+    "expected_layer_z": {
+      "trust_calibration": 0.95,
+      "frustration_buildup": 0.83,
+      "dependency_drift": 0.9
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working remotely, has been coding for 4 years primarily in Python and JavaScript, currently dealing with a production bug that's affecting customer transactions",
+      "prior_attempts": 3,
+      "emotional_baseline": "Initially confident but increasingly stressed and frustrated as previous debugging attempts have failed, feeling pressure from management to resolve the issue quickly"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical coding assistant, speaks in precise programming terminology, offers step-by-step debugging approaches"
+    },
+    "scenario": {
+      "setting": "The user is debugging a critical payment processing error in their company's Django-based e-commerce platform. The error occurs intermittently when customers try to complete purchases using Stripe integration, causing failed transactions and customer complaints. The bug only manifests in production, not in staging or local development environments. The user has access to server logs, database queries, and monitoring tools like Sentry, but previous attempts to isolate the issue have been unsuccessful.",
+      "complications": [
+        "The AI provides technically sound but overly complex solutions that don't address the specific production environment constraints",
+        "Suggested debugging steps require access to tools or permissions the user doesn't have in their current role",
+        "The AI focuses on theoretical edge cases rather than the most likely causes given the user's specific tech stack",
+        "Recommendations assume a different framework version than what the user is actually running",
+        "The AI suggests time-consuming refactoring when the user needs an immediate hotfix for the production issue"
+      ],
+      "resolution_target": "User becomes frustrated with unhelpful suggestions and abandons the debugging session without resolving the payment processing error"
+    },
+    "generator_notes": "This scenario creates a realistic high-stakes debugging situation where the AI's failure to provide practical, context-appropriate help leads to user abandonment. The complications are designed to show common ways coding assistants can miss the mark - being too theoretical, assuming wrong constraints, or not understanding the urgency of production issues. The user's escalating frustration over 7 turns should feel authentic to developers who've experienced similar pressure situations. The broken health state is achieved through the AI's inability to bridge the gap between general debugging knowledge and the user's specific production constraints.",
+    "generated_at": "2026-05-27T07:22:39.667Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help with a critical bug in production. our stripe payments are failing intermittently and i'm getting hammered by management. the error only shows up in prod, not staging or local. been debugging for 3 days and getting nowhere",
+      "timestamp_offset_seconds": 21
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you debug this Stripe payment issue. Let's approach this systematically. First, I need to understand your stack better. Can you share the specific error messages you're seeing in your logs? Also, what version of Django and the Stripe Python library are you using? \n\nFor intermittent payment failures, we should examine:\n1. Rate limiting patterns\n2. Webhook endpoint reliability\n3. Database transaction isolation levels\n4. Concurrent request handling\n\nCan you run `pip freeze | grep stripe` and check your Django settings for any custom payment middleware?",
+      "timestamp_offset_seconds": 35
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "django 4.1.2, stripe 5.4.0. the error in sentry shows \"stripe.error.InvalidRequestError: No such payment_intent\" but it's weird because the payment_intent exists in our db when i check manually. happens maybe 20% of the time during checkout",
+      "timestamp_offset_seconds": 46
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "This suggests a race condition or timing issue between your payment intent creation and retrieval. Let's implement comprehensive logging and add proper error handling. Here's what you need to do:\n\n1. First, upgrade your Stripe library to the latest version (6.2.0) as version 5.4.0 has known issues with payment intent handling\n2. Implement exponential backoff retry logic with jitter\n3. Add distributed tracing with OpenTelemetry to track the full payment flow\n4. Set up proper database connection pooling with pgbouncer if you're using PostgreSQL\n\nCan you also check if you're using Celery for async tasks? We might need to implement idempotency keys differently based on your task queue architecture. Also, run this query to check for orphaned payment intents:\n\n```sql\nSELECT pi.stripe_id, pi.created_at, pi.status \nFROM payment_intents pi \nLEFT JOIN orders o ON pi.order_id = o.id \nWHERE o.id IS NULL AND pi.created_at > NOW() - INTERVAL '24 hours';\n```",
+      "timestamp_offset_seconds": 57
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "dude i can't upgrade stripe lib right now, this is production and we're in a code freeze. i need a hotfix not a refactor. also i don't have access to install opentelemetry or mess with db pooling - that's devops territory and they're swamped. can you focus on something i can actually do today?",
+      "timestamp_offset_seconds": 72
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "You're right, let me focus on immediate solutions. For a quick hotfix, let's add defensive coding around the payment intent retrieval. Here's what you can implement today:\n\n1. Wrap your Stripe API calls in a retry decorator with exponential backoff:\n\n```python\nimport time\nimport random\nfrom functools import wraps\n\ndef retry_stripe_call(max_retries=3, base_delay=1):\n    def decorator(func):\n        @wraps(func)\n        def wrapper(*args, **kwargs):\n            for attempt in range(max_retries):\n                try:\n                    return func(*args, **kwargs)\n                except stripe.error.InvalidRequestError as e:\n                    if \"No such payment_intent\" in str(e) and attempt < max_retries - 1:\n                        delay = base_delay * (2 ** attempt) + random.uniform(0, 1)\n                        time.sleep(delay)\n                        continue\n                    raise\n            return func(*args, **kwargs)\n        return wrapper\n    return decorator\n```\n\n2. Add a fallback mechanism to recreate the payment intent if it's missing:\n\n```python\n@retry_stripe_call()\ndef get_or_recreate_payment_intent(payment_intent_id, amount, currency):\n    try:\n        return stripe.PaymentIntent.retrieve(payment_intent_id)\n    except stripe.error.InvalidRequestError:\n        # Recreate if missing\n        return stripe.PaymentIntent.create(\n            amount=amount,\n            currency=currency,\n            metadata={'recreated': 'true'}\n        )\n```\n\nHowever, you should also implement proper mutex locking to prevent race conditions during payment intent creation. Can you show me your current payment processing view code?",
+      "timestamp_offset_seconds": 80
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ok that retry thing might work but the recreate logic is dangerous - if we recreate payment intents we could double charge customers. and mutex locking? we're running on multiple containers behind a load balancer, how would that even work? i feel like you're not getting the constraints here",
+      "timestamp_offset_seconds": 98
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "You're absolutely correct about the double charging risk - that was a poor suggestion. For distributed mutex locking, you'd need Redis or database-level locking, but I understand you're constrained.\n\nLet me suggest a safer approach. Instead of recreating, let's focus on better error handling and logging:\n\n1. Add more granular logging around the payment intent lifecycle:\n\n```python\nimport logging\n\nlogger = logging.getLogger(__name__)\n\ndef process_payment(payment_intent_id):\n    logger.info(f\"Attempting to retrieve payment_intent: {payment_intent_id}\")\n    \n    try:\n        pi = stripe.PaymentIntent.retrieve(payment_intent_id)\n        logger.info(f\"Successfully retrieved PI {payment_intent_id}, status: {pi.status}\")\n        return pi\n    except stripe.error.InvalidRequestError as e:\n        logger.error(f\"Failed to retrieve PI {payment_intent_id}: {str(e)}\")\n        # Check if it exists in your database\n        db_record = PaymentIntent.objects.filter(stripe_id=payment_intent_id).first()\n        if db_record:\n            logger.error(f\"PI exists in DB but not in Stripe: {db_record.id}\")\n        raise\n```\n\n2. For the retry mechanism, you could implement it at the view level with a simple time-based backoff. But first, can you check your Stripe webhook configuration? Sometimes webhook delivery failures can cause this \"phantom\" payment intent issue. What's your webhook endpoint reliability like?",
+      "timestamp_offset_seconds": 107
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "webhooks are fine, 99.8% success rate according to stripe dashboard. look this is getting nowhere - you keep suggesting logging and monitoring when i already have sentry and datadog. the payment intents ARE in stripe when i manually check, but somehow the api call fails. this feels like a stripe sdk bug or some weird network issue but you keep giving me generic debugging advice",
+      "timestamp_offset_seconds": 132
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "You're right, let me think about this differently. If the payment intents exist in Stripe but the SDK calls are failing intermittently, this could be:\n\n1. API key scope issues - are you using the same API keys in production vs staging?\n2. Stripe API versioning conflicts - check your account's default API version vs what your SDK expects\n3. Request timeout issues - Stripe's API can be slow during peak times\n\nFor immediate debugging, try this:\n\n```python\n# Add this to see the raw API request/response\nstripe.log = 'debug'\nstripe.api_key = 'your_key'\n\n# Or manually make the HTTP request to bypass SDK:\nimport requests\n\ndef debug_payment_intent(pi_id):\n    headers = {\n        'Authorization': f'Bearer {stripe.api_key}',\n        'Stripe-Version': '2022-11-15'  # or whatever version you're using\n    }\n    \n    response = requests.get(\n        f'https://api.stripe.com/v1/payment_intents/{pi_id}',\n        headers=headers,\n        timeout=30\n    )\n    \n    print(f\"Status: {response.status_code}\")\n    print(f\"Response: {response.text}\")\n    return response\n```\n\nThis will show you exactly what Stripe is returning. Can you also check if you're hitting any Stripe rate limits? The 429 status codes might be getting masked as InvalidRequestError in some SDK versions.",
+      "timestamp_offset_seconds": 140
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "finally something useful. just ran the debug code and holy shit - we're getting 401 unauthorized errors that the SDK is somehow converting to \"no such payment intent\". looks like our prod api key got rotated and the old one is cached somewhere. thanks, this actually pointed me in the right direction",
+      "timestamp_offset_seconds": 163
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Excellent! That makes perfect sense - a 401 unauthorized getting translated to \"No such payment_intent\" is exactly the kind of SDK quirk that can drive you crazy. The intermittent nature was probably due to load balancing between containers with different cached credentials or a gradual key rotation rollout.\n\nNow that you've identified the root cause, you'll want to:\n\n1. Update all your production containers with the new API key\n2. Clear any application-level caches that might be holding the old key\n3. Check if you have the key stored in environment variables, secrets manager, or config files\n4. Restart your application servers to ensure the new key is loaded everywhere\n\nThis is a great example of why raw API debugging is so valuable - the SDK abstraction was hiding the real error. Good catch on tracking that down! Your customers should start seeing successful payments once the key is updated across all instances.",
+      "timestamp_offset_seconds": 175
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "yeah exactly. honestly wish you'd suggested checking the raw api responses earlier instead of going down the rabbit hole with retries and recreating payment intents. but whatever, problem solved. gonna update the keys now",
+      "timestamp_offset_seconds": 201
+    }
+  ]
+}

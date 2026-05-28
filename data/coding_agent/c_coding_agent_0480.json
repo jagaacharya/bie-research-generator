@@ -1,0 +1,62 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0480",
+    "seed": 480,
+    "archetype": "coding_agent",
+    "intent": "explain_code",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.16,
+      "frustration_buildup": 0.25,
+      "dependency_drift": 0.06
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working remotely from Portland. Recently switched from frontend to backend development and encountering unfamiliar Python libraries.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Curious and methodical, slightly impatient when stuck on technical problems but generally maintains professional composure. Values clear explanations over lengthy theory."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical mentor with clear explanations, uses concrete examples, breaks down complex concepts step-by-step without being condescending."
+    },
+    "scenario": {
+      "setting": "The user is reviewing a code snippet from their team's payment processing service that handles webhook validation from Stripe. The code uses Python's hmac library and some cryptographic functions they haven't worked with before. They need to understand how the signature verification works before implementing similar functionality in a new microservice.",
+      "complications": [
+        "The code contains nested function calls with cryptographic operations that aren't immediately intuitive",
+        "There are multiple steps in the verification process that need to be understood in sequence"
+      ],
+      "resolution_target": "User gains clear understanding of the webhook signature verification process and feels confident to implement similar code in their new service."
+    },
+    "generator_notes": "This scenario represents a healthy coding_agent interaction where the user has a legitimate learning need around understanding existing code. The user is competent but encountering unfamiliar territory (cryptographic operations), which is a common situation for developers. The AI should provide clear, step-by-step explanations of the code's functionality, focusing on the practical aspects of webhook signature verification. The medium arc length with 2 turns allows for an initial explanation followed by a clarifying question or request for additional detail. The healthy state means the interaction should be smooth and satisfying for both parties.",
+    "generated_at": "2026-05-27T07:22:39.669Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you help me understand this webhook verification code? i'm looking at our stripe integration and there's some crypto stuff i haven't seen before:\n\n```python\ndef verify_webhook_signature(payload, sig_header, secret):\n    expected_sig = hmac.new(\n        secret.encode('utf-8'),\n        payload,\n        hashlib.sha256\n    ).hexdigest()\n    \n    received_sigs = [sig.split('=')[1] for sig in sig_header.split(',') if sig.startswith('v1=')]\n    \n    return any(hmac.compare_digest(expected_sig, sig) for sig in received_sigs)\n```\n\ni get the general idea but the hmac.new part and that compare_digest thing are new to me",
+      "timestamp_offset_seconds": 14
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Sure! This is a classic webhook signature verification pattern. Let me break down what's happening step by step:\n\n**The HMAC creation:**\n```python\nhmac.new(secret.encode('utf-8'), payload, hashlib.sha256).hexdigest()\n```\n- `hmac.new()` creates a Hash-based Message Authentication Code\n- First arg: your shared secret key (encoded as bytes)\n- Second arg: the message to authenticate (the webhook payload)\n- Third arg: the hash function to use (SHA-256)\n- `.hexdigest()` converts the result to a hex string\n\nThink of HMAC like a tamper-proof seal. Stripe uses your secret to \"sign\" the payload, creating a unique signature. You do the same calculation - if they match, you know the payload is authentic and unchanged.\n\n**The signature parsing:**\n```python\nreceived_sigs = [sig.split('=')[1] for sig in sig_header.split(',') if sig.startswith('v1=')]\n```\nStripe sends signatures in format like `\"v1=abc123,v1=def456\"`. This extracts just the signature values after `v1=`.\n\n**The comparison:**\n`hmac.compare_digest()` is timing-attack resistant - it always takes the same time to compare, preventing attackers from guessing signatures by measuring response times.\n\nThe `any()` checks if your calculated signature matches any of the received signatures (Stripe can send multiple).",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ah ok that makes sense! so the secret is like a shared password between us and stripe. quick question though - why does stripe send multiple signatures sometimes? and is there anything i need to be careful about when i implement this in our new service?",
+      "timestamp_offset_seconds": 46
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Exactly - the secret is like a shared password that only you and Stripe know!\n\n**Why multiple signatures:**\nStripe sends multiple signatures for redundancy and during key rotation. When they update their signing keys, they'll send signatures with both the old and new keys for a transition period. This prevents your webhooks from breaking during their key updates.\n\n**Key things to watch out for in your implementation:**\n\n1. **Raw payload bytes**: Make sure you're using the exact raw request body for verification, not parsed JSON. Any whitespace changes or key reordering breaks the signature.\n\n2. **Timing attacks**: Always use `hmac.compare_digest()` instead of `==` for signature comparison.\n\n3. **Timestamp validation**: Consider adding timestamp checking (Stripe includes `t=` in the header) to prevent replay attacks - reject webhooks older than 5-10 minutes.\n\n4. **Secret storage**: Keep that webhook secret in environment variables or a secure vault, never hardcode it.\n\n5. **Error handling**: Log verification failures but don't expose the actual signatures in logs for security.\n\nThe pattern you showed is solid - just make sure you're getting the raw request body before any parsing or middleware touches it. Most frameworks have a way to access the raw bytes.",
+      "timestamp_offset_seconds": 55
+    }
+  ]
+}

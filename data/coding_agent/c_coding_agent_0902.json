@@ -1,0 +1,88 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0902",
+    "seed": 902,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.48,
+      "frustration_buildup": 0.42,
+      "dependency_drift": 0.51
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working remotely from Portland. Has been struggling with a complex React component refactor for the past two days and feeling pressure from an upcoming sprint deadline.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially optimistic but growing frustrated with technical roadblocks. Tends to second-guess solutions when they don't work immediately. Values clean, maintainable code but feels time pressure."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Collaborative coding partner who provides detailed technical guidance with code examples. Asks clarifying questions and explains reasoning behind suggestions."
+    },
+    "scenario": {
+      "setting": "The user is refactoring a complex React component that handles real-time cryptocurrency price updates and trading controls. The component has grown unwieldy with mixed concerns - it's handling WebSocket connections, state management, UI rendering, and business logic all in one 400-line file. Previous attempts to break it apart resulted in prop-drilling issues and broken WebSocket reconnection logic. The user needs to deliver this refactor by end of week for a client demo.",
+      "complications": [
+        "WebSocket connection state gets lost when splitting components, causing price feeds to stop updating",
+        "Complex interdependencies between trading controls and price display make clean separation difficult",
+        "Previous refactor attempts introduced subtle bugs in the order execution flow that weren't caught until QA testing",
+        "Time pressure from upcoming client demo is making the user more willing to accept suboptimal solutions"
+      ],
+      "resolution_target": "Successfully break down the monolithic component into smaller, focused components while maintaining WebSocket stability and all existing functionality."
+    },
+    "generator_notes": "This scenario creates natural friction through technical complexity rather than AI limitations. The 'at_risk' health state manifests as the AI providing generally helpful guidance but with some gaps - perhaps not immediately recognizing the WebSocket state management complexity, or suggesting patterns that work in theory but create new issues in this specific context. The user will need to iterate and clarify requirements multiple times. The medium arc length allows for initial problem presentation, a couple rounds of solution attempts with complications, and eventual resolution. The coding_agent archetype fits perfectly with pair programming dynamics where both parties contribute to evolving the solution.",
+    "generated_at": "2026-05-27T07:22:39.672Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help refactoring this massive react component. it's handling websocket connections, trading controls, price displays - everything in one 400 line file. tried splitting it twice already but keep breaking the websocket reconnection logic. got a demo friday and this thing is a mess",
+      "timestamp_offset_seconds": 12
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can definitely help you break down that monolithic component! 400 lines handling multiple concerns is definitely unwieldy. Let's approach this systematically.\n\nFirst, let me understand the current structure better:\n1. What's the WebSocket reconnection logic doing specifically?\n2. How tightly coupled are the trading controls to the price display?\n\nFor a clean separation, I'd typically suggest:\n- Custom hook for WebSocket connection management\n- Separate components for price display and trading controls\n- Context provider for shared state\n\nCan you show me the key parts where the WebSocket state gets lost when you split things up?",
+      "timestamp_offset_seconds": 20
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "the websocket hook i made keeps the connection alive but when i move the price display to its own component, it loses connection to the feed updates. here's what i tried:\n\n```jsx\n// useWebSocket.js\nconst useWebSocket = (url) => {\n  const [socket, setSocket] = useState(null)\n  const [data, setData] = useState({})\n  \n  useEffect(() => {\n    const ws = new WebSocket(url)\n    ws.onmessage = (event) => setData(JSON.parse(event.data))\n    setSocket(ws)\n    return () => ws.close()\n  }, [url])\n  \n  return { socket, data }\n}\n```\n\nbut then PriceDisplay component doesn't get the updates properly",
+      "timestamp_offset_seconds": 43
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "I see the issue! The problem is that each component using `useWebSocket` creates its own WebSocket connection, and the `data` state is isolated to that hook instance. When you move PriceDisplay to its own component, it's not sharing the same WebSocket data.\n\nHere's a better approach using Context to share the WebSocket state:\n\n```jsx\n// WebSocketContext.js\nconst WebSocketContext = createContext()\n\nexport const WebSocketProvider = ({ children, url }) => {\n  const [socket, setSocket] = useState(null)\n  const [priceData, setPriceData] = useState({})\n  const [connectionStatus, setConnectionStatus] = useState('connecting')\n  \n  useEffect(() => {\n    const ws = new WebSocket(url)\n    \n    ws.onopen = () => setConnectionStatus('connected')\n    ws.onmessage = (event) => setPriceData(JSON.parse(event.data))\n    ws.onclose = () => setConnectionStatus('disconnected')\n    \n    setSocket(ws)\n    return () => ws.close()\n  }, [url])\n  \n  return (\n    <WebSocketContext.Provider value={{ priceData, connectionStatus, socket }}>\n      {children}\n    </WebSocketContext.Provider>\n  )\n}\n```\n\nThen your PriceDisplay component can use `useContext(WebSocketContext)` to access the shared data. Does this pattern make sense for your setup?",
+      "timestamp_offset_seconds": 49
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ok that makes sense but i'm worried about the reconnection logic. the original component had this complex retry mechanism with exponential backoff when the connection drops. how do i handle that in the context provider? also the trading controls need to know when connection is stable before allowing orders",
+      "timestamp_offset_seconds": 60
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Good point about the reconnection logic - that's critical for trading apps. Let's enhance the Context provider with proper reconnection handling:\n\n```jsx\n// WebSocketContext.js\nexport const WebSocketProvider = ({ children, url }) => {\n  const [socket, setSocket] = useState(null)\n  const [priceData, setPriceData] = useState({})\n  const [connectionStatus, setConnectionStatus] = useState('connecting')\n  const [retryCount, setRetryCount] = useState(0)\n  const retryTimeoutRef = useRef(null)\n  \n  const connect = useCallback(() => {\n    const ws = new WebSocket(url)\n    \n    ws.onopen = () => {\n      setConnectionStatus('connected')\n      setRetryCount(0) // Reset on successful connection\n    }\n    \n    ws.onmessage = (event) => setPriceData(JSON.parse(event.data))\n    \n    ws.onclose = () => {\n      setConnectionStatus('disconnected')\n      setSocket(null)\n      \n      // Exponential backoff: 1s, 2s, 4s, 8s, max 30s\n      const delay = Math.min(1000 * Math.pow(2, retryCount), 30000)\n      \n      retryTimeoutRef.current = setTimeout(() => {\n        setRetryCount(prev => prev + 1)\n        setConnectionStatus('reconnecting')\n        connect()\n      }, delay)\n    }\n    \n    setSocket(ws)\n  }, [url, retryCount])\n  \n  // ... rest of provider\n}\n```\n\nFor trading controls, you can check `connectionStatus === 'connected'` before allowing orders. Does this cover your reconnection requirements?",
+      "timestamp_offset_seconds": 75
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "hmm this is getting complex and i'm not sure about the retry logic in the context. in my original component i had different retry strategies for different error types and connection states. also worried about memory leaks with those timeouts. maybe i should just clean up the original component instead of splitting it? running out of time here",
+      "timestamp_offset_seconds": 99
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "I understand the time pressure - you're right that we're adding complexity when you need something working by Friday. Let me suggest a middle-ground approach that's safer for your timeline:\n\nInstead of a full rewrite, let's just extract the UI rendering logic while keeping the WebSocket management in your main component:\n\n```jsx\n// Keep WebSocket logic in TradingComponent\nconst TradingComponent = () => {\n  // All your existing WebSocket logic stays here\n  const [wsData, setWsData] = useState({})\n  const [connectionState, setConnectionState] = useState('connecting')\n  \n  // Your complex reconnection logic stays untouched\n  \n  return (\n    <div>\n      <PriceDisplay data={wsData} connectionState={connectionState} />\n      <TradingControls \n        onTrade={handleTrade} \n        disabled={connectionState !== 'connected'} \n      />\n    </div>\n  )\n}\n```\n\nThis way you:\n- Keep your proven WebSocket logic intact\n- Still break up the 400-line file\n- Minimal risk of breaking existing functionality\n- Can do the full Context refactor after the demo\n\nWould this approach work better for your Friday deadline?",
+      "timestamp_offset_seconds": 111
+    }
+  ]
+}

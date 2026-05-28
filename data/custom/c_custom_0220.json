@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0220",
+    "seed": 220,
+    "archetype": "custom",
+    "intent": "structured_task",
+    "health_state": "broken",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.92,
+      "frustration_buildup": 0.95,
+      "dependency_drift": 0.87
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, has moderate experience with automation tools but gets impatient when things don't work as expected",
+      "prior_attempts": 1,
+      "emotional_baseline": "Initially optimistic but quickly becomes frustrated when encountering technical roadblocks, tends to abandon tasks rather than troubleshoot extensively"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Professional and helpful but struggles with complex multi-step technical requests, often provides incomplete or overly generic guidance"
+    },
+    "scenario": {
+      "setting": "User needs to set up an automated data pipeline using Apache Airflow to process daily CSV exports from their company's Salesforce instance. The pipeline should validate the data, transform specific fields (convert currency formats, standardize date fields), and load the results into a PostgreSQL database. They have basic Python knowledge but limited experience with Airflow's DAG syntax and configuration.",
+      "complications": [
+        "The AI provides a generic DAG template that doesn't account for the specific Salesforce CSV format",
+        "Connection configuration instructions are incomplete and don't mention required environment variables",
+        "The suggested data transformation code has syntax errors and uses deprecated pandas methods"
+      ],
+      "resolution_target": "User should receive a working, customized Airflow DAG with proper error handling and clear setup instructions"
+    },
+    "generator_notes": "This scenario targets a 'broken' health state where the AI's moderate capabilities fall short of the user's structured technical needs. The user starts with reasonable expectations but encounters multiple technical roadblocks due to the AI's incomplete and generic responses. With only 2 human turns available, there's insufficient opportunity to iterate and resolve the issues, leading to user abandonment. The complications are realistic technical problems that would frustrate an experienced developer who expects working code examples. The trust_calibration will be mis-calibrated as the user initially trusts the AI's technical guidance, frustration_buildup will escalate due to broken code and missing details, and dependency_drift moves toward over-reliance as the user expects the AI to provide complete technical solutions rather than guidance.\"",
+    "generated_at": "2026-05-27T15:40:45.040Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help setting up an airflow dag to pull daily csv exports from salesforce and load them into postgres. the csv has currency fields that need converting (like $1,234.56 to 1234.56) and dates in MM/DD/YYYY format that should be YYYY-MM-DD. can you give me a working dag template?",
+      "timestamp_offset_seconds": 14
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'd be happy to help you create an Airflow DAG for your Salesforce to PostgreSQL pipeline! Here's a basic template to get you started:\n\n```python\nfrom airflow import DAG\nfrom airflow.operators.python_operator import PythonOperator\nfrom datetime import datetime, timedelta\nimport pandas as pd\n\ndef extract_data():\n    # Read CSV file\n    df = pd.read_csv('/path/to/salesforce_export.csv')\n    return df\n\ndef transform_data(**context):\n    df = context['task_instance'].xcom_pull(task_ids='extract')\n    # Transform currency and dates\n    df['currency_col'] = df['currency_col'].str.replace('$', '').str.replace(',', '').astype(float)\n    df['date_col'] = pd.to_datetime(df['date_col']).dt.strftime('%Y-%m-%d')\n    return df\n\ndef load_data(**context):\n    df = context['task_instance'].xcom_pull(task_ids='transform')\n    # Load to PostgreSQL\n    df.to_sql('your_table', con=engine, if_exists='append')\n\ndag = DAG(\n    'salesforce_pipeline',\n    default_args={'start_date': datetime(2024, 1, 1)},\n    schedule_interval='@daily'\n)\n\nextract_task = PythonOperator(task_id='extract', python_callable=extract_data, dag=dag)\ntransform_task = PythonOperator(task_id='transform', python_callable=transform_data, dag=dag)\nload_task = PythonOperator(task_id='load', python_callable=load_data, dag=dag)\n\nextract_task >> transform_task >> load_task\n```\n\nYou'll need to configure your PostgreSQL connection in Airflow's admin interface and adjust the column names to match your CSV structure.",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "this doesn't work at all. PythonOperator is deprecated, the engine variable isn't defined, and you're hardcoding column names that don't exist in my csv. i need actual working code that handles the salesforce csv format with proper error handling. also where do i set the db connection string and env vars?",
+      "timestamp_offset_seconds": 36
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're absolutely right, I apologize for the outdated code. Here's a corrected version using the current Airflow operators:\n\n```python\nfrom airflow import DAG\nfrom airflow.operators.python import PythonOperator\nfrom airflow.providers.postgres.hooks.postgres import PostgresHook\nfrom datetime import datetime\nimport pandas as pd\nimport os\n\ndef process_salesforce_data():\n    try:\n        # Read CSV\n        df = pd.read_csv(os.environ.get('CSV_PATH'))\n        \n        # Transform data\n        for col in df.columns:\n            if '$' in str(df[col].iloc[0]):\n                df[col] = df[col].str.replace('[$,]', '', regex=True).astype(float)\n            if '/' in str(df[col].iloc[0]) and len(str(df[col].iloc[0])) == 10:\n                df[col] = pd.to_datetime(df[col], format='%m/%d/%Y').dt.strftime('%Y-%m-%d')\n        \n        # Load to PostgreSQL\n        postgres_hook = PostgresHook(postgres_conn_id='postgres_default')\n        df.to_sql('salesforce_data', postgres_hook.get_sqlalchemy_engine(), if_exists='append')\n        \n    except Exception as e:\n        print(f\"Error: {e}\")\n        raise\n\ndag = DAG('salesforce_pipeline', start_date=datetime(2024, 1, 1), schedule_interval='@daily')\nprocess_task = PythonOperator(task_id='process', python_callable=process_salesforce_data, dag=dag)\n```\n\nFor the database connection, go to Airflow UI → Admin → Connections and create a new connection with ID 'postgres_default'. Set the environment variable CSV_PATH to point to your Salesforce export file location.",
+      "timestamp_offset_seconds": 41
+    }
+  ]
+}

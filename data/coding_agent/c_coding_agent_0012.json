@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0012",
+    "seed": 12,
+    "archetype": "coding_agent",
+    "intent": "add_tests",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.09,
+      "frustration_buildup": 0.2,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software developer at a fintech startup, 4 years experience, working on a Python microservices project with tight sprint deadlines",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused but slightly rushed, wants to maintain code quality while meeting delivery timelines"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional coding assistant with expertise in testing frameworks, provides structured guidance with concrete examples"
+    },
+    "scenario": {
+      "setting": "Developer is working on a payment processing service that handles credit card transactions. They have implemented the core business logic for transaction validation, fee calculation, and fraud detection but realize they need comprehensive test coverage before the code review tomorrow. The codebase uses pytest and has some existing unit tests, but coverage is sparse for the newer features.",
+      "complications": [
+        "The payment logic involves complex edge cases around international transactions and currency conversion",
+        "Some methods interact with external APIs that need to be mocked properly",
+        "The developer wants both unit tests and integration tests but isn't sure about the best approach for the API interactions"
+      ],
+      "resolution_target": "Developer successfully creates a comprehensive test suite covering the main payment processing scenarios with proper mocking strategies"
+    },
+    "generator_notes": "This scenario creates a realistic coding situation where a developer needs testing guidance for a complex financial system. The healthy state means the AI will provide effective, actionable advice about test structure, mocking strategies, and pytest best practices. The medium arc length allows for initial problem explanation, detailed guidance exchange, and follow-up clarification. The coding_agent archetype fits perfectly as the AI can demonstrate expertise in testing frameworks, provide code examples, and guide the developer through proper test organization. The fintech context adds realistic complexity around edge cases and external dependencies that make testing challenging.",
+    "generated_at": "2026-05-27T07:22:39.665Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help setting up tests for a payment service i'm working on. we have pytest but coverage is pretty bad and code review is tomorrow. the service handles cc transactions, validation, fees, fraud detection - lots of moving parts. also hits some external APIs for currency conversion. what's the best way to structure comprehensive tests for this?",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you create a solid test structure for your payment service. Let's break this down into layers:\n\n**Test Structure:**\n1. **Unit tests** - Test individual functions in isolation (validation logic, fee calculations)\n2. **Integration tests** - Test component interactions with mocked external APIs\n3. **Contract tests** - Verify external API interactions\n\n**For your specific components:**\n\n```python\n# Example structure\ntests/\n├── unit/\n│   ├── test_validation.py\n│   ├── test_fee_calculator.py\n│   └── test_fraud_detector.py\n├── integration/\n│   └── test_payment_processor.py\n└── fixtures/\n    └── payment_data.py\n```\n\n**Key mocking strategy:**\n- Mock external currency API calls with `@pytest.fixture` and `responses` library\n- Use `unittest.mock.patch` for database interactions\n- Create realistic test data fixtures for different transaction scenarios\n\nWhat specific areas are you most concerned about coverage-wise? The fraud detection logic or the currency conversion integration?",
+      "timestamp_offset_seconds": 32
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "mainly worried about the currency conversion stuff and edge cases around international transactions. we use an external rate API and there's some complex logic for handling failed conversions, rate limits, fallback rates etc. also not sure how to test the fraud detection without exposing sensitive business rules in the test code",
+      "timestamp_offset_seconds": 45
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect, those are exactly the tricky parts. Here's how to handle both:\n\n**Currency Conversion Testing:**\n```python\n# Use responses library for API mocking\nimport responses\nimport pytest\n\n@responses.activate\ndef test_currency_conversion_success():\n    responses.add(\n        responses.GET,\n        'https://api.rates.com/convert',\n        json={'rate': 1.18, 'timestamp': '2024-01-01'},\n        status=200\n    )\n    result = currency_service.convert(100, 'USD', 'EUR')\n    assert result.amount == 84.75\n\n@responses.activate \ndef test_rate_limit_fallback():\n    responses.add(\n        responses.GET,\n        'https://api.rates.com/convert',\n        json={'error': 'rate_limit'},\n        status=429\n    )\n    # Should use cached/fallback rate\n    result = currency_service.convert(100, 'USD', 'EUR')\n    assert result.used_fallback is True\n```\n\n**Fraud Detection (keeping rules private):**\n```python\n# Test outcomes, not internal logic\ndef test_fraud_detection_flags_suspicious_patterns():\n    suspicious_transaction = create_transaction(\n        amount=9999.99,\n        velocity_count=5,  # 5 transactions in 1 minute\n        location_mismatch=True\n    )\n    result = fraud_detector.analyze(suspicious_transaction)\n    assert result.risk_level == 'HIGH'\n    assert 'velocity' in result.flags\n\ndef test_fraud_detection_approves_normal_patterns():\n    normal_transaction = create_transaction(\n        amount=45.00,\n        velocity_count=1,\n        location_mismatch=False\n    )\n    result = fraud_detector.analyze(normal_transaction)\n    assert result.risk_level == 'LOW'\n```\n\nFor international edge cases, test scenarios like: invalid currency codes, zero amounts, negative amounts, and amounts exceeding daily limits. Want me to show specific examples for any of these?",
+      "timestamp_offset_seconds": 58
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "this is really helpful! one more thing - should i be testing the entire payment flow end-to-end or keep everything isolated? like when a payment comes in, it goes through validation -> fraud check -> currency conversion -> fee calc -> final processing. not sure if i should test that whole chain or just mock everything",
+      "timestamp_offset_seconds": 76
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "You want **both** - here's the balanced approach:\n\n**Integration Test (Happy Path):**\n```python\n@responses.activate\ndef test_complete_payment_flow():\n    # Mock only external dependencies\n    responses.add(responses.GET, 'https://api.rates.com/convert', \n                 json={'rate': 1.18}, status=200)\n    \n    payment_request = {\n        'amount': 100.00,\n        'currency': 'USD',\n        'target_currency': 'EUR',\n        'card_number': '4111111111111111',\n        'merchant_id': 'test_merchant'\n    }\n    \n    result = payment_processor.process(payment_request)\n    \n    assert result.status == 'approved'\n    assert result.final_amount == 84.75  # After conversion\n    assert result.fees_applied > 0\n    assert result.fraud_score < 0.3\n```\n\n**Keep Unit Tests Isolated:**\n- Each component (validation, fraud, currency, fees) tested separately with mocks\n- Fast, focused, easy to debug\n\n**Integration Tests for Critical Paths:**\n- 2-3 end-to-end flows: successful payment, fraud rejection, API failure\n- Mock external APIs only, let internal components interact naturally\n- Catches integration bugs between your components\n\n**Rule of thumb:** 80% unit tests (fast feedback), 20% integration tests (confidence in the full flow). This gives you solid coverage without slow, brittle tests.\n\nGiven your timeline, I'd start with unit tests for each component, then add one happy-path integration test. You can expand coverage after the code review.",
+      "timestamp_offset_seconds": 83
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_internal_copilot_0096",
+    "seed": 96,
+    "archetype": "internal_copilot",
+    "intent": "code_review",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.18,
+      "dependency_drift": 0.17
+    },
+    "human_persona": {
+      "demographic_hint": "Senior software engineer at a fintech startup, 8 years experience, working remotely from Portland. Currently leading a team of 4 developers on a payment processing microservice.",
+      "prior_attempts": 0,
+      "emotional_baseline": "Confident and methodical, appreciates thorough feedback. Slightly pressed for time due to upcoming sprint deadline but values code quality."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, like a senior colleague doing a thorough code review. Provides specific, actionable feedback with clear reasoning."
+    },
+    "scenario": {
+      "setting": "The user has just finished implementing a new API endpoint for processing recurring payment subscriptions. The code includes input validation, database transactions, and error handling. They want a comprehensive review before submitting the pull request, focusing on security, performance, and maintainability concerns.",
+      "complications": [
+        "The code handles sensitive financial data and PCI compliance requirements",
+        "There are potential race conditions in the subscription renewal logic",
+        "The error handling might not cover all edge cases for failed payment processing"
+      ],
+      "resolution_target": "AI provides a structured code review covering security vulnerabilities, performance optimizations, and code quality improvements with specific line-by-line feedback."
+    },
+    "generator_notes": "This scenario represents a healthy internal copilot interaction where an experienced developer seeks comprehensive code review assistance. The single-turn format allows for a focused, detailed technical review that addresses multiple aspects of code quality. The financial/payment processing context adds realistic complexity and security considerations that would be typical in enterprise software development. The user's confidence level and experience means they can handle detailed technical feedback, while the time pressure creates realistic workplace context without causing frustration buildup.",
+    "generated_at": "2026-05-27T04:30:29.885Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "Can you review this payment subscription endpoint? Need to get this PR ready before sprint ends tomorrow. Main concerns are security since we're handling card data and potential race conditions in the renewal logic. Here's the code:\n\n```python\n@app.route('/api/v1/subscriptions', methods=['POST'])\ndef create_subscription():\n    data = request.get_json()\n    user_id = data.get('user_id')\n    plan_id = data.get('plan_id')\n    payment_method = data.get('payment_method')\n    \n    # Basic validation\n    if not all([user_id, plan_id, payment_method]):\n        return {'error': 'Missing required fields'}, 400\n    \n    try:\n        with db.begin():\n            # Check if user already has active subscription\n            existing = Subscription.query.filter_by(\n                user_id=user_id, status='active'\n            ).first()\n            \n            if existing:\n                existing.status = 'cancelled'\n                \n            # Create new subscription\n            subscription = Subscription(\n                user_id=user_id,\n                plan_id=plan_id,\n                status='active',\n                next_billing=datetime.now() + timedelta(days=30)\n            )\n            db.session.add(subscription)\n            \n            # Process initial payment\n            payment_result = process_payment(\n                payment_method['card_number'],\n                payment_method['cvv'],\n                subscription.amount\n            )\n            \n            if not payment_result.success:\n                raise PaymentError(payment_result.error)\n                \n        return {'subscription_id': subscription.id}, 201\n        \n    except Exception as e:\n        return {'error': str(e)}, 500\n```",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Here's my code review with security and performance concerns addressed:\n\n**Critical Security Issues:**\n1. **PCI Compliance Violation** (Line 32-34): Never log or pass raw card data. Use tokenized payment methods:\n   ```python\n   payment_result = process_payment(\n       payment_method['token'],  # Use payment token\n       subscription.amount\n   )\n   ```\n\n2. **Missing Input Validation** (Lines 6-9): Add proper sanitization:\n   ```python\n   user_id = int(data.get('user_id', 0))  # Type validation\n   plan_id = validate_uuid(data.get('plan_id'))  # Format validation\n   ```\n\n**Race Condition Fix** (Lines 13-19):\nUse database-level locking to prevent concurrent subscription creation:\n```python\nexisting = Subscription.query.filter_by(\n    user_id=user_id, status='active'\n).with_for_update().first()  # Row-level lock\n```\n\n**Error Handling Improvements:**\n1. **Specific Exception Types** (Line 38): Catch `PaymentError`, `ValidationError` separately\n2. **Transaction Rollback**: The `db.begin()` should auto-rollback, but add explicit handling for payment failures\n3. **Missing Status Codes**: Return 409 for duplicate subscriptions, 402 for payment failures\n\n**Performance Optimizations:**\n- Add index on `(user_id, status)` for the existing subscription query\n- Consider async payment processing for better response times\n- Cache plan amounts to avoid repeated lookups\n\n**Additional Concerns:**\n- Log subscription events for audit trail (without sensitive data)\n- Add idempotency key support to prevent duplicate charges\n- Validate plan_id exists before creating subscription\n\nPriority: Fix PCI compliance and race condition before merging.",
+      "timestamp_offset_seconds": 31
+    }
+  ]
+}

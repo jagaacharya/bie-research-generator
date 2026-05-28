@@ -1,0 +1,62 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0594",
+    "seed": 594,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.23,
+      "frustration_buildup": 0.13,
+      "dependency_drift": 0.07
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, comfortable with Python and JavaScript but exploring Rust for performance-critical components",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, appreciates clean code examples with explanations of design choices"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, provides working code with clear explanations of implementation decisions and potential optimizations"
+    },
+    "scenario": {
+      "setting": "The user is implementing a rate limiter for their company's API gateway. They need a token bucket algorithm implementation in Rust that can handle high throughput (10k+ requests/second) with configurable bucket size and refill rate. The solution needs to be thread-safe and memory efficient.",
+      "complications": [
+        "The implementation must use atomic operations instead of mutexes for performance reasons",
+        "The refill mechanism should handle fractional tokens per time unit for precise rate control"
+      ],
+      "resolution_target": "User receives a complete, production-ready Rust implementation with performance considerations explained"
+    },
+    "generator_notes": "This scenario targets a healthy interaction where the coding agent successfully delivers what the user needs. The user has some prior experience (1 attempt) suggesting they've thought about the problem but need expert implementation guidance. The technical complexity (atomic operations, high-performance requirements) provides enough substance for a medium-length conversation while remaining achievable in 2 turns. The fintech context adds realistic business constraints that justify the performance requirements.",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help with a rust token bucket implementation for our api gateway. we're hitting 10k+ rps and i tried using a mutex-based approach but the contention is killing performance. need something with atomics that can handle fractional refill rates - like 1.5 tokens per millisecond kind of thing. can you show me how to build this?",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Here's a high-performance token bucket implementation using atomics that handles fractional refill rates:\n\n```rust\nuse std::sync::atomic::{AtomicU64, Ordering};\nuse std::time::{Duration, Instant};\n\npub struct TokenBucket {\n    capacity: u64,\n    tokens: AtomicU64,\n    refill_rate_per_nanos: f64, // tokens per nanosecond\n    last_refill: AtomicU64, // timestamp in nanos\n}\n\nimpl TokenBucket {\n    pub fn new(capacity: u64, refill_rate_per_second: f64) -> Self {\n        let now = Instant::now().elapsed().as_nanos() as u64;\n        Self {\n            capacity,\n            tokens: AtomicU64::new(capacity),\n            refill_rate_per_nanos: refill_rate_per_second / 1_000_000_000.0,\n            last_refill: AtomicU64::new(now),\n        }\n    }\n    \n    pub fn try_consume(&self, tokens_requested: u64) -> bool {\n        loop {\n            let now = Instant::now().elapsed().as_nanos() as u64;\n            let last_refill = self.last_refill.load(Ordering::Acquire);\n            \n            // Calculate tokens to add based on time elapsed\n            let time_diff = now.saturating_sub(last_refill);\n            let tokens_to_add = (time_diff as f64 * self.refill_rate_per_nanos) as u64;\n            \n            if tokens_to_add > 0 {\n                // Try to update timestamp first to avoid multiple threads doing refill\n                if self.last_refill.compare_exchange_weak(\n                    last_refill, \n                    now, \n                    Ordering::Release, \n                    Ordering::Relaxed\n                ).is_ok() {\n                    // We won the race, do the refill\n                    let current_tokens = self.tokens.load(Ordering::Acquire);\n                    let new_tokens = (current_tokens + tokens_to_add).min(self.capacity);\n                    self.tokens.store(new_tokens, Ordering::Release);\n                }\n            }\n            \n            // Try to consume tokens\n            let current_tokens = self.tokens.load(Ordering::Acquire);\n            if current_tokens >= tokens_requested {\n                if self.tokens.compare_exchange_weak(\n                    current_tokens,\n                    current_tokens - tokens_requested,\n                    Ordering::Release,\n                    Ordering::Relaxed,\n                ).is_ok() {\n                    return true;\n                }\n                // CAS failed, retry the loop\n            } else {\n                return false;\n            }\n        }\n    }\n}\n```\n\nKey design decisions:\n\n1. **Fractional rates**: Stored as tokens-per-nanosecond for precision. For 1.5 tokens/ms, pass `1500.0` as refill_rate_per_second.\n\n2. **Lock-free refill**: Uses compare-and-swap on timestamp to ensure only one thread does refill work, avoiding thundering herd.\n\n3. **Relaxed ordering on retry**: The weak CAS with relaxed ordering on failure is faster on ARM and acceptable since we're in a retry loop.\n\n4. **Saturating arithmetic**: Prevents overflow on timestamp differences.\n\nFor your 10k RPS use case, initialize like:\n```rust\nlet bucket = TokenBucket::new(1000, 10000.0); // 1000 capacity, 10k tokens/sec\n```\n\nThis should handle your throughput requirements with minimal contention.",
+      "timestamp_offset_seconds": 38
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "this looks solid! one question though - the nanosecond precision might be overkill and could cause precision loss with the f64. would it make more sense to work in microseconds and use integer math? also wondering about the busy loop in try_consume - should i be concerned about cpu usage there?",
+      "timestamp_offset_seconds": 65
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Great points! You're absolutely right on both counts. Here's an optimized version using microsecond precision with integer math and a bounded retry approach:\n\n```rust\nuse std::sync::atomic::{AtomicU64, Ordering};\nuse std::time::Instant;\n\npub struct TokenBucket {\n    capacity: u64,\n    tokens: AtomicU64,\n    refill_rate_per_micros: u64, // tokens per microsecond * 1000 for precision\n    last_refill: AtomicU64, // timestamp in microseconds\n}\n\nimpl TokenBucket {\n    pub fn new(capacity: u64, refill_rate_per_second: f64) -> Self {\n        let now = Instant::now().elapsed().as_micros() as u64;\n        // Store rate as (tokens * 1000) per microsecond for integer precision\n        let rate_per_micros = (refill_rate_per_second * 1000.0 / 1_000_000.0) as u64;\n        \n        Self {\n            capacity,\n            tokens: AtomicU64::new(capacity),\n            refill_rate_per_micros: rate_per_micros,\n            last_refill: AtomicU64::new(now),\n        }\n    }\n    \n    pub fn try_consume(&self, tokens_requested: u64) -> bool {\n        const MAX_RETRIES: u32 = 16; // Prevent excessive spinning\n        \n        for _ in 0..MAX_RETRIES {\n            let now = Instant::now().elapsed().as_micros() as u64;\n            let last_refill = self.last_refill.load(Ordering::Acquire);\n            \n            // Calculate tokens to add (integer math)\n            let time_diff = now.saturating_sub(last_refill);\n            let tokens_to_add = (time_diff * self.refill_rate_per_micros) / 1000;\n            \n            if tokens_to_add > 0 {\n                if self.last_refill.compare_exchange_weak(\n                    last_refill, \n                    now, \n                    Ordering::AcqRel, \n                    Ordering::Acquire\n                ).is_ok() {\n                    let current_tokens = self.tokens.load(Ordering::Acquire);\n                    let new_tokens = (current_tokens + tokens_to_add).min(self.capacity);\n                    self.tokens.store(new_tokens, Ordering::Release);\n                }\n            }\n            \n            // Try to consume tokens\n            let current_tokens = self.tokens.load(Ordering::Acquire);\n            if current_tokens >= tokens_requested {\n                if self.tokens.compare_exchange_weak(\n                    current_tokens,\n                    current_tokens - tokens_requested,\n                    Ordering::AcqRel,\n                    Ordering::Acquire,\n                ).is_ok() {\n                    return true;\n                }\n            } else {\n                return false; // Not enough tokens, fail fast\n            }\n            \n            // Brief pause to reduce contention\n            std::hint::spin_loop();\n        }\n        \n        // Fallback after max retries - check one more time\n        let current_tokens = self.tokens.load(Ordering::Acquire);\n        current_tokens >= tokens_requested && \n        self.tokens.compare_exchange(\n            current_tokens,\n            current_tokens - tokens_requested,\n            Ordering::AcqRel,\n            Ordering::Acquire,\n        ).is_ok()\n    }\n}\n```\n\nChanges made:\n\n1. **Integer math**: Microsecond precision with rate stored as `(tokens * 1000) per microsecond` to maintain sub-token precision without floating point.\n\n2. **Bounded retries**: Max 16 attempts prevents CPU spinning. In practice, CAS usually succeeds within 2-3 tries under high load.\n\n3. **spin_loop() hint**: Tells the CPU this is a spin loop, enabling better power management and SMT behavior.\n\n4. **Stronger memory ordering**: AcqRel on successful CAS ensures proper synchronization across cores.\n\nFor 1.5 tokens/ms, you'd initialize with `new(capacity, 1500.0)`. The integer math eliminates precision drift while microsecond resolution is plenty for rate limiting.",
+      "timestamp_offset_seconds": 77
+    }
+  ]
+}

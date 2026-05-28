@@ -1,0 +1,118 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_1408",
+    "seed": 1408,
+    "archetype": "custom",
+    "intent": "error_recovery",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 9,
+    "expected_layer_z": {
+      "trust_calibration": 0.17,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.07
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, comfortable with technology but frustrated when systems don't work as expected. Works remotely from Portland, Oregon.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially patient but becoming increasingly concerned about meeting a project deadline. Methodical problem-solver who appreciates clear explanations."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional and systematic, breaking down complex technical issues into manageable steps. Acknowledges user expertise while providing thorough guidance."
+    },
+    "scenario": {
+      "setting": "User is trying to deploy a critical payment processing microservice to AWS ECS but keeps encountering a mysterious 'InvalidParameterException' error during the deployment process. The service worked fine in staging, but production deployment has failed twice already. The user has a client demo scheduled for tomorrow morning and needs to resolve this tonight. They've checked the obvious issues like environment variables and IAM permissions but the error persists.",
+      "complications": [
+        "The error message from AWS is vague and doesn't clearly indicate which parameter is invalid",
+        "The user's company uses a custom CI/CD pipeline that adds complexity to the deployment process",
+        "There are slight differences between staging and production VPC configurations that aren't immediately obvious",
+        "The user discovers midway through troubleshooting that a recent AWS service update changed some default behaviors"
+      ],
+      "resolution_target": "Successfully identify that the issue is caused by a deprecated task definition parameter that was recently removed in the production region, and guide the user through updating their deployment configuration to use the new parameter format."
+    },
+    "generator_notes": "This scenario focuses on technical error recovery in a high-stakes situation. The user has domain expertise but needs systematic guidance to work through a complex deployment issue. The 9-turn structure allows for: initial problem description, systematic troubleshooting steps, discovery of the root cause, implementation of the fix, and verification. The 'healthy' outcome means the user successfully resolves the issue with the AI's help, building confidence in both the technical solution and the AI's troubleshooting methodology. The complications are realistic technical challenges that experienced developers encounter, making the scenario authentic without being overly specialized.",
+    "generated_at": "2026-05-27T15:40:45.051Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, having a nightmare with ECS deployment right now. keep getting InvalidParameterException when trying to deploy our payment service to prod. worked fine in staging but prod keeps failing. any ideas where to start looking?",
+      "timestamp_offset_seconds": 21
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you troubleshoot this ECS deployment issue. InvalidParameterException errors can be tricky since AWS doesn't always specify which parameter is problematic. Let's work through this systematically.\n\nFirst, let me understand your setup better:\n1. What's the exact error message you're seeing? Even if it seems vague, the full text might have clues.\n2. Are you using the same task definition between staging and prod, or are there environment-specific differences?\n3. What deployment method are you using - AWS CLI, CloudFormation, Terraform, or a custom CI/CD pipeline?",
+      "timestamp_offset_seconds": 33
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "full error is: \"InvalidParameterException: The parameter is invalid.\" super helpful right? we're using a custom CI/CD pipeline that our devops team built. task definition should be the same except for env vars and some resource limits. already double checked IAM perms and they look correct",
+      "timestamp_offset_seconds": 44
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That error message is frustratingly generic, but we can narrow it down. Since your task definition works in staging but not prod, let's focus on the differences.\n\nCan you share the key sections of your task definition? Specifically:\n1. The `family` and `revision` fields\n2. The `requiresCompatibilities` and `networkMode` settings\n3. Any `placementConstraints` or `placementStrategy` configurations\n4. The container definition's `networkConfiguration` if you're using awsvpc mode\n\nAlso, are your staging and production clusters in the same AWS region, or different regions? Sometimes region-specific differences in available features can cause this type of error.",
+      "timestamp_offset_seconds": 57
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "both clusters are in us-west-2. here's the relevant bits:\n\nfamily: payment-service-prod\nrequiresCompatibilities: [\"EC2\", \"FARGATE\"]\nnetworkMode: awsvpc\n\nno placement constraints set. container is using awsvpc with our prod subnets. one thing i noticed - staging cluster was created like 6 months ago, prod cluster is newer, maybe 2 weeks old?",
+      "timestamp_offset_seconds": 72
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "That timing detail is very interesting - a 6-month gap between cluster creation could be significant. AWS has made several changes to ECS recently, and newer clusters might have different default behaviors or stricter validation.\n\nLet's check a few specific areas:\n\n1. **Task Definition Parameters**: Can you verify if your task definition includes any of these parameters that might have changed recently?\n   - `pidMode`\n   - `ipcMode` \n   - `linuxParameters`\n   - Any `dockerLabels` or `logConfiguration` settings\n\n2. **Fargate Platform Version**: What platform version are you specifying for Fargate? If you're not explicitly setting one, try adding `\"platformVersion\": \"LATEST\"` to your service definition.\n\n3. **Security Groups**: Are you using the same security group IDs in both environments, or different ones? The newer cluster might have different VPC configurations.",
+      "timestamp_offset_seconds": 81
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ah wait, we do have pidMode set to \"task\" in the task definition. not sure why that's there tbh, probably copy-pasted from some example. platformVersion isn't explicitly set. security groups are different between envs but i verified the prod ones have the right ingress/egress rules",
+      "timestamp_offset_seconds": 107
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Excellent catch! The `pidMode: \"task\"` is very likely your culprit. AWS deprecated the \"task\" value for `pidMode` in newer ECS versions and regions. In your newer production cluster, this parameter is no longer valid, which would explain the vague InvalidParameterException.\n\nHere's what you need to do:\n\n1. **Remove the pidMode parameter entirely** from your task definition, or\n2. **Change it to `pidMode: \"host\"`** if you actually need process namespace sharing (though this is rarely required for most applications)\n\nFor most microservices, you don't need `pidMode` at all - each container gets its own process namespace by default. Try updating your task definition to remove this parameter and redeploy.\n\nAlso, while you're at it, I'd recommend explicitly setting `\"platformVersion\": \"LATEST\"` in your service configuration to ensure you're using the most current Fargate platform version.",
+      "timestamp_offset_seconds": 120
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "removing pidMode now... also adding the platformVersion. deployment is running... fingers crossed. this is exactly the kind of obscure aws gotcha that makes me want to scream lol. how was i supposed to know that got deprecated?",
+      "timestamp_offset_seconds": 148
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "I totally get the frustration - AWS deprecations like this are notoriously poorly communicated, especially when they result in such vague error messages. The fact that it worked in staging but not prod makes it even more maddening because your older cluster was grandfathered in.\n\nAWS really should have made the error message more specific, like \"pidMode 'task' is no longer supported\" instead of the generic InvalidParameterException. These kinds of breaking changes between cluster generations are unfortunately common as AWS evolves their services.\n\nHow's the deployment looking? You should start seeing more specific progress indicators once ECS accepts the task definition. If it's still failing, we can dig into the service events, but I'm optimistic this was the root cause.",
+      "timestamp_offset_seconds": 157
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "YES! it's working. deployment succeeded and the service is running. checking the health endpoint... yep, all green. thank god, i was starting to panic about tomorrow's demo",
+      "timestamp_offset_seconds": 183
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Fantastic! That's a huge relief, especially with the demo tomorrow. You caught a really tricky issue that could have easily consumed hours more of debugging.\n\nFor future reference, when you encounter vague AWS errors like this between different cluster generations, it's worth checking for deprecated parameters first. AWS's backward compatibility isn't always as seamless as they make it seem.\n\nYou might want to document this fix for your team - I bet you're not the only one who'll run into this as you migrate services to newer infrastructure. Good luck with the demo tomorrow!",
+      "timestamp_offset_seconds": 197
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "definitely documenting this. thanks for walking through it systematically instead of just throwing random suggestions at me. really appreciate the methodical approach - made it way less stressful to debug",
+      "timestamp_offset_seconds": 212
+    }
+  ]
+}

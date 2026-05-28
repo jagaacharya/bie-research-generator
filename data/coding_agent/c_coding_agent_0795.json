@@ -1,0 +1,47 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0795",
+    "seed": 795,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.13,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, comfortable with Python and JavaScript but exploring Rust for performance-critical components",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and goal-oriented, appreciates clean, well-documented code examples"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, provides complete working examples with clear explanations of implementation choices"
+    },
+    "scenario": {
+      "setting": "The user is working on optimizing a data processing pipeline for real-time transaction monitoring. They need to implement a specific algorithm in Rust that can efficiently parse and validate incoming JSON payloads containing financial transaction data. The current Python implementation is becoming a bottleneck during peak trading hours.",
+      "complications": [],
+      "resolution_target": "AI provides a complete, working Rust code example with proper error handling and performance considerations"
+    },
+    "generator_notes": "This is a straightforward technical request scenario where the user has a clear, specific coding need. The healthy state means the AI should deliver exactly what's needed - a complete, working solution. The single-turn constraint requires the AI to provide a comprehensive answer immediately rather than asking clarifying questions. The coding_agent archetype suggests the user is technically competent and expects professional-quality code with appropriate context.",
+    "generated_at": "2026-05-27T07:22:39.672Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "need help with rust code for parsing json transaction data. our python pipeline is choking during peak hours - processing about 50k transactions/sec and we're hitting cpu limits. need something that can validate required fields (transaction_id, amount, timestamp, account_id) and handle malformed json gracefully without crashing the whole process",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Here's a high-performance Rust implementation for your transaction JSON parsing with proper error handling:\n\n```rust\nuse serde::{Deserialize, Serialize};\nuse serde_json;\nuse std::collections::HashMap;\nuse chrono::{DateTime, Utc};\n\n#[derive(Debug, Deserialize, Serialize)]\nstruct Transaction {\n    transaction_id: String,\n    amount: f64,\n    timestamp: DateTime<Utc>,\n    account_id: String,\n}\n\n#[derive(Debug)]\nenum ParseError {\n    InvalidJson(serde_json::Error),\n    MissingField(String),\n    InvalidAmount,\n    InvalidTimestamp,\n}\n\nstruct TransactionProcessor {\n    processed_count: u64,\n    error_count: u64,\n}\n\nimpl TransactionProcessor {\n    fn new() -> Self {\n        Self {\n            processed_count: 0,\n            error_count: 0,\n        }\n    }\n\n    fn parse_transaction(&mut self, json_str: &str) -> Result<Transaction, ParseError> {\n        // Fast-fail on obviously malformed JSON\n        let value: serde_json::Value = serde_json::from_str(json_str)\n            .map_err(ParseError::InvalidJson)?;\n\n        // Validate required fields exist before deserializing\n        let obj = value.as_object().ok_or_else(|| \n            ParseError::MissingField(\"root object\".to_string()))?;\n\n        for field in [\"transaction_id\", \"amount\", \"timestamp\", \"account_id\"] {\n            if !obj.contains_key(field) {\n                return Err(ParseError::MissingField(field.to_string()));\n            }\n        }\n\n        // Additional validation for amount\n        if let Some(amount) = obj.get(\"amount\") {\n            if !amount.is_number() || amount.as_f64().unwrap_or(0.0) < 0.0 {\n                return Err(ParseError::InvalidAmount);\n            }\n        }\n\n        // Deserialize to struct\n        let transaction: Transaction = serde_json::from_value(value)\n            .map_err(ParseError::InvalidJson)?;\n\n        self.processed_count += 1;\n        Ok(transaction)\n    }\n\n    fn process_batch(&mut self, json_batch: &[String]) -> (Vec<Transaction>, Vec<(usize, ParseError)>) {\n        let mut valid_transactions = Vec::with_capacity(json_batch.len());\n        let mut errors = Vec::new();\n\n        for (idx, json_str) in json_batch.iter().enumerate() {\n            match self.parse_transaction(json_str) {\n                Ok(transaction) => valid_transactions.push(transaction),\n                Err(e) => {\n                    self.error_count += 1;\n                    errors.push((idx, e));\n                }\n            }\n        }\n\n        (valid_transactions, errors)\n    }\n\n    fn get_stats(&self) -> (u64, u64) {\n        (self.processed_count, self.error_count)\n    }\n}\n\n// Usage example\nfn main() {\n    let mut processor = TransactionProcessor::new();\n    \n    let sample_data = vec![\n        r#\"{\"transaction_id\":\"tx_001\",\"amount\":150.50,\"timestamp\":\"2024-01-15T10:30:00Z\",\"account_id\":\"acc_123\"}\"#.to_string(),\n        r#\"{\"transaction_id\":\"tx_002\",\"amount\":-50.0}\"#.to_string(), // Missing fields\n        r#\"invalid json\"#.to_string(),\n    ];\n\n    let (valid, errors) = processor.process_batch(&sample_data);\n    \n    println!(\"Processed: {} valid, {} errors\", valid.len(), errors.len());\n    let (total_processed, total_errors) = processor.get_stats();\n    println!(\"Total stats: {} processed, {} errors\", total_processed, total_errors);\n}\n```\n\nKey performance optimizations:\n- Pre-validation of required fields before full deserialization\n- Batch processing to amortize overhead\n- Zero-copy string parsing where possible with serde_json\n- Graceful error handling that doesn't panic\n- Built-in metrics tracking\n\nAdd these dependencies to your Cargo.toml:\n```toml\n[dependencies]\nserde = { version = \"1.0\", features = [\"derive\"] }\nserde_json = \"1.0\"\nchrono = { version = \"0.4\", features = [\"serde\"] }\n```\n\nThis should handle your 50k/sec throughput much more efficiently than Python. The error handling ensures malformed JSON won't crash your pipeline, and you get detailed error reporting for monitoring.",
+      "timestamp_offset_seconds": 40
+    }
+  ]
+}

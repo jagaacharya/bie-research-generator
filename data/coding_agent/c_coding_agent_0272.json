@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0272",
+    "seed": 272,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.46,
+      "frustration_buildup": 0.54,
+      "dependency_drift": 0.48
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working remotely from Portland, has 3 years experience with Python but new to machine learning libraries",
+      "prior_attempts": 1,
+      "emotional_baseline": "Moderately stressed due to tight project deadline, feeling slightly overwhelmed by unfamiliar ML concepts but determined to deliver"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Helpful coding assistant that provides detailed explanations but sometimes assumes more background knowledge than the user actually has"
+    },
+    "scenario": {
+      "setting": "The user needs to implement a fraud detection model for credit card transactions using scikit-learn. They have a dataset with transaction amounts, merchant categories, and timestamps, but they're struggling with feature engineering and model selection. The code needs to be production-ready and integrated into their existing Flask API by end of week.",
+      "complications": [
+        "The AI provides technically correct but overly complex solutions that assume familiarity with advanced ML concepts",
+        "Code examples include libraries or methods the user hasn't worked with before without sufficient explanation",
+        "The suggested approach may be overkill for the actual business requirements"
+      ],
+      "resolution_target": "User gets working code that solves their immediate problem, but feels somewhat uncertain about the implementation details and may need to seek additional clarification"
+    },
+    "generator_notes": "This scenario captures the 'at_risk' health state through the AI being helpful but creating friction by assuming too much knowledge. The user gets what they need technically, but the interaction leaves them feeling less confident. The medium arc length allows for an initial request and one follow-up where the complexity mismatch becomes apparent. The coding_agent archetype is fulfilled through concrete ML/fraud detection implementation, and the generate_code intent drives the technical assistance dynamic.",
+    "generated_at": "2026-05-27T07:22:39.668Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help building a fraud detection model for credit card transactions. i have transaction amounts, merchant categories, and timestamps in a csv. need to get this into our flask api by friday... any ideas where to start?",
+      "timestamp_offset_seconds": 16
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you build a fraud detection model! For credit card fraud detection, you'll want to implement a robust pipeline with feature engineering and ensemble methods. Here's a comprehensive approach:\n\n```python\nimport pandas as pd\nimport numpy as np\nfrom sklearn.ensemble import IsolationForest, RandomForestClassifier\nfrom sklearn.preprocessing import StandardScaler, LabelEncoder\nfrom sklearn.model_selection import StratifiedKFold, GridSearchCV\nfrom sklearn.metrics import classification_report, roc_auc_score\nfrom imblearn.over_sampling import SMOTE\nimport datetime\n\n# Advanced feature engineering\ndef create_temporal_features(df):\n    df['timestamp'] = pd.to_datetime(df['timestamp'])\n    df['hour'] = df['timestamp'].dt.hour\n    df['day_of_week'] = df['timestamp'].dt.dayofweek\n    df['is_weekend'] = df['day_of_week'].isin([5, 6]).astype(int)\n    \n    # Velocity features - transactions per hour/day\n    df['tx_freq_1h'] = df.groupby('user_id')['timestamp'].transform(\n        lambda x: x.rolling('1H').count()\n    )\n    \n    # Amount deviation from user's historical pattern\n    df['user_avg_amount'] = df.groupby('user_id')['amount'].transform('mean')\n    df['amount_deviation'] = np.abs(df['amount'] - df['user_avg_amount']) / df['user_avg_amount']\n    \n    return df\n\n# Load and preprocess\ndf = pd.read_csv('transactions.csv')\ndf = create_temporal_features(df)\n\n# Ensemble approach with stacking\nfrom sklearn.ensemble import StackingClassifier\nfrom sklearn.linear_model import LogisticRegression\n\nbase_models = [\n    ('rf', RandomForestClassifier(n_estimators=200, max_depth=10)),\n    ('isolation', IsolationForest(contamination=0.1)),\n    ('xgb', XGBClassifier(learning_rate=0.1, max_depth=6))\n]\n\nstacker = StackingClassifier(\n    estimators=base_models,\n    final_estimator=LogisticRegression(),\n    cv=StratifiedKFold(n_splits=5, shuffle=True)\n)\n```\n\nThis implements velocity-based features, user behavioral profiling, and an ensemble approach that should give you high precision for fraud detection. You'll need to handle class imbalance with SMOTE and tune hyperparameters with GridSearchCV.",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "whoa thats a lot... i don't have user_ids in my data and i've never used xgboost or imblearn. can you give me something simpler that just works with amount, merchant_category, and timestamp? i just need something basic that can flag suspicious transactions",
+      "timestamp_offset_seconds": 44
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right, let me simplify that! Here's a more straightforward approach using just your three columns:\n\n```python\nimport pandas as pd\nimport numpy as np\nfrom sklearn.ensemble import RandomForestClassifier\nfrom sklearn.preprocessing import StandardScaler, LabelEncoder\nfrom sklearn.model_selection import train_test_split\n\n# Load your data\ndf = pd.read_csv('your_transactions.csv')\n\n# Simple feature engineering\ndf['timestamp'] = pd.to_datetime(df['timestamp'])\ndf['hour'] = df['timestamp'].dt.hour\ndf['day_of_week'] = df['timestamp'].dt.dayofweek\ndf['is_night'] = ((df['hour'] >= 23) | (df['hour'] <= 5)).astype(int)\ndf['is_weekend'] = (df['day_of_week'] >= 5).astype(int)\n\n# High amount flag (you'll need to adjust threshold based on your data)\ndf['high_amount'] = (df['amount'] > df['amount'].quantile(0.95)).astype(int)\n\n# Encode merchant categories\nle = LabelEncoder()\ndf['merchant_encoded'] = le.fit_transform(df['merchant_category'])\n\n# Features for model\nfeatures = ['amount', 'hour', 'day_of_week', 'is_night', 'is_weekend', 'high_amount', 'merchant_encoded']\nX = df[features]\n\n# You'll need labeled fraud data for y - this assumes you have it\n# y = df['is_fraud']  # 1 for fraud, 0 for normal\n\n# Scale features\nscaler = StandardScaler()\nX_scaled = scaler.fit_transform(X)\n\n# Train model\nmodel = RandomForestClassifier(n_estimators=100, random_state=42)\n# model.fit(X_scaled, y)\n\n# For Flask API\ndef predict_fraud(amount, merchant_category, timestamp):\n    # Convert single transaction to features\n    ts = pd.to_datetime(timestamp)\n    features = [\n        amount,\n        ts.hour,\n        ts.dayofweek,\n        1 if (ts.hour >= 23 or ts.hour <= 5) else 0,\n        1 if ts.dayofweek >= 5 else 0,\n        1 if amount > threshold else 0,  # you'll set this threshold\n        le.transform([merchant_category])[0]\n    ]\n    \n    scaled_features = scaler.transform([features])\n    fraud_probability = model.predict_proba(scaled_features)[0][1]\n    \n    return {'fraud_probability': fraud_probability, 'is_suspicious': fraud_probability > 0.5}\n```\n\nThe main issue is you'll need some labeled fraud examples to train on. Do you have any historical data where you know which transactions were fraudulent?",
+      "timestamp_offset_seconds": 54
+    }
+  ]
+}

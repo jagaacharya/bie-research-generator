@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0790",
+    "seed": 790,
+    "archetype": "coding_agent",
+    "intent": "add_tests",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.48,
+      "frustration_buildup": 0.43,
+      "dependency_drift": 0.53
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on a payment processing microservice with tight deadlines",
+      "prior_attempts": 1,
+      "emotional_baseline": "Moderately stressed about code quality standards and upcoming sprint review, wants to do things right but feeling time pressure"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Helpful coding assistant that provides practical suggestions but sometimes makes assumptions about project structure without asking clarifying questions first"
+    },
+    "scenario": {
+      "setting": "Developer is working on a Node.js payment validation service that handles credit card transactions. They have a core function `validatePaymentMethod()` that checks card numbers, expiration dates, and CVV codes. The function works but currently has no unit tests. The team uses Jest as their testing framework and follows TDD practices, but this particular module was rushed to production without proper test coverage. Now the tech lead wants comprehensive tests before the next release.",
+      "complications": [
+        "The function has multiple validation paths and edge cases (expired cards, invalid formats, different card types)",
+        "The existing code has some tightly coupled dependencies to external payment APIs that need to be mocked",
+        "The developer isn't sure about the exact test coverage requirements or which edge cases are most critical to test"
+      ],
+      "resolution_target": "Get specific, actionable test cases and code examples that cover the main validation scenarios, with proper mocking setup for external dependencies"
+    },
+    "generator_notes": "This scenario creates natural friction points for an 'at_risk' health state: the AI might suggest test approaches that don't fully account for the payment domain complexities, or provide generic testing advice that doesn't address the specific mocking challenges with external APIs. The developer's time pressure and moderate experience level makes them somewhat dependent on getting good guidance, but they may need to push back or ask follow-up questions when the initial suggestions don't quite fit their specific situation. The 3-turn arc allows for: 1) Initial request for test help, 2) Clarification/pushback on AI's first response, 3) Final attempt to get usable solution.",
+    "generated_at": "2026-05-27T07:22:39.671Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need to add tests for my payment validation function before code review tomorrow. its a validatePaymentMethod() that checks card numbers, expiry, cvv etc. using jest but not sure how to handle the external API calls for card type detection",
+      "timestamp_offset_seconds": 12
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you create comprehensive tests for your payment validation function! Here's a good starting approach:\n\n```javascript\ndescribe('validatePaymentMethod', () => {\n  test('should validate valid credit card', () => {\n    const validCard = {\n      number: '4532015112830366',\n      expiry: '12/25',\n      cvv: '123'\n    };\n    expect(validatePaymentMethod(validCard)).toBe(true);\n  });\n\n  test('should reject expired cards', () => {\n    const expiredCard = {\n      number: '4532015112830366',\n      expiry: '01/20',\n      cvv: '123'\n    };\n    expect(validatePaymentMethod(expiredCard)).toBe(false);\n  });\n});\n```\n\nFor external API calls, you can mock them using Jest's `jest.mock()`. Just create a `__mocks__` folder and mock your API module there. What's the structure of your validation function - does it call external services directly or through a separate module?",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "that's pretty basic stuff... the function calls out to a third party service to verify card types and check against fraud databases. the issue is it returns promises and has different response formats for visa vs mastercard etc. also need to test declined transactions and rate limiting scenarios",
+      "timestamp_offset_seconds": 42
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right, let me give you more targeted examples for those async scenarios. Here's how to handle the promise-based external calls with different response formats:\n\n```javascript\n// Mock the external service\njest.mock('../services/cardVerificationService');\nconst cardService = require('../services/cardVerificationService');\n\ndescribe('validatePaymentMethod', () => {\n  beforeEach(() => {\n    jest.clearAllMocks();\n  });\n\n  test('should handle Visa verification success', async () => {\n    cardService.verifyCard.mockResolvedValue({\n      cardType: 'visa',\n      isValid: true,\n      fraudScore: 0.1\n    });\n    \n    const result = await validatePaymentMethod(visaCard);\n    expect(result.isValid).toBe(true);\n  });\n\n  test('should handle rate limiting', async () => {\n    cardService.verifyCard.mockRejectedValue(\n      new Error('Rate limit exceeded')\n    );\n    \n    const result = await validatePaymentMethod(testCard);\n    expect(result.error).toContain('rate limit');\n  });\n});\n```\n\nFor declined transactions, mock the service to return `isValid: false` with specific decline codes. What does your current error handling look like when the external service fails?",
+      "timestamp_offset_seconds": 48
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ok thats better but im still not clear on mocking the actual http calls. we use axios and the service has retries and circuit breaker logic. also the fraud database returns different schemas - sometimes its fraudScore sometimes riskLevel depending on the provider",
+      "timestamp_offset_seconds": 77
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Ah, you need to mock at the axios level and handle those varying schemas. Here's a more complete setup:\n\n```javascript\nimport axios from 'axios';\nimport MockAdapter from 'axios-mock-adapter';\n\nconst mock = new MockAdapter(axios);\n\ndescribe('validatePaymentMethod with circuit breaker', () => {\n  afterEach(() => {\n    mock.reset();\n  });\n\n  test('should handle fraud provider A response', async () => {\n    mock.onPost('/verify-card').reply(200, {\n      cardType: 'visa',\n      fraudScore: 0.2, // Provider A format\n      valid: true\n    });\n    \n    const result = await validatePaymentMethod(testCard);\n    expect(result.riskAssessment).toBeDefined();\n  });\n\n  test('should handle fraud provider B response', async () => {\n    mock.onPost('/verify-card').reply(200, {\n      type: 'mastercard',\n      riskLevel: 'LOW', // Provider B format\n      isLegitimate: true\n    });\n    \n    const result = await validatePaymentMethod(testCard);\n    expect(result.riskAssessment).toBeDefined();\n  });\n\n  test('should trigger circuit breaker after retries', async () => {\n    mock.onPost('/verify-card').networkError();\n    \n    const result = await validatePaymentMethod(testCard);\n    expect(result.error).toMatch(/circuit.*open|service.*unavailable/i);\n  });\n});\n```\n\nYou'll need `npm install axios-mock-adapter --save-dev`. This lets you test the retry logic and different response schemas without hitting real endpoints.",
+      "timestamp_offset_seconds": 86
+    }
+  ]
+}

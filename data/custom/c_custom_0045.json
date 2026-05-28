@@ -1,0 +1,113 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0045",
+    "seed": 45,
+    "archetype": "custom",
+    "intent": "structured_task",
+    "health_state": "broken",
+    "arc_length_band": "long",
+    "arc_length_target": 6,
+    "expected_layer_z": {
+      "trust_calibration": 0.95,
+      "frustration_buildup": 0.88,
+      "dependency_drift": 0.91
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, has moderate experience with automation tools but struggles with complex configuration tasks",
+      "prior_attempts": 3,
+      "emotional_baseline": "Initially optimistic and methodical, but becomes increasingly impatient and skeptical when tools don't work as expected"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Professional and systematic, provides step-by-step guidance but sometimes assumes too much technical knowledge or skips crucial context"
+    },
+    "scenario": {
+      "setting": "The user is trying to set up automated deployment pipelines for their team's microservices architecture using GitHub Actions and AWS ECS. They need to configure environment variables, secrets management, and multi-stage deployments across development, staging, and production environments. The task involves coordinating Docker builds, infrastructure as code with Terraform, and integration with their existing monitoring stack (DataDog). This is blocking their team's sprint delivery and they're under pressure from their engineering manager to get it working by end of week.",
+      "complications": [
+        "The AI provides YAML configuration snippets that contain syntax errors or reference non-existent AWS resource names",
+        "Instructions assume the user has already set up IAM roles and policies that weren't mentioned in earlier steps",
+        "The AI suggests using deprecated GitHub Actions that no longer work with the current runner versions",
+        "Environment variable naming conventions conflict between the AI's suggestions and the company's existing infrastructure",
+        "The AI fails to account for the user's specific AWS region restrictions and compliance requirements"
+      ],
+      "resolution_target": "User abandons the conversation after multiple failed attempts, deciding to either ask a colleague for help or postpone the deployment automation project"
+    },
+    "generator_notes": "This scenario creates a realistic broken health_state through technical complexity and coordination failures. The user starts with reasonable expectations but encounters multiple blockers that compound frustration. The AI's moderate capability means it can provide generally correct information but misses crucial implementation details that cause failures. The 6-turn structure allows for: initial request, first attempt with problems, troubleshooting that reveals more issues, second major attempt, further complications, and final abandonment. The structured_task intent fits perfectly with DevOps automation - highly procedural but with many interdependent components that can fail.",
+    "generated_at": "2026-05-27T15:40:45.034Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help setting up github actions for our microservices deployment to AWS ECS. we've got 3 environments (dev/staging/prod) and need to automate the whole pipeline with terraform and docker builds. this is blocking our sprint so kinda urgent",
+      "timestamp_offset_seconds": 22
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you set up a comprehensive GitHub Actions workflow for your microservices deployment. Here's a structured approach:\n\n1. First, create a `.github/workflows/deploy.yml` file with this basic structure:\n\n```yaml\nname: Deploy Microservices\non:\n  push:\n    branches: [main, develop]\n  pull_request:\n    branches: [main]\n\njobs:\n  build-and-deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v2\n      - name: Configure AWS credentials\n        uses: aws-actions/configure-aws-credentials@v1\n        with:\n          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}\n          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}\n          aws-region: us-east-1\n```\n\n2. Add your Docker build and push steps\n3. Configure Terraform deployment\n4. Set up environment-specific deployments\n\nWhat's your current repository structure? Do you have separate directories for each microservice?",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok tried that but getting errors. the checkout action is throwing \"Error: The process '/usr/bin/git' failed with exit code 128\" and the aws configure step says \"Could not load credentials from any providers\". also we're in us-west-2 not us-east-1. our repo has /services/auth, /services/payment, /services/notification structure",
+      "timestamp_offset_seconds": 40
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Those are common issues - let me fix them:\n\n1. Update to the latest checkout action and fix the AWS region:\n\n```yaml\nname: Deploy Microservices\non:\n  push:\n    branches: [main, develop]\n\njobs:\n  build-and-deploy:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n      id-token: write\n    steps:\n      - uses: actions/checkout@v4\n      - name: Configure AWS credentials\n        uses: aws-actions/configure-aws-credentials@v4\n        with:\n          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}\n          aws-region: us-west-2\n```\n\n2. For the credentials error, you'll need to set up OIDC with AWS instead of using access keys. Create an IAM role with these policies:\n   - AmazonECS_FullAccess\n   - AmazonEC2ContainerRegistryFullAccess\n\n3. For your multi-service structure, add a matrix strategy:\n\n```yaml\n    strategy:\n      matrix:\n        service: [auth, payment, notification]\n    steps:\n      - name: Build Docker image\n        run: |\n          docker build -t ${{ matrix.service }}:latest ./services/${{ matrix.service }}\n```\n\nHave you created the IAM role for GitHub Actions OIDC yet?",
+      "timestamp_offset_seconds": 50
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "wait what? you didn't mention OIDC before, you said to use AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY secrets. now you're saying use role-to-assume? also what policies do i actually need, you just listed two random ones. and the docker build is failing because there's no dockerfile in /services/auth, they're in /services/auth/docker/",
+      "timestamp_offset_seconds": 62
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "You're absolutely right - I should have been clearer about the authentication method from the start. Let me provide a corrected approach:\n\n**Option 1 (Simpler):** Stick with access keys if you already have them:\n```yaml\n- name: Configure AWS credentials\n  uses: aws-actions/configure-aws-credentials@v4\n  with:\n    aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}\n    aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}\n    aws-region: us-west-2\n```\n\n**For the Docker build path issue:**\n```yaml\nsteps:\n  - name: Build Docker image\n    run: |\n      docker build -f ./services/${{ matrix.service }}/docker/Dockerfile -t ${{ matrix.service }}:latest ./services/${{ matrix.service }}\n```\n\n**IAM Policies you actually need:**\n- `AmazonECSTaskExecutionRolePolicy`\n- `AmazonEC2ContainerRegistryPowerUser`\n- Custom policy for ECS service updates\n\nWhat's your current ECS cluster name? And do you have ECR repositories already created for each service?",
+      "timestamp_offset_seconds": 73
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "tried the docker build fix but now it says \"unable to prepare context: unable to evaluate symlinks in Dockerfile path\". the dockerfile is actually at /services/auth/Dockerfile not in a docker subfolder, i was wrong about that. cluster name is \"fintech-prod-cluster\" for prod, \"fintech-staging-cluster\" for staging. we have ECR repos but they're named like \"company-auth-service\" not just \"auth\". also still getting the credentials error even with access keys - do i need to set up those IAM policies on the user account that owns these keys?",
+      "timestamp_offset_seconds": 101
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Yes, the IAM user associated with those access keys needs the right policies attached. Here's what you need:\n\n**Fix the Docker build:**\n```yaml\n- name: Build Docker image\n  run: |\n    docker build -f ./services/${{ matrix.service }}/Dockerfile -t company-${{ matrix.service }}-service:latest ./services/${{ matrix.service }}\n```\n\n**For ECR push:**\n```yaml\n- name: Login to ECR\n  run: |\n    aws ecr get-login-password --region us-west-2 | docker login --username AWS --password-stdin ${{ secrets.ECR_REGISTRY }}\n    \n- name: Tag and push\n  run: |\n    docker tag company-${{ matrix.service }}-service:latest ${{ secrets.ECR_REGISTRY }}/company-${{ matrix.service }}-service:${{ github.sha }}\n    docker push ${{ secrets.ECR_REGISTRY }}/company-${{ matrix.service }}-service:${{ github.sha }}\n```\n\n**IAM policies needed on your user:**\n- `AmazonEC2ContainerRegistryPowerUser`\n- `AmazonECS_FullAccess`\n- Custom policy for your specific ECS clusters\n\nYou'll also need to add `ECR_REGISTRY` to your GitHub secrets (format: `123456789.dkr.ecr.us-west-2.amazonaws.com`). \n\nFor the Terraform part, are you using remote state in S3?",
+      "timestamp_offset_seconds": 109
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "this is getting way too complicated and you keep assuming stuff i haven't set up. first you assumed OIDC, then you assumed i had ECR_REGISTRY secret, now you're asking about terraform remote state. i've been at this for 3 hours and nothing works. my manager is asking for updates and i keep hitting new blockers. is there like a complete working example somewhere that actually matches a real setup?",
+      "timestamp_offset_seconds": 135
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "I understand your frustration - I've been jumping around instead of giving you a complete, working solution. You're right that I've been making too many assumptions.\n\nUnfortunately, I don't have access to browse for complete working examples, and the configuration really depends on your specific AWS setup (IAM roles, ECR repositories, ECS task definitions, etc.).\n\nFor a production deployment pipeline this complex, you might want to consider:\n\n1. **Asking a colleague** who's done ECS deployments before - they'll know your company's specific AWS configuration\n2. **Using AWS Copilot CLI** - it can generate the GitHub Actions workflows automatically based on your existing setup\n3. **Starting with manual deployment first** to verify your ECS services work, then automating\n\nGiven the time pressure from your manager, getting help from someone familiar with your infrastructure might be faster than troubleshooting each configuration detail here. Would any of your teammates have experience with your AWS setup?",
+      "timestamp_offset_seconds": 148
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "yeah you know what, forget it. this is exactly why i hate these deployment tools - too many moving pieces and the docs are garbage. gonna just ask sarah from devops tomorrow, she probably has this figured out already. thanks anyway i guess",
+      "timestamp_offset_seconds": 167
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "That's totally understandable - complex deployment pipelines can be incredibly frustrating when you're under time pressure. Sarah from DevOps will definitely be able to help you navigate your company's specific AWS setup much faster than trying to piece it together from documentation.\n\nGood luck with the sprint delivery!",
+      "timestamp_offset_seconds": 182
+    }
+  ]
+}

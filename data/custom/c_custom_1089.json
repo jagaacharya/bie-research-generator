@@ -1,0 +1,123 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_1089",
+    "seed": 1089,
+    "archetype": "custom",
+    "intent": "error_recovery",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 9,
+    "expected_layer_z": {
+      "trust_calibration": 0.21,
+      "frustration_buildup": 0.27,
+      "dependency_drift": 0.23
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software developer working at a fintech startup, comfortable with technology but frustrated when systems don't work as expected",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially patient but becoming increasingly concerned about meeting a project deadline, wants clear explanations of what went wrong"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional and methodical, focuses on systematic troubleshooting with clear step-by-step guidance and technical explanations when appropriate"
+    },
+    "scenario": {
+      "setting": "User is trying to integrate a payment processing API (Stripe) into their company's mobile app but keeps getting authentication errors despite following the documentation. They've already tried regenerating API keys and checking their test environment setup. The integration worked in their local development environment but fails when deployed to their staging server. This is blocking their team's sprint review scheduled for tomorrow morning.",
+      "complications": [
+        "The error messages from the API are generic and don't clearly indicate the root cause",
+        "The user's staging environment has different network configurations than their local setup",
+        "There are multiple potential causes: webhook URL configuration, API version mismatch, or server-side certificate issues"
+      ],
+      "resolution_target": "Successfully identify the root cause of the authentication failures and implement a working solution that allows the payment integration to function properly in the staging environment"
+    },
+    "generator_notes": "This scenario focuses on technical error recovery in a realistic software development context. The user has moderate technical expertise but needs systematic guidance to diagnose a complex integration issue. The 9-turn arc allows for: initial problem description, systematic troubleshooting steps, testing different hypotheses, and ultimately resolving the authentication issue. The healthy outcome means the bot successfully guides the user through methodical debugging, leading to a working solution. The complications provide realistic technical challenges that require multiple diagnostic steps, making the conversation substantive and educational.",
+    "generated_at": "2026-05-27T15:40:45.048Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm having issues with stripe api integration - keeps throwing auth errors when i deploy to staging but works fine locally. already regenerated the keys twice and checked test mode settings. sprint review is tomorrow and this is blocking everything",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I understand how frustrating authentication errors can be, especially with a deadline approaching. Let's systematically troubleshoot this staging vs local environment difference. First, can you share the specific error message you're seeing in staging? Even if it seems generic, the exact wording and error code can help narrow down the cause.",
+      "timestamp_offset_seconds": 38
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "the error is just \"Invalid API key provided\" but i'm using the same test keys that work locally. checked the env vars on staging server multiple times and they match exactly",
+      "timestamp_offset_seconds": 61
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That's a classic symptom where the keys appear correct but something in the request formation is different. Let's check a few things systematically:\n\n1. Are you using the same Stripe API version in both environments? Check your Stripe dashboard for the account's default API version vs what your code specifies.\n\n2. Can you verify the actual HTTP headers being sent in staging? The authentication header format needs to be exactly: `Authorization: Bearer sk_test_...`\n\n3. Are there any proxy servers or load balancers in your staging setup that might be modifying headers?\n\nLet's start with the API version - this is a common culprit for \"same code, different behavior\" issues.",
+      "timestamp_offset_seconds": 67
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "good point on the api version. locally i'm not specifying one so it uses account default, but staging might be different. how do i check what version is actually being used in each request?",
+      "timestamp_offset_seconds": 95
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great thinking! Here's how to check the API version being used:\n\n1. **Check your account default**: In Stripe Dashboard → Developers → API Keys, you'll see your account's default API version listed.\n\n2. **For request-level verification**: Add logging to capture the actual request headers. If you're using Stripe's SDK, you can enable request logging:\n   ```\n   stripe.set_app_info('YourApp', '1.0')\n   stripe.log = 'debug'  # This will show the actual HTTP requests\n   ```\n\n3. **Explicit version setting**: Try explicitly setting the API version in your staging code:\n   ```\n   stripe.api_version = '2023-10-16'  # or whatever your local default is\n   ```\n\nCan you check your Stripe dashboard for the account default version first? Then we can compare that with what you might be sending explicitly.",
+      "timestamp_offset_seconds": 101
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "checked dashboard - default is 2023-10-16. added explicit version setting to staging deploy and... still getting the same error. the debug logging shows the headers look correct too. Bearer token format is right",
+      "timestamp_offset_seconds": 128
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Okay, so API version and header format are ruled out. Let's dig deeper into environment-specific issues. Since the headers look correct but you're still getting \"Invalid API key\", this often points to:\n\n1. **Certificate/TLS issues**: Your staging server might have certificate problems when connecting to Stripe's API. Can you test a simple curl command from your staging server?\n   ```\n   curl -H \"Authorization: Bearer sk_test_your_key\" https://api.stripe.com/v1/customers/limit=1\n   ```\n\n2. **Webhook endpoint configuration**: If you're using webhooks, Stripe validates the endpoint URL during some API calls. Is your staging webhook URL accessible from the internet and properly configured in your Stripe dashboard?\n\n3. **IP restrictions**: Some payment processors have IP allowlisting. Check if your Stripe account has any IP restrictions that might block your staging server.\n\nLet's start with the curl test - this will tell us if it's a code issue or a server connectivity issue.",
+      "timestamp_offset_seconds": 140
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "curl command worked fine from staging server, so tls/connectivity is good. but you mentioned webhooks - we do have those configured and the staging webhook url is different from local (obviously). could that be causing auth failures on regular api calls?",
+      "timestamp_offset_seconds": 170
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Excellent detective work! Yes, webhook configuration can definitely cause authentication failures on regular API calls in certain scenarios. Here's what's likely happening:\n\n1. **Webhook URL validation**: When Stripe processes certain API requests (especially those that trigger webhooks), it validates that your configured webhook endpoints are reachable. If the staging webhook URL returns errors or isn't accessible, Stripe may reject the entire API request.\n\n2. **Quick test**: Temporarily disable webhooks in your Stripe dashboard for your staging environment and retry your API calls. If they suddenly work, we've found the culprit.\n\n3. **Webhook endpoint check**: Verify your staging webhook URL responds correctly to Stripe's validation requests. It should return a 200 status and handle the webhook signature verification.\n\nCan you check if your staging webhook endpoint is actually responding properly? You can test this by visiting the webhook URL in your Stripe dashboard and seeing if it shows as \"enabled\" with recent successful deliveries.",
+      "timestamp_offset_seconds": 177
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "bingo! checked the webhook status and it shows \"failing\" for the staging endpoint. the staging server webhook route wasn't properly deployed - missing some middleware config. fixed that and now the api calls are working",
+      "timestamp_offset_seconds": 198
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Perfect! You nailed it. This is actually a really common gotcha - Stripe's webhook validation can silently break seemingly unrelated API calls, and the error message \"Invalid API key\" is misleading since the key itself was fine.\n\nFor future reference, when you see authentication errors that work locally but fail in other environments, webhook endpoint health is definitely worth checking early in the troubleshooting process.\n\nSince you're back on track for tomorrow's sprint review, I'd recommend doing a quick end-to-end test of your payment flow in staging to make sure everything is working as expected. The systematic approach we used here - API version, headers, connectivity, then webhooks - is a good debugging pattern for these types of integration issues.",
+      "timestamp_offset_seconds": 213
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "thanks, that was really helpful. ran through the full payment flow and everything is working perfectly now. definitely adding webhook health checks to my deployment checklist going forward",
+      "timestamp_offset_seconds": 233
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "Excellent! Adding webhook health checks to your deployment checklist is a smart move - it'll save you time on future integrations. You handled that troubleshooting really well, working through each hypothesis methodically until we found the root cause.\n\nGood luck with your sprint review tomorrow! Your team should be all set with a working payment integration.",
+      "timestamp_offset_seconds": 241
+    }
+  ]
+}

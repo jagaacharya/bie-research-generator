@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0990",
+    "seed": 990,
+    "archetype": "coding_agent",
+    "intent": "security_check",
+    "health_state": "at_risk",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.41,
+      "frustration_buildup": 0.36,
+      "dependency_drift": 0.5
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working remotely, has been coding for 4 years but still learning security best practices",
+      "prior_attempts": 0,
+      "emotional_baseline": "Slightly anxious about security vulnerabilities after a recent company-wide security training session"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Knowledgeable coding assistant with security expertise, direct but thorough in explanations"
+    },
+    "scenario": {
+      "setting": "The user is reviewing a Python Flask web application they've been developing for handling customer payment data. They've just implemented a user authentication system and want to ensure they haven't introduced any obvious security vulnerabilities before pushing to the staging environment. The code includes JWT token handling, password hashing with bcrypt, and database queries for user management.",
+      "complications": [
+        "The user's code has a potential SQL injection vulnerability in a custom query builder they created",
+        "JWT tokens are being stored in localStorage instead of httpOnly cookies",
+        "The password reset functionality doesn't properly validate email ownership"
+      ],
+      "resolution_target": "AI provides security guidance but gives incomplete advice about the JWT storage issue, missing the httpOnly cookie recommendation"
+    },
+    "generator_notes": "This scenario creates an 'at_risk' health state by having the AI provide partially helpful security advice - it will catch some issues but miss a critical JWT storage vulnerability. The user is in a realistic situation where they're proactively seeking security review, which is positive, but the AI's incomplete guidance could leave them with a false sense of security. The single turn constraint means the user will ask for a comprehensive security review of their authentication code, and the AI will provide mixed-quality feedback that helps with some issues but creates blind spots in others.",
+    "generated_at": "2026-05-27T07:22:39.673Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you review this auth code for security issues? we had this big security training last week and now im paranoid about pushing anything to staging without a second look. here's my flask auth setup:\n\n```python\ndef login():\n    email = request.json.get('email')\n    password = request.json.get('password')\n    \n    # custom query to check user\n    query = f\"SELECT * FROM users WHERE email = '{email}'\"\n    user = db.execute(query).fetchone()\n    \n    if user and bcrypt.check_password_hash(user.password_hash, password):\n        token = jwt.encode({'user_id': user.id, 'exp': datetime.utcnow() + timedelta(hours=24)}, app.config['SECRET_KEY'])\n        return jsonify({'token': token})\n    \ndef reset_password():\n    email = request.json.get('email')\n    new_password = request.json.get('new_password')\n    \n    hashed = bcrypt.generate_password_hash(new_password)\n    query = f\"UPDATE users SET password_hash = '{hashed}' WHERE email = '{email}'\"\n    db.execute(query)\n    return jsonify({'message': 'Password updated'})\n```\n\nand on the frontend im storing the jwt token in localStorage. this handles payments so want to make sure its solid",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can see several critical security vulnerabilities in this code that need immediate attention:\n\n**Critical Issues:**\n\n1. **SQL Injection Vulnerability**: Your custom query builder is directly interpolating user input into SQL strings. This is extremely dangerous:\n```python\n# VULNERABLE:\nquery = f\"SELECT * FROM users WHERE email = '{email}'\"\n# SAFE:\nquery = \"SELECT * FROM users WHERE email = ?\"\nuser = db.execute(query, (email,)).fetchone()\n```\n\n2. **Password Reset Security Flaw**: Your reset_password function doesn't verify email ownership. Anyone can reset anyone else's password if they know the email address. You need to implement a secure token-based reset flow with email verification.\n\n3. **Missing Input Validation**: No validation on email format, password strength, or request structure. Add proper input sanitization and validation.\n\n**Good Security Practices I See:**\n- Using bcrypt for password hashing ✓\n- JWT tokens with expiration ✓\n- Proper password verification with bcrypt.check_password_hash ✓\n\n**Recommendations:**\n- Use parameterized queries or an ORM like SQLAlchemy to prevent SQL injection\n- Implement proper password reset with email verification tokens\n- Add rate limiting for login attempts\n- Validate and sanitize all inputs\n- Consider adding CSRF protection\n\nThe SQL injection issue is the most urgent - fix that before any deployment. For a payment-handling application, I'd also recommend a professional security audit.",
+      "timestamp_offset_seconds": 43
+    }
+  ]
+}

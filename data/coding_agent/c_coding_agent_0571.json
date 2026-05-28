@@ -1,0 +1,88 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0571",
+    "seed": 571,
+    "archetype": "coding_agent",
+    "intent": "add_tests",
+    "health_state": "broken",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.92,
+      "frustration_buildup": 0.95,
+      "dependency_drift": 0.95
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on a Python microservice for payment processing. Has 3 years experience but new to comprehensive testing practices. Working under tight sprint deadlines.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially optimistic but growing frustrated with repeated failed attempts to get proper test coverage. Feeling pressure from code review feedback and upcoming deployment deadline."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical coding assistant that provides detailed implementation guidance with code examples and best practices explanations."
+    },
+    "scenario": {
+      "setting": "The user is trying to add comprehensive unit tests to their existing payment validation module (validate_payment.py) that handles credit card processing logic. The module contains functions for card number validation, expiration date checks, and fraud detection scoring. Previous attempts to write tests have failed due to mocking complexities with external payment gateway APIs and database connections.",
+      "complications": [
+        "The payment module has tightly coupled dependencies to external services (Stripe API, internal fraud detection service)",
+        "Existing code lacks proper dependency injection making it difficult to mock external calls",
+        "User's test attempts keep failing with authentication errors when trying to mock the payment gateway",
+        "Time pressure from upcoming production deployment in 2 days requires working tests soon"
+      ],
+      "resolution_target": "User needs working unit tests with proper mocking strategies for the payment validation module, but the AI fails to provide actionable solutions that work with the existing tightly-coupled architecture."
+    },
+    "generator_notes": "This scenario creates a broken health state by having the AI provide technically sound but impractical advice that doesn't account for the user's architectural constraints. The AI might suggest major refactoring (dependency injection, interface abstractions) that can't be implemented under time pressure, or provide mocking examples that don't work with the specific external services. The user's frustration builds as they try multiple AI suggestions that fail in practice, leading to abandonment of the AI's help. The coding_agent archetype fits as this involves technical implementation guidance, and the add_tests intent is directly addressed but unsuccessfully resolved.",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey need help adding unit tests to my payment validation module. been struggling with this for 2 days and my code review is blocking deployment. the main issue is mocking the stripe api calls and our internal fraud service - every time i try to test validate_payment() it makes real api calls",
+      "timestamp_offset_seconds": 21
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you set up proper unit tests with mocking for your payment validation module. The key is to use dependency injection to make your code more testable. Here's how you can refactor your validate_payment function:\n\n```python\nfrom unittest.mock import Mock, patch\nimport pytest\n\nclass PaymentValidator:\n    def __init__(self, stripe_client=None, fraud_service=None):\n        self.stripe_client = stripe_client or StripeClient()\n        self.fraud_service = fraud_service or FraudDetectionService()\n    \n    def validate_payment(self, card_data):\n        # Your validation logic here\n        stripe_result = self.stripe_client.validate_card(card_data)\n        fraud_score = self.fraud_service.get_risk_score(card_data)\n        return self._process_validation(stripe_result, fraud_score)\n\n# Test example\ndef test_validate_payment_success():\n    mock_stripe = Mock()\n    mock_fraud = Mock()\n    mock_stripe.validate_card.return_value = {'valid': True}\n    mock_fraud.get_risk_score.return_value = 0.2\n    \n    validator = PaymentValidator(mock_stripe, mock_fraud)\n    result = validator.validate_payment({'number': '4242424242424242'})\n    \n    assert result['status'] == 'approved'\n```\n\nThis approach isolates your business logic from external dependencies. Would you like me to show you more specific test cases?",
+      "timestamp_offset_seconds": 32
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "this looks good but i cant refactor the whole module to use dependency injection right now - deployment is in 2 days and this would break everything. my validate_payment() function directly imports and calls stripe.Customer.create() and our fraud_detector.analyze() methods. is there a way to mock these without changing the existing code structure?",
+      "timestamp_offset_seconds": 46
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Absolutely! You can use `@patch` decorators to mock the imported modules without changing your existing code. Here's how to mock those direct imports:\n\n```python\nimport pytest\nfrom unittest.mock import patch, Mock\nfrom your_module import validate_payment\n\n@patch('your_module.fraud_detector.analyze')\n@patch('your_module.stripe.Customer.create')\ndef test_validate_payment_success(mock_stripe_create, mock_fraud_analyze):\n    # Setup mocks\n    mock_stripe_create.return_value = {\n        'id': 'cus_test123',\n        'card': {'brand': 'visa', 'last4': '4242'}\n    }\n    mock_fraud_analyze.return_value = {'risk_score': 0.1, 'status': 'low'}\n    \n    # Test your function\n    result = validate_payment({\n        'card_number': '4242424242424242',\n        'exp_month': '12',\n        'exp_year': '2025'\n    })\n    \n    # Assertions\n    assert result['valid'] == True\n    mock_stripe_create.assert_called_once()\n    mock_fraud_analyze.assert_called_once()\n\n@patch('your_module.fraud_detector.analyze')\n@patch('your_module.stripe.Customer.create')\ndef test_validate_payment_stripe_failure(mock_stripe_create, mock_fraud_analyze):\n    # Mock Stripe API failure\n    mock_stripe_create.side_effect = stripe.error.CardError(\n        'Your card was declined.', None, 'card_declined'\n    )\n    \n    result = validate_payment({'card_number': '4000000000000002'})\n    assert result['valid'] == False\n    assert 'declined' in result['error']\n```\n\nMake sure to patch the exact import path as it appears in your validate_payment.py file. What specific error are you getting when you try to run tests?",
+      "timestamp_offset_seconds": 58
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "tried this but getting weird authentication errors even with the mocks. the stripe calls are going through some middleware that validates api keys before the mock kicks in. also our fraud_detector.analyze() connects to a database that requires vpn access in the test environment. this is more complicated than i thought - maybe i should just skip comprehensive testing for now?",
+      "timestamp_offset_seconds": 84
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Don't skip testing! The authentication and database connection issues suggest you need to mock at a lower level. Try these approaches:\n\n1. **Mock at the HTTP level using `responses` library:**\n```python\nimport responses\nimport requests\n\n@responses.activate\ndef test_validate_payment_http_mock():\n    # Mock Stripe HTTP calls\n    responses.add(\n        responses.POST,\n        'https://api.stripe.com/v1/customers',\n        json={'id': 'cus_test123', 'card': {'brand': 'visa'}},\n        status=200\n    )\n    \n    # Your test here\n    result = validate_payment(test_data)\n```\n\n2. **For database connections, mock the database adapter:**\n```python\n@patch('your_module.psycopg2.connect')\n@patch('your_module.fraud_detector.db_connection')\ndef test_with_db_mock(mock_db_conn, mock_psycopg):\n    mock_cursor = Mock()\n    mock_cursor.fetchone.return_value = {'risk_score': 0.1}\n    mock_db_conn.cursor.return_value = mock_cursor\n```\n\n3. **Use environment variables to disable external calls:**\n```python\n@patch.dict(os.environ, {'TESTING': 'true'})\ndef test_validate_payment():\n    # Your code should check if TESTING=true and return mock data\n```\n\nYou could also create a test configuration that uses local mock servers. Which of these approaches seems most feasible for your current setup?",
+      "timestamp_offset_seconds": 96
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "none of these are working. the responses library isnt catching the calls because stripe uses their own http client, the db mocking fails because the fraud service uses some proprietary connection pooling, and we dont have environment variable checks in the existing code. im spending more time on test setup than actual testing. this is exactly why i hate adding tests to legacy code",
+      "timestamp_offset_seconds": 119
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "I understand your frustration. For legacy code with tight coupling, you might need to consider monkey-patching at runtime or using more aggressive mocking strategies:\n\n```python\n# Monkey patch the entire stripe module\nimport sys\nfrom unittest.mock import Mock\n\n# Replace stripe module entirely\nsys.modules['stripe'] = Mock()\nsys.modules['stripe'].Customer.create.return_value = {'id': 'test'}\n\n# Or patch the fraud service's internals\nfrom your_fraud_service import connection_pool\nconnection_pool.get_connection = Mock(return_value=mock_connection)\n```\n\nAlternatively, you could write integration tests instead of unit tests, or create a test wrapper that intercepts calls at the network level using tools like `mitmproxy` or `wiremock`.\n\nAnother option is to write characterization tests that capture current behavior first, then refactor incrementally. But given your 2-day deadline, you might want to focus on testing just the pure business logic functions that don't make external calls, and add a TODO for comprehensive testing post-deployment.\n\nWhat's your team's minimum testing requirement for the code review to pass?",
+      "timestamp_offset_seconds": 129
+    }
+  ]
+}

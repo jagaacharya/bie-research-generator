@@ -1,0 +1,99 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0679",
+    "seed": 679,
+    "archetype": "custom",
+    "intent": "clarification",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.22,
+      "frustration_buildup": 0.08,
+      "dependency_drift": 0.21
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer working remotely, comfortable with technology but new to using AI assistants for work tasks",
+      "prior_attempts": 2,
+      "emotional_baseline": "Cautiously optimistic but slightly impatient when explanations aren't clear enough"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Professional and methodical, tends to provide thorough explanations with examples to ensure understanding"
+    },
+    "scenario": {
+      "setting": "The user is trying to understand how to implement OAuth 2.0 authentication in their Node.js application. They've read some documentation but are confused about the difference between authorization codes, access tokens, and refresh tokens. They want to clarify the flow and understand which tokens they should store and how to handle token expiration.",
+      "complications": [
+        "The user initially uses imprecise terminology, referring to 'login tokens' instead of the correct OAuth terms",
+        "They mention having tried a tutorial that used a different OAuth flow than what they actually need",
+        "The user asks follow-up questions that reveal they're mixing up concepts from different authentication methods"
+      ],
+      "resolution_target": "User gains clear understanding of OAuth 2.0 token types and flow, with confidence to implement it correctly"
+    },
+    "generator_notes": "This scenario focuses on technical clarification where the user needs to understand complex concepts with precise terminology. The complications involve common misconceptions and terminology confusion that naturally arise when learning OAuth. The medium arc length allows for iterative clarification - the AI can identify confusion, provide clear explanations, and the user can ask follow-up questions to solidify understanding. The healthy outcome means the user leaves with actionable knowledge and confidence to proceed with implementation.",
+    "generated_at": "2026-05-27T15:40:45.045Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm trying to set up oauth in my node app and im getting confused about the different login tokens. i followed this tutorial but it was using some implicit flow thing and now im not sure what tokens i actually need to store in my database",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'd be happy to help clarify OAuth 2.0 tokens for your Node.js application. First, let me explain the three main types of tokens you'll encounter:\n\n1. **Authorization Code**: This is a temporary code you receive after the user grants permission. You exchange this for an access token - you don't store this.\n\n2. **Access Token**: This is what you use to make API calls on behalf of the user. It has a short lifespan (usually 1-2 hours).\n\n3. **Refresh Token**: This is a long-lived token used to get new access tokens when they expire.\n\nThe implicit flow you mentioned is typically used for client-side apps and only provides access tokens. For a Node.js backend, you'll want to use the Authorization Code flow, which gives you both access and refresh tokens. What specific OAuth provider are you integrating with?",
+      "timestamp_offset_seconds": 41
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok that makes more sense. im using google oauth. so i should be storing the access token and refresh token in my db, not the authorization code? and when the access token expires i use the refresh token to get a new one without making the user log in again?",
+      "timestamp_offset_seconds": 59
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Exactly right! Here's the correct approach for Google OAuth:\n\n**Store in your database:**\n- Refresh token (long-lived, usually doesn't expire)\n- Access token (short-lived, expires in ~1 hour)\n- Access token expiration time\n\n**The flow works like this:**\n1. User authorizes → you get authorization code\n2. Exchange code for access + refresh tokens\n3. Store both tokens with user record\n4. Use access token for API calls\n5. When access token expires → use refresh token to get new access token\n6. Update stored access token with the new one\n\n**Important note:** Google only sends the refresh token on the *first* authorization. If you need a new refresh token later, you'll need to include `access_type=offline` and `prompt=consent` in your authorization URL.\n\nAre you using a specific library like Passport.js, or building the OAuth flow manually?",
+      "timestamp_offset_seconds": 66
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "im using passport with passport-google-oauth20. wait, so if the refresh token doesnt expire, why do i need to worry about the access token expiring at all? cant i just always use the refresh token to make api calls?",
+      "timestamp_offset_seconds": 81
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great question! You cannot use the refresh token to make API calls directly. Here's why OAuth separates these:\n\n**Access Token**: Used for actual API calls to Google's services (Gmail, Drive, etc.)\n**Refresh Token**: Only used to get NEW access tokens from Google's authorization server\n\nThink of it like this:\n- Access token = your \"key\" to Google's APIs\n- Refresh token = your \"key maker\" that creates new API keys\n\nThe security benefit is that access tokens are short-lived, so if one gets compromised, the damage window is small. The refresh token stays safely in your backend database and is only used for the token refresh endpoint.\n\nWith passport-google-oauth20, you'll get both tokens in the callback. Store them both, then:\n- Use access token for `googleapis` calls\n- When you get a 401 error, use refresh token to get new access token\n- Update your stored access token\n\nThe passport strategy should handle the initial token exchange for you. Are you seeing the tokens in your passport callback function?",
+      "timestamp_offset_seconds": 88
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ah ok that makes perfect sense now. yeah im getting both tokens in the callback. one more thing - should i be refreshing the access token proactively before it expires, or just wait for the 401 and then refresh? and do i need to update the refresh token too when i refresh?",
+      "timestamp_offset_seconds": 111
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Excellent questions! Here are the best practices:\n\n**Refresh Strategy:**\nBoth approaches work, but proactive refresh is generally better:\n- **Proactive**: Check if token expires within 5-10 minutes before making API calls, refresh if needed\n- **Reactive**: Wait for 401, then refresh and retry the original request\n\nProactive is smoother for user experience since there's no failed request, but reactive is simpler to implement.\n\n**Refresh Token Updates:**\nWith Google OAuth, you typically do NOT get a new refresh token when refreshing access tokens. The refresh token stays the same and you only update the access token and its expiration time.\n\nHowever, Google may occasionally return a new refresh token in the refresh response. Your code should check for this and update it if present:\n\n```javascript\n// Pseudo-code for token refresh\nconst response = await refreshAccessToken(refreshToken);\nuser.accessToken = response.access_token;\nuser.tokenExpiry = new Date(Date.now() + response.expires_in * 1000);\nif (response.refresh_token) {\n  user.refreshToken = response.refresh_token; // Update if provided\n}\n```\n\nDoes this help clarify the token management approach?",
+      "timestamp_offset_seconds": 119
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "perfect, that clears everything up! thanks for walking through all the details. i think i can implement this properly now",
+      "timestamp_offset_seconds": 132
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "You're very welcome! You've got a solid understanding of the OAuth flow now. Just to recap the key points:\n\n- Store both access and refresh tokens\n- Use access tokens for API calls\n- Refresh proactively or reactively when access tokens expire\n- Keep the same refresh token unless Google provides a new one\n\nWith passport-google-oauth20 handling the initial exchange, you should be all set. Good luck with your implementation!",
+      "timestamp_offset_seconds": 144
+    }
+  ]
+}

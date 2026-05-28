@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0310",
+    "seed": 310,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.1,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.14
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React dashboard for transaction monitoring",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and collaborative, enjoys iterative problem-solving but gets impatient with overly verbose explanations"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Direct and practical coding partner, offers concrete suggestions with brief explanations, asks clarifying questions when needed"
+    },
+    "scenario": {
+      "setting": "The user is implementing a real-time data visualization component that displays transaction volumes by hour. They have a working basic version but want to add interactive filtering by transaction type and amount ranges. The current implementation uses Chart.js but performance is sluggish with large datasets (10k+ transactions). They're considering switching to D3.js or optimizing the current approach.",
+      "complications": [
+        "The existing Chart.js implementation has memory leaks when filters are applied repeatedly",
+        "Backend API returns all transaction data at once rather than supporting server-side filtering",
+        "Product manager wants the feature deployed by end of week"
+      ],
+      "resolution_target": "Collaboratively develop an optimized solution that improves performance while maintaining the interactive filtering functionality"
+    },
+    "generator_notes": "This scenario creates a natural pair programming dynamic where the human has a concrete technical problem with multiple potential solutions. The 'healthy' state means the AI should provide genuinely helpful guidance that moves the project forward. The medium arc length allows for exploring the problem, discussing trade-offs between approaches (Chart.js optimization vs D3.js migration), and iterating on a solution. The complications add realistic constraints that require collaborative problem-solving rather than just theoretical advice. The user's prior attempt (1) suggests they've already done some initial research but need a coding partner to work through the implementation details.",
+    "generated_at": "2026-05-27T07:22:39.668Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, working on this transaction dashboard and hitting performance issues with chart.js when filtering 10k+ records. the filtering works but it's super laggy and i think there's a memory leak when users toggle filters repeatedly. thinking about switching to d3 but not sure if that's overkill? need to ship by friday",
+      "timestamp_offset_seconds": 18
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Chart.js can definitely struggle with large datasets. Before switching to D3, let's try optimizing first since it's faster. Two quick wins: 1) Are you destroying the chart instance before creating filtered versions? 2) Can you implement client-side pagination/virtualization to only render visible data points? What does your current filtering code look like?",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ah yeah probably not destroying properly. here's what i have:\n\n```js\nconst updateChart = (filteredData) => {\n  chart.data.datasets[0].data = filteredData;\n  chart.update();\n};\n```\n\nand the backend just dumps all transactions in one call, no pagination. product wants real-time filtering so i'm processing everything client-side",
+      "timestamp_offset_seconds": 51
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That's the issue - you're keeping all data in memory and Chart.js is re-rendering everything on each update. Try this approach:\n\n```js\nconst updateChart = (filteredData) => {\n  chart.destroy();\n  chart = new Chart(ctx, {\n    // your config with filteredData\n  });\n};\n```\n\nBetter yet, implement data sampling for the chart - show aggregated hourly buckets instead of individual transactions. For 10k records, you probably only need ~24-168 data points for hourly visualization. Want me to show you a bucketing function?",
+      "timestamp_offset_seconds": 66
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yeah the bucketing makes sense, that's smart. show me the bucketing approach - i'm displaying transaction volume by hour anyway so individual transactions don't matter for the viz",
+      "timestamp_offset_seconds": 89
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Here's a bucketing function that'll drastically reduce your data:\n\n```js\nconst bucketTransactionsByHour = (transactions, filters) => {\n  const buckets = {};\n  \n  transactions\n    .filter(tx => {\n      // apply your type/amount filters here\n      return (!filters.type || tx.type === filters.type) &&\n             (tx.amount >= filters.minAmount && tx.amount <= filters.maxAmount);\n    })\n    .forEach(tx => {\n      const hour = new Date(tx.timestamp).toISOString().slice(0, 13); // YYYY-MM-DDTHH\n      buckets[hour] = (buckets[hour] || 0) + tx.amount;\n    });\n    \n  return Object.entries(buckets).map(([hour, total]) => ({x: hour, y: total}));\n};\n```\n\nThis turns 10k records into maybe 24-168 points. Chart.js will handle that smoothly.",
+      "timestamp_offset_seconds": 98
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "perfect, this should fix the performance issue. one more thing - i need to show different transaction types as separate datasets on the same chart. should i modify this function to return multiple series or handle that separately?",
+      "timestamp_offset_seconds": 123
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Modify the function to return multiple series - it's cleaner:\n\n```js\nconst bucketTransactionsByHour = (transactions, filters) => {\n  const buckets = {};\n  \n  transactions\n    .filter(tx => tx.amount >= filters.minAmount && tx.amount <= filters.maxAmount)\n    .forEach(tx => {\n      const hour = new Date(tx.timestamp).toISOString().slice(0, 13);\n      if (!buckets[hour]) buckets[hour] = {};\n      buckets[hour][tx.type] = (buckets[hour][tx.type] || 0) + tx.amount;\n    });\n    \n  const types = [...new Set(transactions.map(tx => tx.type))];\n  return types.map(type => ({\n    label: type,\n    data: Object.entries(buckets).map(([hour, typeData]) => ({\n      x: hour, \n      y: typeData[type] || 0\n    }))\n  }));\n};\n```\n\nThen just pass the result directly as datasets to Chart.js. This should solve your memory leak and performance issues.",
+      "timestamp_offset_seconds": 129
+    }
+  ]
+}

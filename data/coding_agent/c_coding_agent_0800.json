@@ -1,0 +1,76 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0800",
+    "seed": 800,
+    "archetype": "coding_agent",
+    "intent": "add_tests",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.53,
+      "frustration_buildup": 0.65,
+      "dependency_drift": 0.63
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on a Python microservice for payment processing. Has been coding for 6 years but still learning testing best practices. Works remotely and often codes late into the evening.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Mildly frustrated from previous attempts to add comprehensive tests. Feeling pressure from upcoming code review and deployment deadline. Wants to do things right but also needs to move quickly."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable coding assistant that provides detailed technical guidance. Tends to be thorough but sometimes assumes more context than the user has provided."
+    },
+    "scenario": {
+      "setting": "The user is working on a Python Flask API service that handles credit card transaction validation. They have a main module called `transaction_validator.py` with functions for validating card numbers, checking fraud patterns, and processing refunds. The code is functional but lacks proper test coverage. Their team lead mentioned in standup that all new features need 80% test coverage before the next sprint review in 3 days.",
+      "complications": [
+        "The user isn't sure whether to use unittest, pytest, or both for their testing framework",
+        "Some of the functions interact with external payment APIs that shouldn't be called during testing",
+        "The user has written a few basic tests before but struggles with mocking and fixtures",
+        "There's existing legacy code in the same repository that uses a different testing approach"
+      ],
+      "resolution_target": "User gets specific guidance on testing approach and starts implementing tests, but encounters some friction around mocking external dependencies that requires clarification."
+    },
+    "generator_notes": "This scenario creates an at_risk health state through the AI being helpful but making assumptions about the user's testing knowledge and environment setup. The user will get valuable guidance but may need to ask follow-up questions about implementation details, creating the mixed signal characteristic of at_risk scenarios. The coding_agent archetype is fulfilled through technical programming assistance, while the add_tests intent drives the specific focus on test implementation. The medium arc length allows for initial guidance, a complication around mocking, and resolution guidance within 3 turns.",
+    "generated_at": "2026-05-27T07:22:39.672Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need help adding tests to my transaction validator module. my team lead wants 80% coverage by friday and im not sure where to start. the module has functions for validating card numbers and checking fraud patterns but i've only written like basic unit tests before",
+      "timestamp_offset_seconds": 18
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you set up comprehensive tests for your transaction validator! For Python testing, I'd recommend pytest over unittest for its cleaner syntax and better fixtures. Here's a structured approach:\n\n1. **Test structure**: Create a `tests/` directory with `test_transaction_validator.py`\n2. **Coverage areas**: \n   - Card number validation (valid/invalid formats, different card types)\n   - Fraud pattern detection (various risk scenarios)\n   - Edge cases (empty inputs, malformed data)\n\n3. **Basic pytest setup**:\n```python\nimport pytest\nfrom transaction_validator import validate_card_number, check_fraud_patterns\n\nclass TestCardValidation:\n    def test_valid_visa_card(self):\n        assert validate_card_number(\"4532015112830366\") == True\n    \n    def test_invalid_card_format(self):\n        assert validate_card_number(\"invalid\") == False\n```\n\nFor external API calls, you'll want to mock them using `pytest-mock` or `unittest.mock`. What specific functions are you working with, and do any of them call external payment APIs?",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok that helps but yeah thats the issue - my check_fraud_patterns function calls out to a third party risk API and validate_card_number also hits an external service to verify the card is active. how do i mock those? i tried using @patch before but couldn't get it working right",
+      "timestamp_offset_seconds": 56
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Ah, mocking external APIs can be tricky! Here's how to handle both scenarios with pytest and unittest.mock:\n\n**For your fraud patterns function:**\n```python\nimport pytest\nfrom unittest.mock import patch, Mock\nfrom transaction_validator import check_fraud_patterns\n\n@patch('transaction_validator.requests.post')  # assuming you use requests\ndef test_fraud_check_high_risk(mock_post):\n    # Mock the API response\n    mock_response = Mock()\n    mock_response.json.return_value = {'risk_score': 85, 'status': 'high_risk'}\n    mock_response.status_code = 200\n    mock_post.return_value = mock_response\n    \n    result = check_fraud_patterns('4532015112830366', transaction_amount=1000)\n    assert result['risk_level'] == 'high'\n```\n\n**Key points:**\n- Use the full import path in @patch (e.g., 'transaction_validator.requests.post')\n- Mock the return value structure to match what your code expects\n- Test both success and failure scenarios\n\nCan you share how your functions are structured? Are you using requests library for the API calls, or a different HTTP client? Also, what does the import structure look like in your transaction_validator.py file?",
+      "timestamp_offset_seconds": 66
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yeah im using requests.post for the fraud api and requests.get for card validation. but when i try your example i get AttributeError: module 'transaction_validator' has no attribute 'requests'. my imports are just `import requests` at the top of transaction_validator.py, not like `from requests import post` or anything",
+      "timestamp_offset_seconds": 81
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Ah, I see the issue! Since you're doing `import requests` (not importing specific functions), you need to patch at the module level. Here's the correct approach:\n\n```python\n@patch('requests.post')  # Patch at the requests module level\ndef test_fraud_check_high_risk(mock_post):\n    mock_response = Mock()\n    mock_response.json.return_value = {'risk_score': 85, 'status': 'high_risk'}\n    mock_response.status_code = 200\n    mock_post.return_value = mock_response\n    \n    result = check_fraud_patterns('4532015112830366', transaction_amount=1000)\n    assert result['risk_level'] == 'high'\n\n@patch('requests.get')  # For your card validation\ndef test_card_validation_active(mock_get):\n    mock_response = Mock()\n    mock_response.json.return_value = {'valid': True, 'active': True}\n    mock_response.status_code = 200\n    mock_get.return_value = mock_response\n    \n    result = validate_card_number('4532015112830366')\n    assert result == True\n```\n\nThe key difference: patch `'requests.post'` and `'requests.get'` directly, not `'transaction_validator.requests.post'`. This mocks the requests module globally during the test.\n\nTry this approach and let me know if you're still getting the AttributeError!",
+      "timestamp_offset_seconds": 91
+    }
+  ]
+}

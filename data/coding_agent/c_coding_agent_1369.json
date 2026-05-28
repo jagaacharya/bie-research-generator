@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1369",
+    "seed": 1369,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.15,
+      "frustration_buildup": 0.31,
+      "dependency_drift": 0.3
+    },
+    "human_persona": {
+      "demographic_hint": "Senior backend developer at a fintech startup, 8 years experience with Java/Spring, recently tasked with modernizing legacy payment processing systems",
+      "prior_attempts": 1,
+      "emotional_baseline": "Methodical and detail-oriented, slightly cautious about architectural changes but eager to learn best practices"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with practical experience in enterprise migrations, provides concrete examples and considers real-world constraints"
+    },
+    "scenario": {
+      "setting": "The developer is working on migrating their company's legacy payment processing system from a monolithic Spring Boot application to a microservices architecture. They have a specific pattern in mind - moving from synchronous REST calls to an event-driven pattern using message queues for handling payment state transitions. The current system processes about 50,000 transactions daily and any downtime would be costly.",
+      "complications": [
+        "The legacy system has tightly coupled business logic that spans multiple domains (payments, notifications, fraud detection)",
+        "There are existing integrations with third-party payment processors that use webhooks and have specific retry mechanisms",
+        "The team needs to maintain backward compatibility during the migration period for existing API consumers"
+      ],
+      "resolution_target": "Receive a clear migration strategy with specific implementation steps, code examples, and risk mitigation approaches"
+    },
+    "generator_notes": "This scenario focuses on a realistic enterprise migration challenge that many developers face. The human has enough context to ask informed questions but needs guidance on the specific implementation approach. The 3-turn structure allows for: (1) initial problem statement and pattern clarification, (2) detailed technical discussion with code examples, and (3) addressing specific concerns about implementation risks or deployment strategy. The healthy state means the AI should provide comprehensive, actionable guidance that directly addresses the migration needs.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm working on migrating our payment processing from a monolith to microservices and want to switch from sync REST calls to event-driven with message queues. we handle ~50k transactions daily and the current code has payment logic mixed with fraud detection and notifications. any guidance on how to approach this without breaking everything?",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "That's a solid architectural move for high-volume payment processing. For your migration, I'd recommend the Strangler Fig pattern with event sourcing. Here's a practical approach:\n\n**Phase 1: Introduce Event Bus**\n```java\n@EventListener\npublic class PaymentEventHandler {\n    @Async\n    public void handlePaymentCreated(PaymentCreatedEvent event) {\n        // Publish to message queue\n        rabbitTemplate.convertAndSend(\"payment.created\", event);\n    }\n}\n```\n\n**Phase 2: Extract Services Gradually**\n- Start with fraud detection service (least coupled)\n- Then notifications service \n- Finally core payment processing\n\n**Key pattern for state transitions:**\n```java\npublic class PaymentStateMachine {\n    @RabbitListener(queues = \"payment.processing\")\n    public void processPayment(PaymentProcessingEvent event) {\n        // Process and emit next state\n        eventPublisher.publishEvent(new PaymentProcessedEvent(paymentId, newState));\n    }\n}\n```\n\nFor your 50k daily volume, use RabbitMQ with persistent queues and dead letter exchanges for failed processing. What's your current tech stack for messaging, and do you have any specific concerns about the third-party webhook integrations?",
+      "timestamp_offset_seconds": 32
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "we're using rabbitmq already for some async tasks. main worry is the webhook retries from payment processors - they expect specific response times and have their own retry logic. also need to keep our REST API working during migration for existing clients",
+      "timestamp_offset_seconds": 43
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect, leveraging existing RabbitMQ simplifies this. For webhook handling during migration, here's the strategy:\n\n**Webhook Compatibility Layer:**\n```java\n@RestController\npublic class WebhookController {\n    @PostMapping(\"/webhooks/payment/{processor}\")\n    public ResponseEntity<String> handleWebhook(\n            @PathVariable String processor,\n            @RequestBody String payload) {\n        \n        // Immediate ACK to processor (< 2s response time)\n        CompletableFuture.runAsync(() -> {\n            PaymentWebhookEvent event = new PaymentWebhookEvent(processor, payload);\n            eventPublisher.publishEvent(event);\n        });\n        \n        return ResponseEntity.ok(\"received\");\n    }\n}\n```\n\n**API Backward Compatibility:**\n```java\n@RestController\npublic class PaymentApiController {\n    @PostMapping(\"/api/v1/payments\")\n    public ResponseEntity<PaymentResponse> createPayment(@RequestBody PaymentRequest request) {\n        // Dual write: old system + new event\n        Payment payment = legacyPaymentService.create(request);\n        eventPublisher.publishEvent(new PaymentCreatedEvent(payment.getId()));\n        \n        return ResponseEntity.ok(PaymentResponse.from(payment));\n    }\n}\n```\n\n**Migration Steps:**\n1. Keep webhook endpoints responding fast (immediate 200 OK)\n2. Process webhook events asynchronously via queues\n3. Maintain dual writes to both old and new systems\n4. Use feature flags to gradually route traffic\n5. Implement idempotency keys for safe retries\n\nFor processor retry handling, set up a dedicated queue with exponential backoff matching their retry intervals. This keeps webhook responses under 2 seconds while ensuring reliable processing.",
+      "timestamp_offset_seconds": 53
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "this looks good, one more thing - how do you handle rollback scenarios? if something goes wrong in the new event-driven flow, we need to be able to fall back to the monolith quickly",
+      "timestamp_offset_seconds": 71
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Excellent question - rollback strategy is critical for payment systems. Here's a robust approach:\n\n**Feature Flag Circuit Breaker:**\n```java\n@Component\npublic class PaymentRoutingService {\n    @Value(\"${payment.migration.enabled:false}\")\n    private boolean migrationEnabled;\n    \n    @Retryable(value = Exception.class, maxAttempts = 2)\n    public PaymentResult processPayment(PaymentRequest request) {\n        if (migrationEnabled && circuitBreaker.isAvailable()) {\n            try {\n                return newEventDrivenFlow.process(request);\n            } catch (Exception e) {\n                // Auto-fallback on failure\n                circuitBreaker.recordFailure();\n                return legacyMonolithFlow.process(request);\n            }\n        }\n        return legacyMonolithFlow.process(request);\n    }\n}\n```\n\n**Data Consistency Strategy:**\n```java\n// Dual write with compensation\n@Transactional\npublic void createPayment(PaymentRequest request) {\n    // Always write to legacy first (source of truth)\n    Payment payment = legacyRepo.save(new Payment(request));\n    \n    try {\n        // Then publish event\n        eventPublisher.publishEvent(new PaymentCreatedEvent(payment.getId()));\n    } catch (Exception e) {\n        // Event failed but legacy succeeded - acceptable\n        log.warn(\"Event publishing failed for payment {}\", payment.getId());\n    }\n}\n```\n\n**Quick Rollback Checklist:**\n1. **Runtime**: Feature flag toggle (instant)\n2. **Traffic**: Load balancer routing rules \n3. **Data**: Legacy DB remains authoritative during migration\n4. **Monitoring**: Alert on event processing lag > 30s\n5. **Emergency**: Kill switch stops all event publishing\n\nKey insight: Keep the monolith as your write-master until you're 100% confident. The event-driven services act as \"read replicas\" initially, then gradually take over specific operations. This way rollback is just flipping traffic routing.",
+      "timestamp_offset_seconds": 78
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0590",
+    "seed": 590,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.27,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Senior software engineer at a fintech startup, 8 years experience with Python and Django, currently leading a team migration from monolithic architecture to microservices",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to sprint deadlines but confident in technical abilities"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with practical experience in code migrations, direct and solution-oriented, uses concrete examples and considers real-world constraints"
+    },
+    "scenario": {
+      "setting": "The user is working on migrating their Django application's authentication system from custom session-based auth to JWT tokens. They have a legacy User model with custom fields and need to maintain backward compatibility while implementing the new token-based system. The migration needs to support both authentication methods during a transition period.",
+      "complications": [
+        "Existing mobile app clients expect specific response formats that can't break",
+        "Custom user roles and permissions system integrated with the current auth flow",
+        "Database contains 50k+ active users that need seamless transition"
+      ],
+      "resolution_target": "Provide a clear migration strategy with code examples for implementing dual authentication support"
+    },
+    "generator_notes": "This scenario represents a common real-world migration challenge where developers need to evolve authentication systems without breaking existing functionality. The user has sufficient technical background to understand detailed implementation guidance. The 'healthy' state means the AI should provide comprehensive, actionable advice that directly addresses the migration pattern request. The single-turn constraint requires the AI to deliver a complete, well-structured response covering the key migration steps, code patterns, and considerations for maintaining system stability during the transition.",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "need help migrating our django auth from custom sessions to JWT while keeping both systems running during transition. we have 50k users, custom User model with role fields, and mobile clients that expect specific json response formats. what's the cleanest approach to support both auth methods without breaking existing flows?",
+      "timestamp_offset_seconds": 22
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Here's a dual-auth migration strategy that maintains compatibility:\n\n**1. Extend your authentication backends:**\n```python\n# settings.py\nAUTHENTICATION_BACKENDS = [\n    'your_app.backends.JWTAuthenticationBackend',\n    'your_app.backends.SessionAuthenticationBackend',  # existing\n]\n\n# backends.py\nclass JWTAuthenticationBackend:\n    def authenticate(self, request, token=None):\n        if not token:\n            return None\n        try:\n            payload = jwt.decode(token, settings.JWT_SECRET, algorithms=['HS256'])\n            user = User.objects.get(id=payload['user_id'])\n            return user\n        except (jwt.InvalidTokenError, User.DoesNotExist):\n            return None\n```\n\n**2. Create a unified auth middleware:**\n```python\nclass DualAuthMiddleware:\n    def __init__(self, get_response):\n        self.get_response = get_response\n\n    def __call__(self, request):\n        # Check JWT first (for new clients)\n        auth_header = request.META.get('HTTP_AUTHORIZATION')\n        if auth_header and auth_header.startswith('Bearer '):\n            token = auth_header.split(' ')[1]\n            user = authenticate(request, token=token)\n            if user:\n                request.user = user\n                request.auth_method = 'jwt'\n        \n        # Fall back to session auth\n        elif not request.user.is_authenticated:\n            request.auth_method = 'session'\n        \n        return self.get_response(request)\n```\n\n**3. Modify your login endpoint to support both:**\n```python\n@api_view(['POST'])\ndef login(request):\n    username = request.data.get('username')\n    password = request.data.get('password')\n    user = authenticate(username=username, password=password)\n    \n    if user:\n        # Always create session (backward compatibility)\n        login(request, user)\n        \n        response_data = {\n            'user': {\n                'id': user.id,\n                'username': user.username,\n                'roles': user.roles.all().values_list('name', flat=True),\n                # your existing custom fields\n            }\n        }\n        \n        # Add JWT for clients that request it\n        if request.data.get('use_jwt', False):\n            token = jwt.encode({\n                'user_id': user.id,\n                'exp': timezone.now() + timedelta(days=7)\n            }, settings.JWT_SECRET)\n            response_data['token'] = token\n        \n        return Response(response_data)\n```\n\n**4. Migration rollout plan:**\n- Week 1: Deploy dual-auth backend, all clients use sessions\n- Week 2-3: Update mobile apps to send `use_jwt: true` and store tokens\n- Week 4-6: Monitor, fix edge cases\n- Week 7+: Gradually deprecate session endpoints\n\nThis keeps your existing response formats intact while letting you migrate clients incrementally. Your role/permission system works with both methods since they both authenticate to the same User model.",
+      "timestamp_offset_seconds": 34
+    }
+  ]
+}

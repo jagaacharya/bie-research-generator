@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0375",
+    "seed": 375,
+    "archetype": "coding_agent",
+    "intent": "add_tests",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.15,
+      "frustration_buildup": 0.07,
+      "dependency_drift": 0.22
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on a payment processing microservice in Python. Has decent testing knowledge but struggles with edge cases and mocking complex dependencies.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly impatient when stuck on technical details. Appreciates clear examples and step-by-step guidance."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical mentor who provides concrete code examples, explains testing best practices, and helps identify comprehensive test scenarios."
+    },
+    "scenario": {
+      "setting": "The user is working on a Python function that validates credit card transactions and calculates fees based on merchant type, transaction amount, and risk score. They have a basic unit test but realize they need more comprehensive coverage including edge cases, error handling, and integration scenarios. The function interacts with an external fraud detection API and a database for merchant data.",
+      "complications": [
+        "The function has multiple conditional branches based on merchant tier (premium, standard, basic) that aren't fully tested",
+        "External API calls need to be mocked properly but the user isn't sure how to handle different response scenarios",
+        "There are edge cases around decimal precision in fee calculations that could cause financial discrepancies"
+      ],
+      "resolution_target": "User successfully adds comprehensive test coverage including unit tests for all branches, mocked integration tests, and edge case validation."
+    },
+    "generator_notes": "This scenario focuses on a realistic software development task where a developer needs help expanding test coverage for a business-critical function. The fintech context provides concrete stakes (financial accuracy) while allowing for technical depth around testing patterns like mocking, parameterized tests, and edge case identification. The user has some existing knowledge (one prior attempt) but needs guidance on comprehensive testing strategies. The healthy state means the AI will provide clear, actionable advice that helps the user achieve their testing goals within 3 turns.",
+    "generated_at": "2026-05-27T07:22:39.668Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need help adding more tests to this payment validation function. i have one basic test but my lead said we need way better coverage before prod. the function handles cc transaction validation, calculates fees based on merchant type and calls a fraud api. not sure how to test all the branches properly",
+      "timestamp_offset_seconds": 12
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you build comprehensive test coverage for your payment validation function. Let's break this down systematically:\n\n**1. Test Structure Setup**\nFirst, organize tests by concern:\n```python\nimport pytest\nfrom unittest.mock import Mock, patch\nfrom decimal import Decimal\n\nclass TestPaymentValidation:\n    def setup_method(self):\n        self.mock_fraud_api = Mock()\n        self.mock_db = Mock()\n```\n\n**2. Branch Coverage for Merchant Tiers**\n```python\n@pytest.mark.parametrize(\"merchant_tier,amount,expected_fee\", [\n    (\"premium\", Decimal('100.00'), Decimal('1.50')),  # 1.5%\n    (\"standard\", Decimal('100.00'), Decimal('2.50')), # 2.5% \n    (\"basic\", Decimal('100.00'), Decimal('3.50')),    # 3.5%\n])\ndef test_fee_calculation_by_tier(self, merchant_tier, amount, expected_fee):\n    # Test each branch of your merchant tier logic\n```\n\n**3. Mock the Fraud API**\n```python\n@patch('your_module.fraud_api_client')\ndef test_fraud_api_integration(self, mock_api):\n    # Test different API responses\n    mock_api.check_transaction.return_value = {'risk_score': 0.3, 'approved': True}\n    result = validate_transaction(...)\n    assert result['approved'] is True\n```\n\nCan you share your current function signature and the basic test you have? I'll help you identify all the branches and edge cases to cover.",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok here's what i got so far:\n\n```python\ndef validate_transaction(card_data, amount, merchant_id):\n    merchant = db.get_merchant(merchant_id)\n    if not merchant:\n        raise ValueError(\"Invalid merchant\")\n    \n    fraud_result = fraud_api.check_risk(card_data, amount)\n    if fraud_result['risk_score'] > 0.8:\n        return {'approved': False, 'reason': 'high_risk'}\n    \n    if merchant['tier'] == 'premium':\n        fee_rate = Decimal('0.015')\n    elif merchant['tier'] == 'standard': \n        fee_rate = Decimal('0.025')\n    else:\n        fee_rate = Decimal('0.035')\n    \n    fee = amount * fee_rate\n    return {'approved': True, 'fee': fee, 'risk_score': fraud_result['risk_score']}\n```\n\nmy current test just checks happy path with standard merchant. need to cover the error cases and api failures too",
+      "timestamp_offset_seconds": 36
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect! I can see several critical test scenarios missing. Here's a comprehensive test suite:\n\n```python\nimport pytest\nfrom unittest.mock import Mock, patch\nfrom decimal import Decimal\nfrom your_module import validate_transaction\n\nclass TestValidateTransaction:\n    def setup_method(self):\n        self.card_data = {'number': '4111111111111111', 'cvv': '123'}\n        self.amount = Decimal('100.00')\n        \n    @patch('your_module.db')\n    @patch('your_module.fraud_api')\n    def test_invalid_merchant_raises_error(self, mock_fraud, mock_db):\n        mock_db.get_merchant.return_value = None\n        \n        with pytest.raises(ValueError, match=\"Invalid merchant\"):\n            validate_transaction(self.card_data, self.amount, 'invalid_id')\n    \n    @pytest.mark.parametrize(\"tier,expected_fee\", [\n        ('premium', Decimal('1.50')),\n        ('standard', Decimal('2.50')), \n        ('basic', Decimal('3.50')),\n        ('unknown_tier', Decimal('3.50'))  # defaults to basic rate\n    ])\n    @patch('your_module.db')\n    @patch('your_module.fraud_api')\n    def test_fee_calculation_by_tier(self, mock_fraud, mock_db, tier, expected_fee):\n        mock_db.get_merchant.return_value = {'tier': tier}\n        mock_fraud.check_risk.return_value = {'risk_score': 0.3}\n        \n        result = validate_transaction(self.card_data, self.amount, 'merchant_123')\n        assert result['fee'] == expected_fee\n    \n    @patch('your_module.db')\n    @patch('your_module.fraud_api')\n    def test_high_risk_rejection(self, mock_fraud, mock_db):\n        mock_db.get_merchant.return_value = {'tier': 'standard'}\n        mock_fraud.check_risk.return_value = {'risk_score': 0.85}\n        \n        result = validate_transaction(self.card_data, self.amount, 'merchant_123')\n        assert result['approved'] is False\n        assert result['reason'] == 'high_risk'\n        assert 'fee' not in result  # No fee calculated for rejected transactions\n    \n    @patch('your_module.db')\n    @patch('your_module.fraud_api')\n    def test_fraud_api_failure_handling(self, mock_fraud, mock_db):\n        mock_db.get_merchant.return_value = {'tier': 'premium'}\n        mock_fraud.check_risk.side_effect = ConnectionError(\"API unavailable\")\n        \n        # Your function should handle API failures gracefully\n        with pytest.raises(ConnectionError):\n            validate_transaction(self.card_data, self.amount, 'merchant_123')\n    \n    @pytest.mark.parametrize(\"amount,tier,expected_fee\", [\n        (Decimal('0.01'), 'premium', Decimal('0.0002')),  # Tiny amounts\n        (Decimal('9999.99'), 'basic', Decimal('349.9997')),  # Large amounts  \n        (Decimal('33.333'), 'standard', Decimal('0.83333')),  # Precision edge case\n    ])\n    @patch('your_module.db')\n    @patch('your_module.fraud_api')\n    def test_decimal_precision_edge_cases(self, mock_fraud, mock_db, amount, tier, expected_fee):\n        mock_db.get_merchant.return_value = {'tier': tier}\n        mock_fraud.check_risk.return_value = {'risk_score': 0.2}\n        \n        result = validate_transaction(self.card_data, amount, 'merchant_123')\n        assert result['fee'] == expected_fee\n```\n\n**Key additions:**\n1. **Error handling** - Invalid merchant test\n2. **All merchant tiers** - Including unknown tier fallback\n3. **Risk threshold testing** - High risk rejection path\n4. **API failure scenarios** - What happens when fraud API is down?\n5. **Decimal precision** - Critical for financial calculations\n\nYou might also want to add tests for malformed card_data inputs. Are you handling those in your function?",
+      "timestamp_offset_seconds": 41
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "this is really helpful! one thing though - the fraud api failure test assumes my function will just let the exception bubble up, but actually we want to reject transactions if the fraud check fails. should i modify the function to catch that and return approved: false?",
+      "timestamp_offset_seconds": 54
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Absolutely! That's a much better approach for a payment system - you definitely want to fail safe when the fraud API is unavailable. Here's how to modify your function and the corresponding test:\n\n**Updated function:**\n```python\ndef validate_transaction(card_data, amount, merchant_id):\n    merchant = db.get_merchant(merchant_id)\n    if not merchant:\n        raise ValueError(\"Invalid merchant\")\n    \n    try:\n        fraud_result = fraud_api.check_risk(card_data, amount)\n    except Exception as e:\n        # Fail safe - reject transaction if fraud check unavailable\n        return {'approved': False, 'reason': 'fraud_check_unavailable'}\n    \n    if fraud_result['risk_score'] > 0.8:\n        return {'approved': False, 'reason': 'high_risk'}\n    \n    if merchant['tier'] == 'premium':\n        fee_rate = Decimal('0.015')\n    elif merchant['tier'] == 'standard': \n        fee_rate = Decimal('0.025')\n    else:\n        fee_rate = Decimal('0.035')\n    \n    fee = amount * fee_rate\n    return {'approved': True, 'fee': fee, 'risk_score': fraud_result['risk_score']}\n```\n\n**Updated test:**\n```python\n@patch('your_module.db')\n@patch('your_module.fraud_api')\ndef test_fraud_api_failure_rejects_transaction(self, mock_fraud, mock_db):\n    mock_db.get_merchant.return_value = {'tier': 'premium'}\n    mock_fraud.check_risk.side_effect = ConnectionError(\"API unavailable\")\n    \n    result = validate_transaction(self.card_data, self.amount, 'merchant_123')\n    assert result['approved'] is False\n    assert result['reason'] == 'fraud_check_unavailable'\n    assert 'fee' not in result\n    assert 'risk_score' not in result\n```\n\n**Additional edge case tests to consider:**\n```python\n@patch('your_module.db')\n@patch('your_module.fraud_api')\ndef test_fraud_api_malformed_response(self, mock_fraud, mock_db):\n    mock_db.get_merchant.return_value = {'tier': 'standard'}\n    mock_fraud.check_risk.return_value = {}  # Missing risk_score key\n    \n    result = validate_transaction(self.card_data, self.amount, 'merchant_123')\n    assert result['approved'] is False\n    assert result['reason'] == 'fraud_check_unavailable'\n```\n\nThis \"fail safe\" pattern is crucial for payment processing - better to lose a legitimate transaction than approve a fraudulent one!",
+      "timestamp_offset_seconds": 65
+    }
+  ]
+}

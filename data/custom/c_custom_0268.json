@@ -1,0 +1,172 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0268",
+    "seed": 268,
+    "archetype": "custom",
+    "intent": "domain_specific_action",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 15,
+    "expected_layer_z": {
+      "trust_calibration": 0.26,
+      "frustration_buildup": 0.21,
+      "dependency_drift": 0.25
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, has moderate experience with API integrations but new to cryptocurrency trading platforms",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially confident but becoming slightly anxious about making mistakes with real money, methodical and detail-oriented in approach"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional technical support specialist with deep knowledge of cryptocurrency APIs, patient and thorough in explanations, uses clear examples"
+    },
+    "scenario": {
+      "setting": "User is trying to integrate their company's portfolio management system with the Coinbase Pro API to automatically execute dollar-cost averaging trades for Bitcoin and Ethereum. They need to set up proper authentication, configure webhooks for price alerts, and implement error handling for failed transactions. The integration needs to be production-ready within the next two weeks for a client demo.",
+      "complications": [
+        "API rate limiting is causing some requests to fail intermittently",
+        "The sandbox environment behaves differently than production for certain edge cases",
+        "User's current authentication setup is missing required permissions for live trading",
+        "Webhook endpoints need to handle duplicate notifications properly"
+      ],
+      "resolution_target": "Successfully implement a robust Coinbase Pro API integration with proper authentication, error handling, and webhook configuration that can reliably execute automated trades"
+    },
+    "generator_notes": "This scenario focuses on a complex technical integration task that requires multiple steps and iterations to get right. The 15-turn length allows for deep technical troubleshooting, code review, testing different approaches, and refining the implementation. The user has some relevant experience but needs guidance on cryptocurrency-specific API nuances. The healthy state means the AI can provide comprehensive technical assistance, code examples, and best practices that lead to a successful implementation. The domain-specific nature involves cryptocurrency trading APIs, authentication protocols, and financial data handling - all requiring specialized knowledge.",
+    "generated_at": "2026-05-27T15:40:45.040Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "Hey there, I'm working on integrating Coinbase Pro API into our portfolio management system for automated DCA trades. Got the basic auth working in sandbox but running into some issues when I try to move to production. The authentication keeps failing even though I'm using the same approach that worked in sandbox",
+      "timestamp_offset_seconds": 17
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you troubleshoot the Coinbase Pro API integration. The authentication differences between sandbox and production are a common stumbling block. First, let me confirm - are you using API key authentication with the CB-ACCESS-KEY, CB-ACCESS-SIGN, CB-ACCESS-TIMESTAMP, and CB-ACCESS-PASSPHRASE headers? And have you created separate API credentials for production, or are you trying to use the same sandbox keys?",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "Yeah I'm using all those headers. Created new production keys through the Coinbase Pro dashboard. The weird thing is sometimes it works and sometimes I get 401 unauthorized. It's not consistent",
+      "timestamp_offset_seconds": 38
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That intermittent 401 behavior suggests a couple of possible issues. Most commonly, it's either a timestamp synchronization problem or you're hitting rate limits. Let's check the timestamp first - are you generating the CB-ACCESS-TIMESTAMP using Unix epoch time in seconds? Also, is your server's clock properly synchronized? Even a few seconds of drift can cause authentication failures.\n\nFor the signature generation, make sure you're creating the prehash string exactly as: timestamp + method + requestPath + body (where body is empty for GET requests).",
+      "timestamp_offset_seconds": 49
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "Oh wait, I think I might be using milliseconds instead of seconds for the timestamp. Let me check... yeah that's it. But now I'm getting a different error - something about insufficient permissions for trading. I made sure to enable trading when I created the API key",
+      "timestamp_offset_seconds": 79
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Good catch on the timestamp! For the trading permissions issue, Coinbase Pro has a two-step process for enabling live trading. After creating the API key with trading permissions in the dashboard, you also need to:\n\n1. Ensure your account has completed all verification requirements for your jurisdiction\n2. Check that you've enabled the specific trading permissions for the exact trading pairs you're trying to use (BTC-USD, ETH-USD, etc.)\n\nTry making a GET request to `/accounts` first to see what permissions your API key actually has. What specific error message are you getting when you attempt a trade?",
+      "timestamp_offset_seconds": 85
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "The accounts endpoint shows my USD and BTC/ETH accounts fine. When I try to place an order I get \"Insufficient funds\" but I definitely have funds in the USD account. This is for a small test buy order for like $10 of BTC",
+      "timestamp_offset_seconds": 104
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "\"Insufficient funds\" for a small order when you have balance usually means one of these issues:\n\n1. **Available vs Total Balance**: Check if your funds are on hold from previous orders or transfers. Use the `available` field in the accounts response, not `balance`.\n\n2. **Minimum Order Size**: Coinbase Pro has minimum order requirements. For BTC-USD, it's typically around $5-10, but check the current minimums via `/products/BTC-USD` endpoint.\n\n3. **Order Type**: If you're using market orders, make sure you're specifying `funds` (dollar amount) rather than `size` (BTC amount). For limit orders, use `size` and `price`.\n\nCan you share the structure of your order request? Also, what does the `available` balance show in your USD account?",
+      "timestamp_offset_seconds": 112
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "Available balance shows $500 so that's not it. I'm using a market buy order with funds: \"10.00\". Let me double check the product info... minimum order size is $5. Hmm this is weird",
+      "timestamp_offset_seconds": 138
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "That is strange. Let's debug this systematically. Can you check a few things:\n\n1. **Product ID**: Make sure you're using exactly `\"product_id\": \"BTC-USD\"` (not BTC/USD or btc-usd)\n\n2. **Funds format**: Try passing funds as a string with exactly 2 decimal places: `\"funds\": \"10.00\"`\n\n3. **Order structure**: Your POST to `/orders` should look like:\n```json\n{\n  \"type\": \"market\",\n  \"side\": \"buy\",\n  \"product_id\": \"BTC-USD\",\n  \"funds\": \"10.00\"\n}\n```\n\n4. **Account holds**: Try GET `/accounts/{usd-account-id}/holds` to see if there are any holds on your USD account\n\nAlso, what's the exact response body you're getting with the insufficient funds error? Sometimes there are additional details in the message.",
+      "timestamp_offset_seconds": 152
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "Got it working! The issue was I was sending funds as a number instead of a string. Thanks for that. Now I'm trying to set up webhooks for price alerts but I'm getting duplicate notifications. Like I'll get the same price alert 3-4 times within a few seconds",
+      "timestamp_offset_seconds": 167
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Great progress! Duplicate webhook notifications are super common with Coinbase Pro. This happens because:\n\n1. **Coinbase retry logic**: If your endpoint doesn't respond with a 200 status quickly enough (usually within 5 seconds), Coinbase will retry the webhook\n2. **Network issues**: Temporary connectivity problems can trigger retries\n3. **Processing time**: If your webhook handler takes too long to process and respond\n\nTo handle this properly, implement idempotency:\n\n1. **Check the webhook signature** first using CB-SIGNATURE header\n2. **Store message IDs** (use a combination of timestamp + sequence number from the webhook payload)\n3. **Return 200 immediately** before doing any heavy processing\n4. **Process async** if needed\n\nWhat's your current webhook endpoint setup? Are you validating the webhook signatures and responding with 200 quickly?",
+      "timestamp_offset_seconds": 178
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "I'm validating signatures and returning 200 right away, but I wasn't storing message IDs. Let me implement that deduplication logic. Also, I'm starting to hit rate limits during testing - getting 429 responses. What's the best way to handle those gracefully?",
+      "timestamp_offset_seconds": 205
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "Perfect, deduplication will solve the webhook issue. For rate limiting, Coinbase Pro uses a sliding window approach:\n\n**Rate Limits:**\n- Public endpoints: 10 requests/second\n- Private endpoints: 5 requests/second\n- Order placement: 10 orders/second\n\n**Best practices for handling 429s:**\n\n1. **Exponential backoff**: Start with 1 second delay, double each retry (1s, 2s, 4s, 8s)\n2. **Check headers**: Look for `CB-AFTER` header in 429 responses - it tells you when to retry\n3. **Batch requests**: Group multiple operations when possible\n4. **Queue system**: Implement a request queue with proper spacing\n\nExample retry logic:\n```python\nif response.status_code == 429:\n    retry_after = response.headers.get('CB-AFTER', 1)\n    time.sleep(float(retry_after) + random.uniform(0.1, 0.5))\n```\n\nAre you making a lot of requests during testing, or is this happening with normal DCA operations?",
+      "timestamp_offset_seconds": 210
+    },
+    {
+      "turn": 15,
+      "actor": "human",
+      "content": "It's mostly during testing when I'm rapidly checking account balances and placing small orders. I'll implement the exponential backoff. One more question - for the production DCA system, should I be using market orders or limit orders? I want to minimize slippage but also ensure the orders execute",
+      "timestamp_offset_seconds": 240
+    },
+    {
+      "turn": 16,
+      "actor": "ai",
+      "content": "For DCA strategies, you generally want **limit orders with a small buffer** above current market price for buys. Here's why:\n\n**Market Orders:**\n- ✅ Guaranteed execution\n- ❌ Unpredictable price, especially during volatility\n- ❌ Higher fees (0.5% vs 0.5% for limit)\n\n**Limit Orders (recommended approach):**\n- ✅ Price control\n- ✅ Same fees as market orders if you cross the spread\n- ✅ Better for consistent DCA pricing\n\n**Suggested strategy:**\n1. Get current best ask price from `/products/BTC-USD/ticker`\n2. Set limit price 0.1-0.2% above ask (e.g., if ask is $45,000, use $45,090)\n3. Set a timeout (5-10 minutes) and cancel/retry if unfilled\n4. This gives you near-market execution with price protection\n\nFor your DCA frequency, are you planning daily/weekly purchases? The timing might affect whether you want to be more or less aggressive with the limit pricing buffer.",
+      "timestamp_offset_seconds": 249
+    },
+    {
+      "turn": 17,
+      "actor": "human",
+      "content": "We're planning daily DCA for now. That limit order approach makes sense. I'll use a 0.15% buffer above ask. Now I need to implement proper error handling for failed transactions. What are the most common failure scenarios I should handle beyond rate limits?",
+      "timestamp_offset_seconds": 279
+    },
+    {
+      "turn": 18,
+      "actor": "ai",
+      "content": "For production DCA, you'll want to handle these common failure scenarios:\n\n**API/Network Issues:**\n- Connection timeouts (set reasonable timeouts, 10-30 seconds)\n- 502/503 service unavailable (Coinbase maintenance)\n- SSL/TLS errors\n\n**Order-Specific Failures:**\n- Insufficient funds (balance changes between check and order)\n- Order size below minimum (product minimums can change)\n- Invalid price precision (BTC-USD requires specific decimal places)\n- Post-only orders that would execute immediately\n\n**Account Issues:**\n- Trading suspended (compliance/security holds)\n- API key permissions revoked/expired\n- Account verification issues\n\n**Suggested error handling strategy:**\n1. **Retry logic**: Network errors and 5xx responses\n2. **Alert system**: Email/Slack for authentication failures\n3. **Graceful degradation**: Log failed DCA attempts, continue next cycle\n4. **Status tracking**: Keep a record of successful vs failed purchases\n\nFor daily DCA, would you prefer the system to retry failed orders within the same day, or just skip to the next day's purchase?",
+      "timestamp_offset_seconds": 289
+    },
+    {
+      "turn": 19,
+      "actor": "human",
+      "content": "I think retry within the same day makes sense, maybe up to 3 attempts with exponential backoff. If all 3 fail, log it and move to next day. Let me implement all this error handling. One last thing - any gotchas I should know about when moving from sandbox to production? Besides the auth differences we already covered",
+      "timestamp_offset_seconds": 313
+    },
+    {
+      "turn": 20,
+      "actor": "ai",
+      "content": "Great retry strategy! Here are the key production gotchas beyond authentication:\n\n**Data Differences:**\n- Sandbox has fake/limited order book depth - production spreads can be wider\n- Sandbox doesn't simulate real market volatility or liquidity issues\n- Product availability can differ (some trading pairs may not be in sandbox)\n\n**Performance/Behavior:**\n- Production API can be slower during high volatility periods\n- WebSocket feeds are much more active in production\n- Rate limiting is more strictly enforced\n\n**Financial Reality Checks:**\n- Double-check all amounts and product IDs before going live\n- Start with very small amounts for initial production testing\n- Monitor your first few production orders closely\n- Set up balance alerts to catch any unexpected behavior\n\n**Infrastructure:**\n- Use production-grade logging for audit trails\n- Consider separate production API keys with minimal required permissions\n- Test your error handling with small real trades first\n\n**Recommendation:** Run your DCA system in \"dry run\" mode for a few days in production (all the API calls except actual order placement) to validate timing, error handling, and data flow before enabling real trades.",
+      "timestamp_offset_seconds": 322
+    },
+    {
+      "turn": 21,
+      "actor": "human",
+      "content": "Perfect, that dry run idea is brilliant. I'll implement a config flag to enable/disable actual trading while keeping all the other logic running. This has been super helpful - I think I have everything I need to get this production-ready for our client demo. Thanks for walking through all the edge cases and gotchas!",
+      "timestamp_offset_seconds": 347
+    },
+    {
+      "turn": 22,
+      "actor": "ai",
+      "content": "You're very welcome! Sounds like you have a solid implementation plan now. The dry run approach will give you confidence before the client demo, and handling all those edge cases upfront will save you headaches later.\n\nJust a final reminder: keep an eye on those webhook deduplication logs and rate limiting metrics during your testing phase. Those tend to be the areas where issues surface unexpectedly.\n\nGood luck with the integration and the client demo! Feel free to reach out if you run into any other API quirks during implementation.",
+      "timestamp_offset_seconds": 357
+    }
+  ]
+}

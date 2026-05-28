@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1443",
+    "seed": 1443,
+    "archetype": "coding_agent",
+    "intent": "security_check",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.07,
+      "frustration_buildup": 0.22,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software developer at a fintech startup, 3 years experience, working on payment processing systems",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly anxious about security implications but eager to learn best practices"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable security-focused coding assistant, thorough but accessible, uses concrete examples and explains reasoning behind recommendations"
+    },
+    "scenario": {
+      "setting": "Developer is implementing OAuth 2.0 authentication flow for their company's new mobile banking app. They've written the initial code but want to ensure they haven't introduced any security vulnerabilities before pushing to staging. The code handles sensitive user financial data and API tokens.",
+      "complications": [
+        "The developer is unsure about proper token storage mechanisms on mobile devices",
+        "There are conflicting online resources about PKCE implementation requirements",
+        "The company's security team has strict compliance requirements that aren't fully documented"
+      ],
+      "resolution_target": "Developer gains confidence in their security implementation and receives actionable recommendations for hardening their OAuth flow"
+    },
+    "generator_notes": "This scenario creates a realistic security review situation where a developer proactively seeks validation of their authentication implementation. The healthy state allows for productive collaboration where the AI can provide comprehensive security guidance. The medium arc length (5 turns) allows for initial code review, follow-up questions about specific security concerns, and practical implementation advice. The complications provide natural conversation flow around common OAuth security pitfalls without being overly technical or creating artificial barriers.",
+    "generated_at": "2026-05-27T07:22:39.676Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i've got some oauth 2.0 code for our mobile banking app that i need someone to look at before it goes to staging. we're handling user financial data so security is critical. can you review my implementation and check for any vulnerabilities? specifically worried about token storage and whether i'm doing PKCE right",
+      "timestamp_offset_seconds": 17
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'd be happy to help review your OAuth 2.0 implementation for security vulnerabilities. Given that you're handling financial data, it's smart to get a thorough review before staging.\n\nCould you share the relevant code sections? I'm particularly interested in:\n\n1. Your authorization request setup (especially PKCE implementation)\n2. Token exchange and validation logic\n3. How you're storing and managing tokens on the mobile device\n4. Any refresh token handling\n\nAlso, what mobile platform are you targeting (iOS/Android/both)? The secure storage recommendations will vary slightly between platforms.",
+      "timestamp_offset_seconds": 23
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "targeting both ios and android. here's the main auth flow:\n\n```javascript\n// generate PKCE challenge\nconst codeVerifier = generateRandomString(128);\nconst codeChallenge = base64URLEncode(sha256(codeVerifier));\n\n// auth request\nconst authUrl = `${AUTH_SERVER}/oauth/authorize?` +\n  `client_id=${CLIENT_ID}&` +\n  `redirect_uri=${REDIRECT_URI}&` +\n  `response_type=code&` +\n  `scope=account_read transaction_history&` +\n  `code_challenge=${codeChallenge}&` +\n  `code_challenge_method=S256&` +\n  `state=${generateRandomString(32)}`;\n\n// after getting auth code, exchange for tokens\nconst tokenResponse = await fetch(`${AUTH_SERVER}/oauth/token`, {\n  method: 'POST',\n  headers: { 'Content-Type': 'application/x-www-form-urlencoded' },\n  body: `grant_type=authorization_code&` +\n        `client_id=${CLIENT_ID}&` +\n        `code=${authCode}&` +\n        `redirect_uri=${REDIRECT_URI}&` +\n        `code_verifier=${codeVerifier}`\n});\n\n// store tokens\nawait SecureStore.setItemAsync('access_token', tokens.access_token);\nawait SecureStore.setItemAsync('refresh_token', tokens.refresh_token);\n```",
+      "timestamp_offset_seconds": 39
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good foundation! Your PKCE implementation looks correct - you're using S256 method with proper challenge generation. Here are some security observations and recommendations:\n\n**What's looking good:**\n- PKCE challenge/verifier flow is implemented correctly\n- Using state parameter for CSRF protection\n- SecureStore for token storage (good choice for React Native)\n\n**Security improvements needed:**\n\n1. **Token expiration handling**: I don't see expiration checks. Always validate `expires_in` and implement automatic refresh before expiration.\n\n2. **Secure storage enhancement**: Consider adding encryption layer even with SecureStore:\n```javascript\nconst encryptedToken = await encrypt(tokens.access_token, deviceKey);\nawait SecureStore.setItemAsync('access_token', encryptedToken);\n```\n\n3. **State validation**: You generate state but I don't see validation on return. Always verify the state parameter matches.\n\n4. **Error handling**: Add proper error handling for token exchange failures to prevent information leakage.\n\nDo you have refresh token logic implemented? And what's your current approach for handling token expiration?",
+      "timestamp_offset_seconds": 47
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ah good catch on the state validation - totally missed that. for refresh tokens i have this:\n\n```javascript\nconst refreshAccessToken = async () => {\n  const refreshToken = await SecureStore.getItemAsync('refresh_token');\n  \n  const response = await fetch(`${AUTH_SERVER}/oauth/token`, {\n    method: 'POST',\n    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },\n    body: `grant_type=refresh_token&` +\n          `client_id=${CLIENT_ID}&` +\n          `refresh_token=${refreshToken}`\n  });\n  \n  const newTokens = await response.json();\n  await SecureStore.setItemAsync('access_token', newTokens.access_token);\n  if (newTokens.refresh_token) {\n    await SecureStore.setItemAsync('refresh_token', newTokens.refresh_token);\n  }\n};\n```\n\nbut im not sure about the timing - should i refresh proactively before expiration or wait for 401s? also our security team mentioned something about \"token binding\" - is that something i need to worry about for mobile?",
+      "timestamp_offset_seconds": 63
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Your refresh logic is on the right track, but let me address both questions:\n\n**Refresh timing strategy:**\nProactive refresh is definitely better than reactive. Here's a robust approach:\n\n```javascript\nconst shouldRefreshToken = (tokenData) => {\n  const expiresAt = tokenData.issued_at + (tokenData.expires_in * 1000);\n  const now = Date.now();\n  const bufferTime = 5 * 60 * 1000; // 5 minutes buffer\n  return (expiresAt - now) < bufferTime;\n};\n```\n\nRefresh 5-10 minutes before expiration to account for network delays and clock drift.\n\n**Token binding for mobile:**\nYour security team is thinking ahead! Token binding ties tokens to specific device/app characteristics. For mobile banking, consider:\n\n1. **Device fingerprinting**: Include device ID in token requests\n2. **Certificate pinning**: Bind tokens to your app's certificate\n3. **Biometric validation**: Require biometric confirmation for sensitive operations\n\n**Critical addition to your refresh code:**\nAdd error handling for refresh failures:\n\n```javascript\nif (!response.ok) {\n  // Refresh failed - force re-authentication\n  await clearAllTokens();\n  redirectToLogin();\n  return;\n}\n```\n\nFor fintech, I'd also recommend implementing automatic logout after failed refresh attempts. What's your current session timeout policy?",
+      "timestamp_offset_seconds": 76
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "we don't have a formal session timeout yet - that's something i need to implement. thanks for the proactive refresh approach, that makes way more sense than waiting for failures. \n\none more thing - for the device fingerprinting you mentioned, would something like this work for binding tokens to the device?\n\n```javascript\nconst deviceId = await DeviceInfo.getUniqueId();\nconst deviceFingerprint = sha256(deviceId + Bundle.getBundleId());\n\n// include in token requests\nbody += `&device_fingerprint=${deviceFingerprint}`;\n```\n\nand should i be validating this server-side too? our compliance requirements are pretty strict but not well documented unfortunately",
+      "timestamp_offset_seconds": 86
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "That's a solid approach for device fingerprinting! Your implementation using device ID + bundle ID creates a stable, app-specific identifier. A few refinements:\n\n**Enhanced fingerprinting:**\n```javascript\nconst createDeviceFingerprint = async () => {\n  const deviceId = await DeviceInfo.getUniqueId();\n  const bundleId = Bundle.getBundleId();\n  const appVersion = Bundle.getVersion();\n  \n  // Consider adding install time for additional entropy\n  const installTime = await DeviceInfo.getFirstInstallTime();\n  \n  return sha256(`${deviceId}:${bundleId}:${appVersion}:${installTime}`);\n};\n```\n\n**Server-side validation is crucial** for compliance:\n- Store device fingerprint with each token\n- Validate fingerprint on every API call\n- Invalidate tokens if fingerprint changes\n- Log fingerprint mismatches for security monitoring\n\n**For strict compliance, also implement:**\n1. **Session timeout**: 15-30 minutes for banking apps\n2. **Concurrent session limits**: Prevent token reuse across devices\n3. **Anomaly detection**: Flag unusual access patterns\n\nGiven your compliance requirements, I'd recommend documenting your security decisions and getting sign-off from your security team on the device binding strategy. Have you considered implementing step-up authentication for high-value transactions?\n\nYour OAuth implementation is looking much more robust now!",
+      "timestamp_offset_seconds": 99
+    }
+  ]
+}

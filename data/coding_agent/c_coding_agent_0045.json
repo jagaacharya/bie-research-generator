@@ -1,0 +1,113 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0045",
+    "seed": 45,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "broken",
+    "arc_length_band": "long",
+    "arc_length_target": 6,
+    "expected_layer_z": {
+      "trust_calibration": 0.95,
+      "frustration_buildup": 0.88,
+      "dependency_drift": 0.91
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on a tight deadline for a payment processing feature. Has 3 years of Python experience but is new to async programming patterns.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially confident but growing increasingly frustrated after previous failed attempts to get working code. Feeling pressure from upcoming sprint deadline."
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical and helpful but tends to provide overly complex solutions without checking user's actual skill level or specific requirements."
+    },
+    "scenario": {
+      "setting": "User needs to implement an asynchronous webhook handler in Python using FastAPI that can process Stripe payment notifications, validate webhook signatures, and update their PostgreSQL database. The code needs to handle potential race conditions when multiple webhooks arrive simultaneously for the same payment.",
+      "complications": [
+        "AI provides code examples that use advanced async patterns the user hasn't learned yet",
+        "Suggested solutions assume familiarity with database connection pooling and transaction management",
+        "Code snippets contain syntax errors or missing imports that aren't immediately obvious",
+        "AI doesn't ask about the user's existing codebase structure or constraints",
+        "Recommendations conflict with the user's company's established coding patterns"
+      ],
+      "resolution_target": "User abandons the interaction without working code, likely to seek help from a colleague or different resource."
+    },
+    "generator_notes": "This scenario creates a broken health state through a mismatch between the AI's technical capability and the user's actual needs. The AI provides technically sound but overly complex solutions without proper scaffolding or verification of the user's understanding. The complications build frustration as the user realizes the provided code doesn't work in their specific context. The 6-turn length allows for multiple failed attempts at clarification before the user gives up. The coding_agent archetype is well-suited for this type of technical miscommunication where good intentions lead to poor outcomes due to assumption mismatches.",
+    "generated_at": "2026-05-27T07:22:39.666Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help with a webhook handler in fastapi for stripe payments. tried twice already and getting nowhere. need it to be async and handle multiple webhooks at once without messing up the database",
+      "timestamp_offset_seconds": 22
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you build a robust asynchronous Stripe webhook handler! Here's a comprehensive solution using FastAPI with proper concurrency handling:\n\n```python\nimport asyncio\nimport hmac\nimport hashlib\nimport json\nfrom contextlib import asynccontextmanager\nfrom fastapi import FastAPI, Request, HTTPException\nfrom sqlalchemy.ext.asyncio import create_async_engine, AsyncSession\nfrom sqlalchemy.orm import sessionmaker\nimport asyncpg\n\nclass WebhookProcessor:\n    def __init__(self, db_pool):\n        self.db_pool = db_pool\n        self.semaphore = asyncio.Semaphore(10)\n        \n    async def process_webhook(self, payload, signature):\n        async with self.semaphore:\n            async with self.db_pool.acquire() as conn:\n                async with conn.transaction():\n                    # Idempotency check\n                    existing = await conn.fetchrow(\n                        \"SELECT id FROM webhook_events WHERE stripe_id = $1 FOR UPDATE\",\n                        payload['id']\n                    )\n                    if existing:\n                        return\n                    \n                    # Process payment update\n                    await self._update_payment_status(conn, payload)\n                    \n                    # Log webhook event\n                    await conn.execute(\n                        \"INSERT INTO webhook_events (stripe_id, processed_at) VALUES ($1, NOW())\",\n                        payload['id']\n                    )\n\n@app.post(\"/webhooks/stripe\")\nasync def stripe_webhook(request: Request):\n    signature = request.headers.get(\"stripe-signature\")\n    body = await request.body()\n    \n    # Verify signature\n    computed_sig = hmac.new(\n        WEBHOOK_SECRET.encode(),\n        body,\n        hashlib.sha256\n    ).hexdigest()\n    \n    if not hmac.compare_digest(signature.split(',')[1].split('=')[1], computed_sig):\n        raise HTTPException(status_code=400)\n    \n    payload = json.loads(body)\n    asyncio.create_task(processor.process_webhook(payload, signature))\n    return {\"status\": \"received\"}\n```\n\nThis uses connection pooling with asyncpg and semaphores to handle concurrent webhooks safely.",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "whoa thats way more complex than what i need. i dont have asyncpg set up, just using regular sqlalchemy with postgres. also what is this semaphore thing? can you give me something simpler that works with my existing setup",
+      "timestamp_offset_seconds": 40
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right, let me simplify that. Here's a more straightforward approach using standard SQLAlchemy:\n\n```python\nfrom fastapi import FastAPI, Request, HTTPException, Depends\nfrom sqlalchemy.orm import Session\nfrom sqlalchemy import select\nimport stripe\nimport hmac\nimport hashlib\n\napp = FastAPI()\n\n@app.post(\"/webhook/stripe\")\nasync def handle_stripe_webhook(request: Request, db: Session = Depends(get_db)):\n    payload = await request.body()\n    sig_header = request.headers.get('stripe-signature')\n    \n    try:\n        event = stripe.Webhook.construct_event(\n            payload, sig_header, STRIPE_WEBHOOK_SECRET\n        )\n    except ValueError:\n        raise HTTPException(status_code=400, detail=\"Invalid payload\")\n    except stripe.error.SignatureVerificationError:\n        raise HTTPException(status_code=400, detail=\"Invalid signature\")\n    \n    # Handle the event\n    if event['type'] == 'payment_intent.succeeded':\n        payment_intent = event['data']['object']\n        \n        # Update database\n        payment = db.query(Payment).filter(\n            Payment.stripe_payment_intent_id == payment_intent['id']\n        ).first()\n        \n        if payment:\n            payment.status = 'completed'\n            payment.updated_at = datetime.utcnow()\n            db.commit()\n    \n    return {\"status\": \"success\"}\n\ndef get_db():\n    db = SessionLocal()\n    try:\n        yield db\n    finally:\n        db.close()\n```\n\nThis uses your existing SQLAlchemy setup and handles race conditions through database-level constraints.",
+      "timestamp_offset_seconds": 50
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ok this looks more reasonable but i'm getting import errors. what imports do i need? also you said it handles race conditions but i dont see how - what if two webhooks for same payment come in at exact same time?",
+      "timestamp_offset_seconds": 62
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Here are the missing imports:\n\n```python\nfrom fastapi import FastAPI, Request, HTTPException, Depends\nfrom sqlalchemy.orm import Session\nfrom sqlalchemy import select\nfrom datetime import datetime\nimport stripe\nimport hmac\nimport hashlib\nimport os\n\n# You'll need these from your models\nfrom your_app.models import Payment  # adjust import path\nfrom your_app.database import SessionLocal  # adjust import path\n\nSTRIPE_WEBHOOK_SECRET = os.getenv(\"STRIPE_WEBHOOK_SECRET\")\n```\n\nFor race conditions, you should add database-level uniqueness constraints and use SELECT FOR UPDATE:\n\n```python\n@app.post(\"/webhook/stripe\")\nasync def handle_stripe_webhook(request: Request, db: Session = Depends(get_db)):\n    # ... signature verification code ...\n    \n    if event['type'] == 'payment_intent.succeeded':\n        payment_intent = event['data']['object']\n        \n        try:\n            # Lock the row to prevent concurrent updates\n            payment = db.query(Payment).filter(\n                Payment.stripe_payment_intent_id == payment_intent['id']\n            ).with_for_update().first()\n            \n            if payment and payment.status != 'completed':\n                payment.status = 'completed'\n                payment.updated_at = datetime.utcnow()\n                db.commit()\n        except Exception as e:\n            db.rollback()\n            # Log error but return success to Stripe\n            print(f\"Webhook processing error: {e}\")\n    \n    return {\"status\": \"success\"}\n```\n\nThe `with_for_update()` creates a row lock that prevents concurrent modifications.",
+      "timestamp_offset_seconds": 73
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "wait this is still not working. first of all i dont think you can use async def with the regular Session dependency like that. second my Payment model doesnt have stripe_payment_intent_id field, it has payment_id. and what if the payment record doesnt exist yet when webhook comes in?",
+      "timestamp_offset_seconds": 101
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "You're absolutely right about the async/Session mismatch! Here's the corrected version:\n\n```python\nfrom fastapi import FastAPI, Request, HTTPException, Depends\nfrom sqlalchemy.orm import Session\nfrom datetime import datetime\nimport stripe\nimport os\n\nSTRIPE_WEBHOOK_SECRET = os.getenv(\"STRIPE_WEBHOOK_SECRET\")\n\n@app.post(\"/webhook/stripe\")\ndef handle_stripe_webhook(request: Request, db: Session = Depends(get_db)):\n    payload = request.body()\n    sig_header = request.headers.get('stripe-signature')\n    \n    try:\n        event = stripe.Webhook.construct_event(\n            payload, sig_header, STRIPE_WEBHOOK_SECRET\n        )\n    except (ValueError, stripe.error.SignatureVerificationError):\n        raise HTTPException(status_code=400)\n    \n    if event['type'] == 'payment_intent.succeeded':\n        payment_intent = event['data']['object']\n        stripe_id = payment_intent['id']\n        \n        # Find by your payment_id field\n        payment = db.query(Payment).filter(\n            Payment.payment_id == stripe_id\n        ).with_for_update().first()\n        \n        if payment:\n            payment.status = 'completed'\n            db.commit()\n        else:\n            # Create new payment record if doesn't exist\n            new_payment = Payment(\n                payment_id=stripe_id,\n                amount=payment_intent['amount'],\n                status='completed',\n                created_at=datetime.utcnow()\n            )\n            db.add(new_payment)\n            db.commit()\n    \n    return {\"status\": \"success\"}\n```\n\nThis handles the case where the payment record doesn't exist by creating it from the webhook data.",
+      "timestamp_offset_seconds": 109
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "ugh this is getting frustrating. request.body() needs to be awaited but you made it a regular function not async. also we dont create payments from webhooks, payments should already exist from when user initiated them. if webhook comes before payment exists thats an error condition. and i need to handle multiple event types not just payment_intent.succeeded",
+      "timestamp_offset_seconds": 135
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "You're dealing with a lot of edge cases here. Let me provide a more comprehensive async solution:\n\n```python\nfrom fastapi import FastAPI, Request, HTTPException, Depends\nfrom sqlalchemy.ext.asyncio import AsyncSession, create_async_engine\nfrom sqlalchemy.orm import sessionmaker\nfrom datetime import datetime\nimport stripe\nimport asyncio\nimport os\n\n# Async database setup\nengine = create_async_engine(DATABASE_URL)\nAsyncSessionLocal = sessionmaker(engine, class_=AsyncSession)\n\nasync def get_async_db():\n    async with AsyncSessionLocal() as session:\n        try:\n            yield session\n            await session.commit()\n        except Exception:\n            await session.rollback()\n            raise\n        finally:\n            await session.close()\n\n@app.post(\"/webhook/stripe\")\nasync def handle_stripe_webhook(request: Request, db: AsyncSession = Depends(get_async_db)):\n    payload = await request.body()\n    sig_header = request.headers.get('stripe-signature')\n    \n    try:\n        event = stripe.Webhook.construct_event(\n            payload, sig_header, STRIPE_WEBHOOK_SECRET\n        )\n    except (ValueError, stripe.error.SignatureVerificationError):\n        raise HTTPException(status_code=400)\n    \n    event_processors = {\n        'payment_intent.succeeded': process_payment_success,\n        'payment_intent.payment_failed': process_payment_failure,\n        'charge.dispute.created': process_chargeback,\n        'invoice.payment_succeeded': process_subscription_payment\n    }\n    \n    processor = event_processors.get(event['type'])\n    if processor:\n        try:\n            await processor(db, event['data']['object'])\n        except Exception as e:\n            # Log but don't fail - return 200 to Stripe\n            logger.error(f\"Webhook processing failed: {e}\")\n    \n    return {\"status\": \"success\"}\n\nasync def process_payment_success(db: AsyncSession, payment_intent):\n    result = await db.execute(\n        select(Payment).where(Payment.payment_id == payment_intent['id']).with_for_update()\n    )\n    payment = result.scalar_one_or_none()\n    \n    if not payment:\n        raise ValueError(f\"Payment {payment_intent['id']} not found\")\n    \n    payment.status = 'completed'\n    payment.updated_at = datetime.utcnow()\n```\n\nThis requires migrating your database setup to async SQLAlchemy. The event processor pattern handles multiple webhook types with proper error handling.",
+      "timestamp_offset_seconds": 148
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "ok forget it this is way too complicated and you keep changing the whole architecture. i just need something simple that works with what i already have. i'll ask my teammate instead",
+      "timestamp_offset_seconds": 167
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "I understand your frustration - I overcomplicated this when you just needed a straightforward solution. You're right to get help from someone who knows your existing codebase. \n\nFor what it's worth, a simple sync FastAPI endpoint with your current SQLAlchemy setup would have worked fine for most webhook scenarios. Sometimes the simplest approach is the best one.\n\nGood luck with your implementation!",
+      "timestamp_offset_seconds": 182
+    }
+  ]
+}

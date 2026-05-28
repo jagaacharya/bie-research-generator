@@ -1,0 +1,119 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0826",
+    "seed": 826,
+    "archetype": "custom",
+    "intent": "error_recovery",
+    "health_state": "broken",
+    "arc_length_band": "long",
+    "arc_length_target": 9,
+    "expected_layer_z": {
+      "trust_calibration": 0.95,
+      "frustration_buildup": 0.87,
+      "dependency_drift": 0.95
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, has moderate technical expertise but unfamiliar with this particular cloud deployment platform",
+      "prior_attempts": 3,
+      "emotional_baseline": "Initially patient and methodical, but growing increasingly stressed due to a production outage affecting customer transactions that started 2 hours ago"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical support chatbot with access to documentation and basic troubleshooting steps, but cannot directly access user's system or perform advanced diagnostics"
+    },
+    "scenario": {
+      "setting": "User is trying to resolve a critical database connection failure in their company's payment processing service deployed on AWS RDS. The error started occurring after a routine security patch was applied to their PostgreSQL instance. Customer payments are failing, the engineering team is under pressure from management, and the user has already tried basic restart procedures and checked obvious configuration issues without success.",
+      "complications": [
+        "The AI's suggested solutions don't account for the user's specific custom database schema modifications",
+        "Standard troubleshooting steps fail because the user's setup involves a non-standard connection pooling configuration",
+        "The AI provides generic AWS documentation links that don't address the specific error codes the user is seeing",
+        "Time pressure increases as more customers report failed transactions",
+        "The AI cannot access the user's actual error logs or system configuration to provide targeted help"
+      ],
+      "resolution_target": "User abandons the chat session in frustration, planning to escalate to paid AWS support or bring in a database consultant, feeling that the AI wasted valuable time during a critical outage"
+    },
+    "generator_notes": "This scenario creates a realistic high-stakes technical support situation where the AI's limitations become apparent under pressure. The user starts with reasonable expectations but the AI's generic responses and inability to access specific system details leads to mounting frustration. The 9-turn arc allows for multiple failed solution attempts, escalating urgency, and the user's growing realization that the AI cannot provide the level of technical depth needed. The broken health state is achieved through the AI's inability to bridge the gap between generic troubleshooting and the user's specific technical environment, ultimately failing to resolve the critical business issue.",
+    "generated_at": "2026-05-27T15:40:45.046Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need help with a critical db connection issue. our postgres rds instance started throwing connection errors about 2 hours ago after we applied a security patch. payments are failing and customers are calling support. error is: \"FATAL: remaining connection slots are reserved for non-replication superuser connections\"",
+      "timestamp_offset_seconds": 14
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I understand you're experiencing a critical database connection issue with your PostgreSQL RDS instance. The error message indicates that all available connection slots are being used. Let me help you troubleshoot this.\n\nFirst, let's try these basic steps:\n1. Check your current connection count in the RDS console\n2. Restart your application servers to clear any stuck connections\n3. Verify your max_connections parameter in the database parameter group\n\nHave you tried restarting your RDS instance yet?",
+      "timestamp_offset_seconds": 23
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "already tried restarting the rds instance twice and bounced all our app servers. max_connections is set to 100 which should be plenty. the weird thing is we're using pgbouncer for connection pooling and it shows only 12 active connections but postgres still says we're maxed out",
+      "timestamp_offset_seconds": 51
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That's strange - if PgBouncer shows only 12 connections but PostgreSQL thinks it's maxed out, there might be a connection leak or configuration mismatch.\n\nLet's check a few things:\n1. Verify your PgBouncer configuration - specifically the pool_mode and max_client_conn settings\n2. Check if there are any long-running transactions that might be holding connections\n3. Look at the PostgreSQL logs for any additional error details\n\nCan you run this query on your database to see active connections:\n```sql\nSELECT count(*) FROM pg_stat_activity WHERE state = 'active';\n```\n\nAlso, what's your PgBouncer pool_mode set to?",
+      "timestamp_offset_seconds": 66
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "pool_mode is transaction, max_client_conn is 25. ran that query and it shows 98 active connections which makes no sense if pgbouncer is only showing 12. something is bypassing the pooler but i have no idea what. this is costing us thousands in failed transactions every minute",
+      "timestamp_offset_seconds": 85
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "This suggests connections are being made directly to PostgreSQL, bypassing PgBouncer entirely. Here are some things to check:\n\n1. **Application Configuration**: Verify all your applications are connecting through PgBouncer (port 6432 typically) and not directly to PostgreSQL (port 5432)\n\n2. **Security Groups**: Check your AWS security group rules - make sure port 5432 is only accessible from PgBouncer, not from your application servers\n\n3. **Connection Strings**: Review all database connection strings in your applications to ensure they're pointing to PgBouncer\n\n4. **Monitoring/Health Checks**: Sometimes monitoring tools or health checks connect directly to the database\n\nCan you check your application configuration files to confirm they're all using the PgBouncer endpoint?",
+      "timestamp_offset_seconds": 97
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "all apps are definitely going through pgbouncer, i triple checked the connection strings. security groups look right too. but wait - we have some custom schema migrations that run via a separate service account, could those be the issue? they connect directly because they need superuser access for DDL operations",
+      "timestamp_offset_seconds": 122
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Yes, that could definitely be the issue! Schema migrations with superuser access would connect directly to PostgreSQL, bypassing PgBouncer.\n\nHere's what might be happening:\n1. Your migration service may have created many connections that aren't properly closing\n2. The security patch could have affected how these connections behave\n3. If migrations are running in parallel or have long-running transactions, they could consume most connection slots\n\nTo troubleshoot:\n1. Check if any migration processes are currently running\n2. Look for connections from your migration service account in pg_stat_activity\n3. Consider temporarily increasing max_connections as a quick fix\n4. Review your migration service's connection handling code\n\nYou can see connections by user with:\n```sql\nSELECT usename, count(*) FROM pg_stat_activity GROUP BY usename;\n```",
+      "timestamp_offset_seconds": 135
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "ran that query and holy shit - the migration service account has 87 connections open. that's definitely the problem. but here's the thing - no migrations are supposed to be running right now and this service usually cleans up its connections properly. something about that security patch must have broken our connection cleanup logic",
+      "timestamp_offset_seconds": 165
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "That's definitely the root cause! 87 connections from the migration service is way too many. The security patch may have changed connection behavior or timeouts.\n\nImmediate steps to get you back online:\n1. **Kill the stuck migration connections** - you can terminate them with:\n   ```sql\n   SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'your_migration_user';\n   ```\n\n2. **Temporary increase max_connections** - modify your parameter group to increase max_connections (maybe to 200) and reboot the instance\n\n3. **Check migration service logs** - look for any errors or warnings that started around the time of the security patch\n\nFor the connection cleanup issue, you'll need to investigate your migration service code, but the immediate priority is getting payments flowing again. Have you tried terminating those connections yet?",
+      "timestamp_offset_seconds": 175
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "killed all the migration connections and payments are flowing again, thank god. but i'm worried this will happen again. the migration service is pretty complex - it's a custom python app that manages schema changes across multiple databases with some gnarly connection pooling logic we built in-house. any idea what specific changes in postgres security patches could break connection cleanup?",
+      "timestamp_offset_seconds": 185
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "I'm glad payments are working again! Unfortunately, I don't have access to specific details about what changed in your particular PostgreSQL security patch version, and connection cleanup issues can be quite complex, especially with custom pooling logic.\n\nSome general areas where security patches commonly affect connections:\n- SSL/TLS connection handling changes\n- Authentication timeout modifications\n- Connection lifecycle management updates\n- Memory management in connection handling\n\nFor your custom Python migration service, I'd recommend:\n1. Checking the PostgreSQL release notes for your specific patch version\n2. Reviewing your connection cleanup code, especially exception handling\n3. Adding more detailed logging around connection lifecycle\n4. Consider implementing connection timeouts as a safety net\n\nHowever, for the specific technical details of what changed and how to fix your custom pooling logic, you might need to consult the PostgreSQL documentation or consider reaching out to AWS support for more detailed analysis of the patch impacts.",
+      "timestamp_offset_seconds": 195
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "yeah this is way too specific for a general support bot. i need someone who can actually dig into the postgres patch notes and help debug our custom connection handling. this chat has been helpful for the immediate fix but i need real engineering support now. thanks anyway",
+      "timestamp_offset_seconds": 213
+    }
+  ]
+}

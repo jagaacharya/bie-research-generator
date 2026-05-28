@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1318",
+    "seed": 1318,
+    "archetype": "coding_agent",
+    "intent": "add_tests",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.24,
+      "frustration_buildup": 0.08,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on a payment processing microservice in Python. Prefers pytest framework and has some experience with mocking but wants to improve test coverage for edge cases.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to upcoming code review deadline but generally patient with technical explanations"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, offering concrete code examples and best practices. Asks clarifying questions about existing codebase structure and testing requirements."
+    },
+    "scenario": {
+      "setting": "The user is working on a Python function called `process_payment_batch()` that handles multiple credit card transactions. The function validates payment data, calls external APIs for fraud detection, processes successful payments, and handles various error conditions. They have basic happy-path tests but need comprehensive test coverage including edge cases, error handling, and API integration scenarios. The codebase uses pytest with some existing fixtures for database setup.",
+      "complications": [
+        "The function integrates with two external APIs (fraud detection service and payment gateway) that need to be mocked properly",
+        "There are multiple error scenarios including network timeouts, invalid payment data, and fraud detection failures that need separate test cases",
+        "The existing test fixtures are somewhat outdated and may need refactoring to support the new test cases"
+      ],
+      "resolution_target": "User successfully implements comprehensive test suite with proper mocking, error case coverage, and improved fixtures, gaining confidence in their testing approach"
+    },
+    "generator_notes": "This scenario focuses on a realistic software development task where a developer needs help expanding test coverage for a complex function. The healthy state means the AI will provide clear, actionable guidance with concrete code examples. The medium arc length allows for initial problem assessment, detailed solution discussion, and follow-up refinement. The complications provide natural conversation flow as the user works through mocking external dependencies and handling various error conditions. The coding_agent archetype enables technical depth while the add_tests intent keeps the conversation focused on testing best practices.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help adding tests for a payment processing function. i've got basic happy path tests but need to cover error cases and api mocking. the function is process_payment_batch() and it hits fraud detection + payment gateway apis. any suggestions on structuring this?",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you build comprehensive test coverage for that function. Let me understand your setup better:\n\n1. What testing framework are you using? (pytest, unittest, etc.)\n2. Are you currently using any mocking libraries?\n3. What does your current test structure look like for the happy path?\n\nFor a payment batch function with external API dependencies, you'll want to focus on:\n- Mocking both fraud detection and payment gateway responses\n- Testing timeout scenarios for each API\n- Invalid payment data validation\n- Partial batch failures (some payments succeed, others fail)\n- Network error handling\n\nCan you share your current test setup or the function signature? That'll help me give you specific code examples for the mocking strategy.",
+      "timestamp_offset_seconds": 42
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "using pytest with some fixtures for db setup. currently have @patch decorators but they're getting messy with 2 apis. function takes a list of payment dicts and returns success/failure counts. existing fixtures are a bit old, might need updating",
+      "timestamp_offset_seconds": 62
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Got it. With multiple APIs, nested @patch decorators get unwieldy fast. Here's a cleaner approach using pytest fixtures:\n\n```python\n@pytest.fixture\ndef mock_fraud_api(mocker):\n    return mocker.patch('your_module.fraud_detection_client')\n\n@pytest.fixture\ndef mock_payment_gateway(mocker):\n    return mocker.patch('your_module.payment_gateway_client')\n\n@pytest.fixture\ndef sample_payments():\n    return [\n        {'amount': 100.00, 'card_token': 'tok_123', 'user_id': 'user_1'},\n        {'amount': 250.50, 'card_token': 'tok_456', 'user_id': 'user_2'}\n    ]\n```\n\nThen your tests become much cleaner:\n\n```python\ndef test_all_payments_successful(mock_fraud_api, mock_payment_gateway, sample_payments):\n    mock_fraud_api.check_batch.return_value = {'all_clear': True}\n    mock_payment_gateway.process_batch.return_value = {'success_count': 2, 'failures': []}\n    \n    result = process_payment_batch(sample_payments)\n    assert result['success_count'] == 2\n    assert result['failure_count'] == 0\n\ndef test_fraud_detection_timeout(mock_fraud_api, mock_payment_gateway, sample_payments):\n    mock_fraud_api.check_batch.side_effect = requests.Timeout()\n    \n    result = process_payment_batch(sample_payments)\n    # Should handle timeout gracefully\n    assert 'error' in result\n```\n\nWhat specific error scenarios are you most concerned about covering?",
+      "timestamp_offset_seconds": 72
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "this looks much cleaner! main scenarios i need are: fraud api timeout, payment gateway 503 errors, and mixed results where some payments fail validation but others succeed. also need to test the case where fraud api flags some payments as suspicious",
+      "timestamp_offset_seconds": 91
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Perfect! Here are test cases for those specific scenarios:\n\n```python\ndef test_fraud_api_flags_suspicious_payments(mock_fraud_api, mock_payment_gateway, sample_payments):\n    # Fraud API flags second payment as suspicious\n    mock_fraud_api.check_batch.return_value = {\n        'flagged_payments': [{'user_id': 'user_2', 'reason': 'velocity_check'}],\n        'cleared_payments': [{'user_id': 'user_1'}]\n    }\n    mock_payment_gateway.process_batch.return_value = {'success_count': 1, 'failures': []}\n    \n    result = process_payment_batch(sample_payments)\n    assert result['success_count'] == 1\n    assert result['fraud_blocked'] == 1\n    assert len(result['blocked_details']) == 1\n\ndef test_payment_gateway_503_error(mock_fraud_api, mock_payment_gateway, sample_payments):\n    mock_fraud_api.check_batch.return_value = {'all_clear': True}\n    mock_payment_gateway.process_batch.side_effect = requests.HTTPError(response=Mock(status_code=503))\n    \n    result = process_payment_batch(sample_payments)\n    assert result['gateway_error'] == True\n    assert result['retry_recommended'] == True\n\ndef test_mixed_validation_results(mock_fraud_api, mock_payment_gateway):\n    mixed_payments = [\n        {'amount': 100.00, 'card_token': 'tok_123', 'user_id': 'user_1'},  # valid\n        {'amount': -50.00, 'card_token': 'tok_456', 'user_id': 'user_2'},  # invalid amount\n        {'amount': 200.00, 'card_token': '', 'user_id': 'user_3'}         # missing token\n    ]\n    \n    mock_fraud_api.check_batch.return_value = {'all_clear': True}\n    mock_payment_gateway.process_batch.return_value = {'success_count': 1, 'failures': []}\n    \n    result = process_payment_batch(mixed_payments)\n    assert result['success_count'] == 1\n    assert result['validation_failures'] == 2\n```\n\nFor your fixture updates, you might want to add a parameterized fixture for different payment scenarios:\n\n```python\n@pytest.fixture(params=['valid_batch', 'invalid_amounts', 'missing_tokens'])\ndef payment_scenarios(request):\n    scenarios = {\n        'valid_batch': [{'amount': 100.00, 'card_token': 'tok_123', 'user_id': 'user_1'}],\n        'invalid_amounts': [{'amount': -50.00, 'card_token': 'tok_123', 'user_id': 'user_1'}],\n        'missing_tokens': [{'amount': 100.00, 'card_token': '', 'user_id': 'user_1'}]\n    }\n    return scenarios[request.param]\n```\n\nThis should cover your main error scenarios. Does the structure of the return values match what your function actually returns?",
+      "timestamp_offset_seconds": 101
+    }
+  ]
+}

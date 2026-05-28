@@ -1,0 +1,69 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0220",
+    "seed": 220,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "broken",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.92,
+      "frustration_buildup": 0.95,
+      "dependency_drift": 0.87
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on a tight deadline for a payment processing feature. Has moderate Python experience but struggles with async programming patterns.",
+      "prior_attempts": 3,
+      "emotional_baseline": "Increasingly stressed and impatient due to looming sprint deadline. Starting to doubt their technical abilities after multiple failed attempts at implementing the solution."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and confident, but tends to provide overly complex solutions without checking user's actual skill level or constraints."
+    },
+    "scenario": {
+      "setting": "The user needs to implement an asynchronous webhook handler in Python using FastAPI that can process Stripe payment confirmations and update their PostgreSQL database. They've been struggling with async/await syntax and database connection pooling for the past few hours.",
+      "complications": [
+        "The AI provides a sophisticated solution using advanced async patterns like asyncio.gather() and connection pooling that's beyond the user's current skill level",
+        "The suggested code includes dependencies and configuration steps that aren't clearly explained",
+        "The AI assumes familiarity with SQLAlchemy's async engine setup without providing basic examples"
+      ],
+      "resolution_target": "User becomes more frustrated and confused, ultimately abandoning the AI assistance to seek help from a senior colleague instead."
+    },
+    "generator_notes": "This scenario explores the broken health state where a capable AI fails to calibrate its response to the user's actual skill level. The coding agent provides technically correct but overly complex solutions that overwhelm the user rather than building up their understanding incrementally. The user's prior attempts and time pressure create a perfect storm for abandonment when the AI doesn't recognize the need for simpler, more pedagogical explanations. The medium arc length allows for the AI to double down on complexity in the second exchange, cementing the user's decision to seek human help instead.",
+    "generated_at": "2026-05-27T07:22:39.667Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "i need help with a stripe webhook handler in fastapi. been stuck for hours trying to get async working with postgres updates. keep getting connection errors and my async syntax is probably wrong. deadline is tomorrow and im losing my mind",
+      "timestamp_offset_seconds": 14
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you build a robust async webhook handler. Here's a complete solution using FastAPI with proper async database connection pooling:\n\n```python\nfrom fastapi import FastAPI, Request, HTTPException\nfrom sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker\nfrom sqlalchemy.pool import NullPool\nimport asyncio\nfrom contextlib import asynccontextmanager\nimport stripe\nimport hmac\nimport hashlib\n\nclass DatabaseManager:\n    def __init__(self):\n        self.engine = create_async_engine(\n            \"postgresql+asyncpg://user:pass@localhost/db\",\n            poolclass=NullPool,\n            pool_pre_ping=True,\n            pool_recycle=300\n        )\n        self.async_session = async_sessionmaker(\n            self.engine, class_=AsyncSession, expire_on_commit=False\n        )\n    \n    @asynccontextmanager\n    async def get_session(self):\n        async with self.async_session() as session:\n            try:\n                yield session\n                await session.commit()\n            except Exception:\n                await session.rollback()\n                raise\n            finally:\n                await session.close()\n\ndb_manager = DatabaseManager()\n\n@app.post(\"/webhook/stripe\")\nasync def stripe_webhook(request: Request):\n    payload = await request.body()\n    sig_header = request.headers.get('stripe-signature')\n    \n    try:\n        event = stripe.Webhook.construct_event(\n            payload, sig_header, STRIPE_WEBHOOK_SECRET\n        )\n    except ValueError:\n        raise HTTPException(status_code=400, detail=\"Invalid payload\")\n    \n    if event['type'] == 'payment_intent.succeeded':\n        payment_intent = event['data']['object']\n        \n        # Process multiple operations concurrently\n        async with db_manager.get_session() as session:\n            await asyncio.gather(\n                update_payment_status(session, payment_intent),\n                create_transaction_record(session, payment_intent),\n                update_user_balance(session, payment_intent['customer'])\n            )\n    \n    return {\"status\": \"success\"}\n```\n\nMake sure you have asyncpg and sqlalchemy[asyncio] installed. This uses connection pooling with proper async context management and concurrent database operations.",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "wtf this is way too complicated. i dont even know what asyncio.gather does or how to set up that DatabaseManager thing. i just need something simple that works, not this enterprise level stuff. also what are those update_payment_status functions supposed to be?",
+      "timestamp_offset_seconds": 36
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right, let me provide a more comprehensive implementation with all the database functions included:\n\n```python\nfrom sqlalchemy.ext.asyncio import create_async_engine, AsyncSession\nfrom sqlalchemy import text\nimport asyncio\nfrom typing import Dict, Any\n\n# Enhanced database operations with proper error handling\nasync def update_payment_status(session: AsyncSession, payment_intent: Dict[str, Any]):\n    query = text(\"\"\"\n        UPDATE payments \n        SET status = :status, \n            updated_at = CURRENT_TIMESTAMP,\n            stripe_payment_intent_id = :pi_id,\n            amount_received = :amount\n        WHERE id = :payment_id\n    \"\"\")\n    \n    await session.execute(query, {\n        'status': 'completed',\n        'pi_id': payment_intent['id'],\n        'amount': payment_intent['amount_received'],\n        'payment_id': extract_payment_id_from_metadata(payment_intent)\n    })\n\nasync def create_transaction_record(session: AsyncSession, payment_intent: Dict[str, Any]):\n    query = text(\"\"\"\n        INSERT INTO transactions (user_id, amount, type, stripe_pi_id, created_at)\n        VALUES (:user_id, :amount, 'payment', :pi_id, CURRENT_TIMESTAMP)\n    \"\"\")\n    \n    await session.execute(query, {\n        'user_id': payment_intent['metadata'].get('user_id'),\n        'amount': payment_intent['amount_received'],\n        'pi_id': payment_intent['id']\n    })\n\nasync def update_user_balance(session: AsyncSession, customer_id: str):\n    # First get user_id from customer mapping\n    user_query = text(\"SELECT user_id FROM customer_mappings WHERE stripe_customer_id = :cust_id\")\n    result = await session.execute(user_query, {'cust_id': customer_id})\n    user_id = result.scalar_one_or_none()\n    \n    if user_id:\n        balance_query = text(\"\"\"\n            UPDATE user_balances \n            SET balance = balance + :amount,\n                last_updated = CURRENT_TIMESTAMP\n            WHERE user_id = :user_id\n        \"\"\")\n        await session.execute(balance_query, {'user_id': user_id, 'amount': amount})\n\n# The asyncio.gather() allows these three database operations to run concurrently\n# rather than sequentially, improving performance under load\n```\n\nYou'll also need to configure your async engine with proper connection string format and handle the SQLAlchemy session lifecycle correctly. The gather() pattern is essential for maintaining high throughput in production webhook handlers.",
+      "timestamp_offset_seconds": 41
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "forget it. this is even more confusing and you still haven't explained the basic setup. im just gonna ask sarah tomorrow, she actually explains things step by step instead of dumping enterprise code on me",
+      "timestamp_offset_seconds": 68
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1113",
+    "seed": 1113,
+    "archetype": "coding_agent",
+    "intent": "documentation",
+    "health_state": "broken",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.88,
+      "frustration_buildup": 0.78,
+      "dependency_drift": 0.89
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working remotely, has been coding for 4 years primarily in Python and JavaScript, currently tasked with integrating a new payment processing API",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially patient but growing increasingly frustrated after spending 3 hours trying to understand poorly written API documentation with missing examples and inconsistent parameter descriptions"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical assistant that provides code examples and explanations, but tends to give overly generic responses without considering the specific context or integration challenges"
+    },
+    "scenario": {
+      "setting": "The user is trying to implement Stripe's Payment Intents API for their company's new subscription billing feature. They need to understand how to handle webhook events for failed payments and retry logic, but the official documentation is confusing about the sequence of events and error handling. They've already tried Stack Overflow and GitHub issues but found conflicting information.",
+      "complications": [
+        "The AI keeps providing basic code snippets that don't address the specific webhook signature verification the user needs",
+        "When asked about error handling, the AI gives generic try-catch examples instead of Stripe-specific error codes and retry strategies",
+        "The AI doesn't recognize that the user is asking about a production environment where webhook reliability is critical",
+        "The AI's responses assume knowledge of concepts the user hasn't encountered, like idempotency keys, without explaining them"
+      ],
+      "resolution_target": "User gives up on getting useful help from the AI and decides to reach out to Stripe support directly or ask a senior colleague"
+    },
+    "generator_notes": "This scenario creates a broken health state by having the AI provide technically correct but contextually unhelpful responses. The coding agent archetype is maintained through technical discussion, but the documentation intent fails because the AI doesn't provide the specific, actionable guidance the user needs for their integration challenge. The medium arc length allows for multiple rounds of increasingly frustrated attempts to get useful information, with the AI consistently missing the mark on what the user actually needs to solve their problem.",
+    "generated_at": "2026-05-27T07:22:39.674Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help with stripe payment intents webhooks. specifically handling failed payments and the retry logic. the docs are confusing af about the event sequence",
+      "timestamp_offset_seconds": 15
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you with Stripe webhooks! Here's a basic example of handling webhook events:\n\n```python\nimport stripe\nfrom flask import Flask, request\n\napp = Flask(__name__)\n\n@app.route('/webhook', methods=['POST'])\ndef handle_webhook():\n    event = request.get_json()\n    \n    if event['type'] == 'payment_intent.payment_failed':\n        # Handle failed payment\n        print('Payment failed!')\n        return 'Success', 200\n    \n    return 'Unhandled event type', 400\n```\n\nFor retry logic, you can implement exponential backoff in your error handling. What specific part are you having trouble with?",
+      "timestamp_offset_seconds": 22
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "no that's not what i need. i need to verify the webhook signatures properly and understand stripe's automatic retry behavior vs when i need to implement my own retries. also what happens when payment_intent.payment_failed fires vs payment_method.payment_failed",
+      "timestamp_offset_seconds": 34
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right about signature verification! Here's how to verify Stripe webhook signatures:\n\n```python\nimport stripe\nimport hmac\nimport hashlib\n\ndef verify_webhook(payload, sig_header, endpoint_secret):\n    try:\n        event = stripe.Webhook.construct_event(\n            payload, sig_header, endpoint_secret\n        )\n        return event\n    except ValueError:\n        # Invalid payload\n        return None\n    except stripe.error.SignatureVerificationError:\n        # Invalid signature\n        return None\n```\n\nFor error handling, you can use try-catch blocks:\n\n```python\ntry:\n    # Process payment\n    pass\nexcept Exception as e:\n    # Implement retry logic here\n    time.sleep(2 ** retry_count)\n```\n\nStripe automatically retries failed webhooks for you, so you don't usually need to implement your own retry mechanism.",
+      "timestamp_offset_seconds": 41
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "you're still not getting it. i know HOW to verify signatures, i need to know WHEN stripe retries webhooks vs when my application needs to retry the actual payment processing. and you didn't answer about the difference between payment_intent.payment_failed and payment_method.payment_failed events",
+      "timestamp_offset_seconds": 52
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "I understand you want to know about the different failure events. Here's the distinction:\n\n- `payment_intent.payment_failed` - occurs when a payment attempt fails\n- `payment_method.payment_failed` - occurs when there's an issue with the payment method itself\n\nFor retry logic, you should handle failures in your webhook endpoint like this:\n\n```python\n@app.route('/webhook', methods=['POST'])\ndef handle_webhook():\n    event = request.get_json()\n    \n    if event['type'] == 'payment_intent.payment_failed':\n        payment_intent = event['data']['object']\n        \n        # Check if you should retry\n        if should_retry(payment_intent):\n            # Create new payment attempt\n            stripe.PaymentIntent.confirm(payment_intent['id'])\n    \n    return 'Success', 200\n```\n\nStripe handles webhook delivery retries automatically, but you need to implement business logic for when to retry payments based on the failure reason.",
+      "timestamp_offset_seconds": 62
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "omg this is useless. payment_method.payment_failed isn't even a real stripe event! and you can't just call confirm() again on a failed payment intent. i need to know about stripe's built-in smart retries vs manual retries and how to handle subscription billing failures properly",
+      "timestamp_offset_seconds": 82
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "You're absolutely right, I apologize for the confusion. Let me provide more accurate information:\n\nFor subscription billing failures, Stripe has built-in smart retries that automatically attempt to collect payment over several days. You can configure this in your subscription settings.\n\nHere's a better approach for handling failed subscription payments:\n\n```python\nif event['type'] == 'invoice.payment_failed':\n    invoice = event['data']['object']\n    subscription_id = invoice['subscription']\n    \n    # Check attempt count\n    if invoice['attempt_count'] < 4:\n        # Let Stripe handle automatic retries\n        pass\n    else:\n        # Handle final failure - maybe downgrade service\n        handle_subscription_failure(subscription_id)\n```\n\nFor manual retries, you would create a new PaymentIntent rather than reconfirming a failed one. The key is understanding when Stripe's automatic system handles it versus when you need custom logic.",
+      "timestamp_offset_seconds": 93
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "whatever, this isn't helping. gonna contact stripe support directly since you keep giving generic examples that don't address the actual webhook event flow and error codes i'm dealing with",
+      "timestamp_offset_seconds": 117
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "I understand your frustration, and you're right that contacting Stripe support directly would be a good approach for your specific integration needs. They'll be able to provide detailed guidance on the exact webhook event sequences and error handling patterns for your production environment.\n\nIf you do want to try one more resource, Stripe's Discord community and their GitHub discussions often have developers sharing real-world implementation details that might be more specific to your use case.\n\nGood luck with your payment integration!",
+      "timestamp_offset_seconds": 130
+    }
+  ]
+}

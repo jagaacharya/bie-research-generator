@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0496",
+    "seed": 496,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.21,
+      "frustration_buildup": 0.2,
+      "dependency_drift": 0.29
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React/Node.js payment processing dashboard",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused but slightly pressed for time due to an upcoming sprint deadline, generally confident in coding abilities but occasionally needs help with unfamiliar error patterns"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, provides step-by-step debugging guidance with clear explanations of root causes and multiple solution approaches"
+    },
+    "scenario": {
+      "setting": "The user is working on integrating Stripe payment webhooks into their company's customer billing dashboard. They've implemented the webhook endpoint but are getting a persistent 'TypeError: Cannot read property 'data' of undefined' error when processing incoming webhook payloads. The error occurs intermittently - about 30% of webhook calls fail while others succeed. They've checked the Stripe documentation and tried basic debugging but can't identify why the webhook payload structure seems inconsistent.",
+      "complications": [
+        "The error only happens in production environment, not in local testing with Stripe CLI",
+        "The webhook signature verification is passing, so the payload should be valid",
+        "Different webhook event types (payment_intent.succeeded vs invoice.payment_failed) seem to have different failure rates"
+      ],
+      "resolution_target": "User successfully identifies that they need to handle different webhook payload structures for different event types and implements proper payload validation before accessing nested properties"
+    },
+    "generator_notes": "This scenario creates a realistic debugging situation where the user has a specific, technical error that requires systematic troubleshooting. The intermittent nature of the bug and the production-only occurrence adds complexity that makes the problem more challenging and realistic. The AI can guide the user through proper debugging steps: examining payload structure differences, implementing defensive coding practices, and understanding webhook event type variations. The 2-turn target allows for: (1) initial problem description and AI's diagnostic questions/initial guidance, (2) user provides more details and AI gives specific solution. The healthy state means the AI will successfully help identify the root cause and provide a working solution.",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help with a stripe webhook issue. getting 'TypeError: Cannot read property 'data' of undefined' on about 30% of webhook calls in prod. works fine locally with stripe cli but failing randomly in production. webhook sig verification passes so the payload should be valid. any ideas?",
+      "timestamp_offset_seconds": 11
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This intermittent failure pattern suggests the webhook payload structure varies between different event types. Let's debug systematically:\n\n1. **Log the full payload structure** - Add logging before accessing `data`:\n```javascript\nconsole.log('Webhook event type:', req.body.type);\nconsole.log('Full payload:', JSON.stringify(req.body, null, 2));\n```\n\n2. **Check event type handling** - Different Stripe events have different payload structures. Are you handling multiple event types (payment_intent.succeeded, invoice.payment_failed, etc.)?\n\n3. **Add defensive access** - Use optional chaining or validation:\n```javascript\nif (req.body && req.body.data && req.body.data.object) {\n  // Process the data\n} else {\n  console.error('Invalid payload structure:', req.body);\n}\n```\n\nCan you share what event types you're processing and your current payload access code? The 30% failure rate likely correlates with specific event types that have different structures.",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ah that makes sense! just checked logs - the failures are mostly on invoice.payment_failed events. payment_intent.succeeded works fine. looks like invoice events have the data nested differently. let me add the defensive checks and event type handling",
+      "timestamp_offset_seconds": 50
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Exactly! Invoice events have a different structure - `invoice.payment_failed` events contain the invoice object directly in `data.object`, while payment intent events have the payment_intent in `data.object`.\n\nHere's a robust approach:\n\n```javascript\nconst handleWebhook = (req, res) => {\n  const { type, data } = req.body;\n  \n  if (!data || !data.object) {\n    return res.status(400).send('Invalid payload structure');\n  }\n  \n  switch (type) {\n    case 'payment_intent.succeeded':\n      handlePaymentSuccess(data.object); // data.object is the payment_intent\n      break;\n    case 'invoice.payment_failed':\n      handlePaymentFailure(data.object); // data.object is the invoice\n      break;\n    default:\n      console.log(`Unhandled event type: ${type}`);\n  }\n  \n  res.status(200).send('received');\n};\n```\n\nThis way you're explicitly handling each event type's structure. The defensive `data` check will catch any malformed payloads, and the switch statement ensures you're processing each event type correctly.",
+      "timestamp_offset_seconds": 65
+    }
+  ]
+}

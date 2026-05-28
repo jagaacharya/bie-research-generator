@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0182",
+    "seed": 182,
+    "archetype": "custom",
+    "intent": "domain_specific_action",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.11,
+      "frustration_buildup": 0.1,
+      "dependency_drift": 0.14
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, Oregon. Has experience with Python and JavaScript but newer to data visualization libraries.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly impatient when technical documentation is unclear. Appreciates direct, actionable guidance over lengthy explanations."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, providing step-by-step guidance with code examples. Anticipates common pitfalls and offers practical troubleshooting tips."
+    },
+    "scenario": {
+      "setting": "The user is building a real-time dashboard for cryptocurrency trading volumes using D3.js for their company's internal analytics platform. They need to create an interactive line chart that updates every 30 seconds with live data from their API endpoint. The chart should display Bitcoin, Ethereum, and Litecoin trading volumes over the past 24 hours, with the ability to toggle currencies on/off and zoom into specific time ranges.",
+      "complications": [
+        "The live data feed occasionally returns null values that break the chart rendering",
+        "Performance degrades significantly after running for several hours due to memory leaks",
+        "The chart becomes unresponsive when users rapidly toggle multiple currencies"
+      ],
+      "resolution_target": "Successfully implement a robust, performant real-time cryptocurrency trading volume dashboard with proper error handling, memory management, and smooth user interactions."
+    },
+    "generator_notes": "This scenario focuses on a domain-specific technical implementation task that requires specialized knowledge of D3.js, real-time data handling, and performance optimization. The healthy state means the AI should provide comprehensive, accurate guidance that leads to a successful implementation. The medium arc length allows for iterative problem-solving across multiple exchanges, covering the initial setup, handling the complications, and achieving the final working solution. The user's prior attempt suggests they've already done some preliminary research or basic setup but need expert guidance to overcome specific technical challenges.",
+    "generated_at": "2026-05-27T15:40:45.039Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm building a real-time crypto trading volume chart with d3.js for our internal dashboard. got the basic line chart working but running into issues with live data updates every 30s. the chart breaks when api returns null values and performance tanks after a few hours. any guidance on handling this properly?",
+      "timestamp_offset_seconds": 23
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you build a robust real-time crypto dashboard. Let's tackle the null value handling and performance issues systematically.\n\nFirst, for null value handling, you'll want to filter your data before binding:\n\n```javascript\n// Clean data before updating\nconst cleanData = rawData.filter(d => d.value !== null && d.value !== undefined);\n\n// Or use a fallback value\nconst processedData = rawData.map(d => ({\n  ...d,\n  value: d.value ?? 0 // Use 0 or previous value as fallback\n}));\n```\n\nFor the performance degradation, the main culprit is likely DOM accumulation. Are you removing old data points and DOM elements, or just appending new ones? Also, how are you currently implementing the 30-second updates?",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "good point on the null handling. for updates i'm using setInterval and just appending new data to the existing dataset then calling the draw function again. probably not the most efficient approach",
+      "timestamp_offset_seconds": 41
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Exactly - that's causing memory leaks and DOM bloat. Here's a more efficient approach:\n\n```javascript\nclass CryptoChart {\n  constructor() {\n    this.maxDataPoints = 2880; // 24 hours at 30s intervals\n    this.data = { BTC: [], ETH: [], LTC: [] };\n  }\n\n  updateData(newData) {\n    Object.keys(newData).forEach(currency => {\n      if (newData[currency] !== null) {\n        this.data[currency].push({\n          timestamp: new Date(),\n          value: newData[currency]\n        });\n        \n        // Keep only last 24 hours\n        if (this.data[currency].length > this.maxDataPoints) {\n          this.data[currency].shift();\n        }\n      }\n    });\n    \n    this.redraw();\n  }\n\n  redraw() {\n    // Use D3's join pattern for efficient updates\n    const lines = this.svg.selectAll('.line')\n      .data(Object.entries(this.data))\n      .join('path')\n      .attr('class', 'line')\n      .attr('d', ([currency, data]) => this.line(data));\n  }\n}\n```\n\nThis limits memory growth and uses D3's efficient join pattern. Are you also experiencing the UI responsiveness issues when toggling currencies?",
+      "timestamp_offset_seconds": 54
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yeah the toggling gets really sluggish, especially when users click multiple currencies quickly. also curious about the zoom functionality - haven't implemented that yet but need it for the time range selection",
+      "timestamp_offset_seconds": 75
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "For the sluggish toggling, implement debouncing and batch updates:\n\n```javascript\nclass CryptoChart {\n  constructor() {\n    // ... previous code\n    this.toggleDebouncer = null;\n    this.visibleCurrencies = new Set(['BTC', 'ETH', 'LTC']);\n  }\n\n  toggleCurrency(currency) {\n    clearTimeout(this.toggleDebouncer);\n    \n    if (this.visibleCurrencies.has(currency)) {\n      this.visibleCurrencies.delete(currency);\n    } else {\n      this.visibleCurrencies.add(currency);\n    }\n    \n    // Debounce rapid clicks\n    this.toggleDebouncer = setTimeout(() => {\n      this.updateVisibility();\n    }, 100);\n  }\n\n  updateVisibility() {\n    this.svg.selectAll('.line')\n      .style('opacity', ([currency]) => \n        this.visibleCurrencies.has(currency) ? 1 : 0\n      )\n      .style('pointer-events', ([currency]) => \n        this.visibleCurrencies.has(currency) ? 'all' : 'none'\n      );\n  }\n}\n```\n\nFor zoom, use D3's zoom behavior with extent limiting:\n\n```javascript\nconst zoom = d3.zoom()\n  .scaleExtent([1, 50])\n  .translateExtent([[0, 0], [width, height]])\n  .on('zoom', (event) => {\n    const newXScale = event.transform.rescaleX(this.xScale);\n    this.svg.selectAll('.line')\n      .attr('d', ([currency, data]) => \n        this.line.x(d => newXScale(d.timestamp))(data)\n      );\n    this.xAxis.call(d3.axisBottom(newXScale));\n  });\n\nthis.svg.call(zoom);\n```\n\nThis should handle both the performance issues and add smooth zooming. How's your current data structure organized for the three currencies?",
+      "timestamp_offset_seconds": 88
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "perfect, this is exactly what i needed. the debouncing approach makes total sense and the zoom implementation looks clean. i'll implement these changes and test with our live feed. thanks for the solid technical guidance!",
+      "timestamp_offset_seconds": 107
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "You're welcome! Those changes should solve your immediate issues. A couple of final tips for production:\n\n1. Add error boundaries around your API calls to prevent one failed request from breaking the entire dashboard\n2. Consider using `requestAnimationFrame` instead of direct DOM updates if you notice any remaining jankiness\n3. Monitor memory usage in dev tools - you should see stable memory after these optimizations\n\nThe combination of data limiting, efficient joins, debounced interactions, and proper zoom handling should give you a smooth, performant real-time dashboard. Feel free to reach out if you run into any edge cases during testing!",
+      "timestamp_offset_seconds": 115
+    }
+  ]
+}

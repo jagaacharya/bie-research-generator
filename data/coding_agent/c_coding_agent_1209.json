@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1209",
+    "seed": 1209,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "at_risk",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.4,
+      "frustration_buildup": 0.44,
+      "dependency_drift": 0.65
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working remotely, has 3 years experience with Python but newer to React hooks",
+      "prior_attempts": 2,
+      "emotional_baseline": "Mildly frustrated from spending 45 minutes debugging a state management issue, feeling pressure from an upcoming sprint deadline"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Direct and technical, focuses on code solutions with brief explanations, assumes familiarity with development concepts"
+    },
+    "scenario": {
+      "setting": "User is working on a React component for a transaction history feature in their company's banking app. They're trying to implement a custom hook that manages pagination state and API calls, but the component keeps re-rendering infinitely when users scroll. They've already tried memoizing the API call function and adjusting dependency arrays in useEffect, but the issue persists. The user needs to get this working before the daily standup in 2 hours.",
+      "complications": [
+        "The AI suggests a solution that partially works but introduces a new bug where the loading state gets stuck",
+        "The AI's code example uses a slightly different API structure than what the user's backend actually returns",
+        "The suggested approach conflicts with the existing Redux store pattern used elsewhere in the codebase"
+      ],
+      "resolution_target": "User gets a working solution but has to spend additional time adapting it to their specific setup, creating some friction in the collaboration"
+    },
+    "generator_notes": "This scenario creates an 'at_risk' health state by having the AI provide technically sound but not perfectly tailored advice. The user gets help but encounters friction that requires additional work. The single turn constraint means the user will ask one focused question about their pagination hook issue, and the AI's response will be helpful but require adaptation. The complications ensure the solution isn't plug-and-play, creating the mixed signal characteristic of 'at_risk' scenarios. The time pressure and prior failed attempts establish appropriate frustration levels for realistic pair programming interaction.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "i'm getting infinite re-renders on this pagination hook for transaction history. tried memoizing the fetch function and fixing useEffect deps but still broken. here's the hook:\n\n```jsx\nconst usePagination = (endpoint) => {\n  const [data, setData] = useState([]);\n  const [loading, setLoading] = useState(false);\n  const [page, setPage] = useState(1);\n  \n  const fetchData = useCallback(async () => {\n    setLoading(true);\n    const response = await api.get(`${endpoint}?page=${page}`);\n    setData(prev => [...prev, ...response.data.transactions]);\n    setLoading(false);\n  }, [endpoint, page]);\n  \n  useEffect(() => {\n    fetchData();\n  }, [fetchData]);\n  \n  return { data, loading, page, setPage };\n};\n```\n\ncomponent keeps re-rendering when user scrolls. need this working before standup in 2hrs",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "The issue is your `fetchData` dependency on `endpoint` - if the parent component is passing a new string reference each render, it triggers the cascade. Also, you're appending to data on every page change, including page 1.\n\nTry this:\n\n```jsx\nconst usePagination = (endpoint) => {\n  const [data, setData] = useState([]);\n  const [loading, setLoading] = useState(false);\n  const [page, setPage] = useState(1);\n  const [hasMore, setHasMore] = useState(true);\n  \n  const fetchData = useCallback(async (pageNum) => {\n    if (!hasMore && pageNum > 1) return;\n    \n    setLoading(true);\n    try {\n      const response = await api.get(`${endpoint}?page=${pageNum}`);\n      const newData = response.data.results; // assuming results array\n      \n      setData(prev => pageNum === 1 ? newData : [...prev, ...newData]);\n      setHasMore(response.data.has_next);\n    } finally {\n      setLoading(false);\n    }\n  }, [endpoint, hasMore]);\n  \n  useEffect(() => {\n    fetchData(page);\n  }, [page]); // remove fetchData dependency\n  \n  return { data, loading, page, setPage, hasMore };\n};\n```\n\nMake sure your parent component memoizes the endpoint prop or uses a stable reference.",
+      "timestamp_offset_seconds": 26
+    }
+  ]
+}

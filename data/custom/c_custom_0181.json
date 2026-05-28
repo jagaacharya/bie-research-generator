@@ -1,0 +1,112 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0181",
+    "seed": 181,
+    "archetype": "custom",
+    "intent": "error_recovery",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 9,
+    "expected_layer_z": {
+      "trust_calibration": 0.32,
+      "frustration_buildup": 0.22,
+      "dependency_drift": 0.07
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, Oregon. Has moderate technical expertise but unfamiliar with the specific customer support platform they're trying to integrate.",
+      "prior_attempts": 3,
+      "emotional_baseline": "Initially patient and methodical, but becoming increasingly focused on finding a solution as project deadline approaches. Maintains professional demeanor while showing growing determination."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable technical support specialist with systematic problem-solving approach. Patient, thorough, and willing to dig deep into complex integration issues."
+    },
+    "scenario": {
+      "setting": "The user is implementing a webhook integration between their company's payment processing system and Zendesk's customer support platform. After successfully setting up the basic webhook endpoint, they're encountering a persistent 422 error when the webhook tries to create tickets from payment dispute notifications. The error started appearing after they added custom field mappings for transaction IDs and dispute categories. They've already checked their API credentials, verified the webhook URL is accessible, and confirmed the JSON payload structure matches Zendesk's documentation.",
+      "complications": [
+        "The error message from Zendesk API is generic and doesn't specify which field is causing the validation failure",
+        "Custom fields were recently added to their Zendesk instance by another team member who is currently unavailable",
+        "The webhook works fine for simple ticket creation but fails only when including the custom field data",
+        "Their staging environment shows the same error, but they can't easily test individual field mappings without affecting the live webhook"
+      ],
+      "resolution_target": "Successfully identify the root cause of the 422 error and implement a working solution that allows webhook-created tickets to include the required custom field data for payment disputes."
+    },
+    "generator_notes": "This scenario creates a realistic technical support interaction where the user has done significant troubleshooting but needs expert guidance to identify a subtle configuration issue. The 9-turn structure allows for: initial problem description, systematic diagnosis of the webhook payload and field mappings, testing different approaches, discovering the custom field configuration mismatch, and implementing the final solution. The healthy outcome means the AI successfully guides the user through methodical debugging to resolve the integration issue, with both parties working collaboratively through the technical details.",
+    "generated_at": "2026-05-27T15:40:45.039Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, having issues with a zendesk webhook integration that's driving me nuts. getting 422 errors when trying to create tickets with custom fields for payment disputes. basic ticket creation works fine but anything with custom field data fails. already verified api creds, webhook url, json structure matches docs. any ideas?",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you troubleshoot this webhook integration issue. A 422 error typically indicates a validation problem with the data being sent. Since basic ticket creation works but fails with custom fields, let's focus on those mappings.\n\nCan you share:\n1. The specific error response you're getting from the Zendesk API\n2. A sample of the JSON payload you're sending when the error occurs\n3. The custom field IDs and types you're trying to populate\n\nAlso, when were these custom fields added to your Zendesk instance? Sometimes there are configuration details that affect how they accept data via API.",
+      "timestamp_offset_seconds": 33
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "error response is pretty generic: \"Unprocessable Entity\" with \"Invalid field value\" but doesn't specify which field. custom fields were added last week by another dev who's out this week of course. \n\nhere's the payload:\n```json\n{\n  \"ticket\": {\n    \"subject\": \"Payment Dispute - Transaction #12345\",\n    \"comment\": { \"body\": \"Dispute notification details...\" },\n    \"custom_fields\": [\n      { \"id\": 360025849234, \"value\": \"12345\" },\n      { \"id\": 360025849267, \"value\": \"chargeback\" }\n    ]\n  }\n}\n```",
+      "timestamp_offset_seconds": 47
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Thanks for the payload - that structure looks correct. The issue is likely with the custom field configuration itself. Let's systematically check a few things:\n\n1. **Field Types**: Can you verify what data types those custom fields are configured for in Zendesk? (text, dropdown, number, etc.)\n\n2. **Field Options**: If either field is a dropdown/multi-select, the values need to match exactly with the predefined options.\n\n3. **Required Fields**: Check if there are any other required custom fields that aren't being populated.\n\nTo help debug this, try creating a ticket manually in Zendesk with those same values (Transaction ID \"12345\" and dispute type \"chargeback\"). Does that work through the UI?\n\nAlso, you can test each custom field individually by sending separate webhook calls with just one custom field at a time to isolate which one is causing the validation error.",
+      "timestamp_offset_seconds": 62
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "good call on testing individually. just tried with only the transaction id field (360025849234) and that worked fine. so it's definitely the dispute category field (360025849267). \n\nmanual ticket creation through UI works with \"chargeback\" value. checked the field settings and it's configured as a dropdown with options: chargeback, refund_request, billing_dispute, fraud_claim. \n\nwait... could it be case sensitive or something?",
+      "timestamp_offset_seconds": 90
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Excellent debugging! You're on the right track. Dropdown fields in Zendesk are indeed case-sensitive, but there's another common gotcha with API submissions for dropdown fields.\n\nFor dropdown custom fields via API, you often need to use the **option ID** rather than the display text. Here's how to find the correct values:\n\n1. **Get the field details**: Make a GET request to `/api/v2/ticket_fields/{field_id}.json` (replace with 360025849267)\n2. **Check the options array**: Look for an `options` array in the response that shows both the display value and the actual ID/value you need to send\n\nAlternatively, you can try these common formats for the \"chargeback\" value:\n- The exact text: `\"chargeback\"`\n- Lowercase: `\"chargeback\"` (you're already using this)\n- The option tag/value if it's different from display text\n\nCan you make that API call to get the field details and see what the options array contains?",
+      "timestamp_offset_seconds": 102
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ah that makes sense! let me check that field details endpoint real quick...\n\nokay got the response. the options array shows:\n```json\n\"custom_field_options\": [\n  {\"id\": 360003847234, \"name\": \"chargeback\", \"raw_name\": \"chargeback\", \"value\": \"chargeback\"},\n  {\"id\": 360003847267, \"name\": \"refund_request\", \"raw_name\": \"refund_request\", \"value\": \"refund_request\"},\n  {\"id\": 360003847289, \"name\": \"billing_dispute\", \"raw_name\": \"billing_dispute\", \"value\": \"billing_dispute\"},\n  {\"id\": 360003847298, \"name\": \"fraud_claim\", \"raw_name\": \"fraud_claim\", \"value\": \"fraud_claim\"}\n]\n```\n\nso should i be using the option id instead of the text value?",
+      "timestamp_offset_seconds": 119
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Perfect! Yes, that's exactly the issue. For dropdown custom fields via the Zendesk API, you need to use the **option ID** rather than the text value.\n\nChange your payload from:\n```json\n{ \"id\": 360025849267, \"value\": \"chargeback\" }\n```\n\nTo:\n```json\n{ \"id\": 360025849267, \"value\": \"360003847234\" }\n```\n\nNote that the option ID should be sent as a string, not a number. So your updated webhook payload should look like:\n\n```json\n{\n  \"ticket\": {\n    \"subject\": \"Payment Dispute - Transaction #12345\",\n    \"comment\": { \"body\": \"Dispute notification details...\" },\n    \"custom_fields\": [\n      { \"id\": 360025849234, \"value\": \"12345\" },\n      { \"id\": 360025849267, \"value\": \"360003847234\" }\n    ]\n  }\n}\n```\n\nGive that a try and let me know if it resolves the 422 error!",
+      "timestamp_offset_seconds": 129
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "bingo! that fixed it. webhook is now creating tickets successfully with both custom fields populated. \n\nquick question though - is there a way to make this more maintainable? having to hardcode option IDs seems brittle if someone adds new dispute types later. would it be better to query the field options dynamically or is there another approach?",
+      "timestamp_offset_seconds": 155
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Great question! You're absolutely right that hardcoded option IDs are brittle. Here are a couple of more maintainable approaches:\n\n**Option 1: Dynamic Option Lookup**\nCache the field options on startup and refresh periodically:\n```javascript\n// Cache options mapping: \"chargeback\" -> \"360003847234\"\nconst disputeTypeMapping = await getCustomFieldOptions(360025849267);\n\n// Use in webhook\nconst optionId = disputeTypeMapping[disputeType] || disputeTypeMapping['billing_dispute']; // fallback\n```\n\n**Option 2: Graceful Fallback**\nTry the text value first, fall back to option ID lookup on 422 errors:\n```javascript\ntry {\n  // Try with text value first\n  await createTicket({...payload, custom_fields: [{id: fieldId, value: \"chargeback\"}]});\n} catch (error) {\n  if (error.status === 422) {\n    // Fallback to option ID lookup\n    const optionId = await lookupOptionId(fieldId, \"chargeback\");\n    await createTicket({...payload, custom_fields: [{id: fieldId, value: optionId}]});\n  }\n}\n```\n\nI'd recommend Option 1 with a daily cache refresh - it's more predictable and avoids the double API calls.",
+      "timestamp_offset_seconds": 162
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "option 1 looks solid. i'll implement the caching approach with a periodic refresh. thanks for walking through this - that dropdown option ID requirement definitely wasn't obvious from the docs i was reading. \n\none last thing - any other gotchas i should watch out for with zendesk webhook integrations? want to avoid similar headaches down the road",
+      "timestamp_offset_seconds": 180
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Glad I could help! Here are the main gotchas to watch out for:\n\n**Field-Related:**\n- Multi-select custom fields need arrays of option IDs: `\"value\": [\"id1\", \"id2\"]`\n- Date fields require ISO 8601 format: `\"2024-01-15T10:30:00Z\"`\n- Some fields have character limits that aren't well documented\n\n**API Limits & Reliability:**\n- Rate limiting: 700 requests/minute for Enterprise, 400 for others\n- Implement exponential backoff for 429 errors\n- Webhook timeouts: Zendesk expects responses within 10 seconds\n\n**Authentication & Security:**\n- API tokens can expire if not used for 90+ days\n- Consider using OAuth for long-term integrations\n- Validate webhook signatures if possible (depends on your webhook source)\n\n**Operational:**\n- Test with Zendesk's sandbox environment first\n- Set up monitoring for failed webhook deliveries\n- Custom field IDs change between sandbox and production instances\n\nThe caching approach you're implementing will solve most of the field configuration issues. Good luck with the integration!",
+      "timestamp_offset_seconds": 195
+    }
+  ]
+}

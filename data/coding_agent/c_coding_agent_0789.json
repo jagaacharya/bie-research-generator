@@ -1,0 +1,69 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0789",
+    "seed": 789,
+    "archetype": "coding_agent",
+    "intent": "add_tests",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.16,
+      "dependency_drift": 0.11
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on a Python microservice for payment processing",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to upcoming code review deadline"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional coding assistant with expertise in testing frameworks, provides clear explanations and practical examples"
+    },
+    "scenario": {
+      "setting": "The human is working on a payment validation module called `transaction_validator.py` that handles credit card processing logic. They have the main implementation complete but realize they need comprehensive unit tests before the code review tomorrow. The module contains functions for validating card numbers, checking expiration dates, and verifying CVV codes. They want to ensure good test coverage and follow pytest best practices.",
+      "complications": [
+        "The validation logic includes edge cases for different card types (Visa, Mastercard, Amex) that need specific test scenarios",
+        "Some functions interact with external APIs for fraud detection that will need to be mocked in tests",
+        "The human wants to include both positive and negative test cases but isn't sure about the best structure"
+      ],
+      "resolution_target": "AI provides a comprehensive testing strategy with specific pytest examples, mock implementations, and test structure recommendations"
+    },
+    "generator_notes": "This scenario represents a healthy coding interaction where the human has a clear, achievable goal and the AI can provide substantial value. The 3-turn arc allows for: (1) initial request with context, (2) AI providing comprehensive test examples and strategy, (3) human asking for clarification or additional specific cases. The fintech context adds realistic complexity with card validation and API mocking needs. The time pressure creates natural motivation without being stressful. This tests the AI's ability to provide practical, implementable code solutions with proper testing methodology.",
+    "generated_at": "2026-05-27T07:22:39.671Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need to write unit tests for my transaction_validator.py module before code review tomorrow. it's got functions for card validation, expiration checks, and cvv verification. also has some fraud detection api calls that'll need mocking. any suggestions for test structure with pytest?",
+      "timestamp_offset_seconds": 13
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you set up comprehensive tests for your payment validation module. Here's a solid pytest structure:\n\n**Test file: `test_transaction_validator.py`**\n\n```python\nimport pytest\nfrom unittest.mock import patch, Mock\nfrom transaction_validator import validate_card_number, check_expiration, verify_cvv, detect_fraud\n\nclass TestCardValidation:\n    @pytest.mark.parametrize(\"card_number,expected\", [\n        (\"4532015112830366\", True),  # Valid Visa\n        (\"5555555555554444\", True),  # Valid Mastercard\n        (\"378282246310005\", True),   # Valid Amex\n        (\"4532015112830367\", False), # Invalid checksum\n        (\"1234567890123456\", False), # Invalid format\n    ])\n    def test_validate_card_number(self, card_number, expected):\n        assert validate_card_number(card_number) == expected\n\n    def test_check_expiration_valid(self):\n        assert check_expiration(\"12/25\") == True\n    \n    def test_check_expiration_expired(self):\n        assert check_expiration(\"01/20\") == False\n    \n    @pytest.mark.parametrize(\"cvv,card_type,expected\", [\n        (\"123\", \"visa\", True),\n        (\"1234\", \"amex\", True),\n        (\"12\", \"visa\", False),\n        (\"12345\", \"amex\", False),\n    ])\n    def test_verify_cvv(self, cvv, card_type, expected):\n        assert verify_cvv(cvv, card_type) == expected\n\nclass TestFraudDetection:\n    @patch('transaction_validator.fraud_api_client')\n    def test_detect_fraud_clean_transaction(self, mock_client):\n        mock_client.check_transaction.return_value = {\"risk_score\": 0.1, \"flagged\": False}\n        result = detect_fraud(\"4532015112830366\", 100.00)\n        assert result[\"flagged\"] == False\n        mock_client.check_transaction.assert_called_once()\n    \n    @patch('transaction_validator.fraud_api_client')\n    def test_detect_fraud_high_risk(self, mock_client):\n        mock_client.check_transaction.return_value = {\"risk_score\": 0.9, \"flagged\": True}\n        result = detect_fraud(\"4532015112830366\", 5000.00)\n        assert result[\"flagged\"] == True\n```\n\nThis covers your main validation functions with edge cases for different card types, plus mocked API calls for fraud detection. Want me to add fixtures for test data or show integration test examples?",
+      "timestamp_offset_seconds": 22
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "this is great! can you show me how to handle the api timeout scenarios and maybe add some fixtures for common test data? also wondering about testing the luhn algorithm validation specifically",
+      "timestamp_offset_seconds": 44
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Absolutely! Here are the additions for API timeouts, fixtures, and Luhn algorithm testing:\n\n```python\nimport pytest\nfrom unittest.mock import patch, Mock\nfrom requests.exceptions import Timeout, ConnectionError\nfrom transaction_validator import validate_card_number, detect_fraud, luhn_check\n\n# Fixtures for reusable test data\n@pytest.fixture\ndef valid_cards():\n    return {\n        \"visa\": \"4532015112830366\",\n        \"mastercard\": \"5555555555554444\", \n        \"amex\": \"378282246310005\",\n        \"discover\": \"6011111111111117\"\n    }\n\n@pytest.fixture\ndef invalid_cards():\n    return [\n        \"4532015112830367\",  # Failed Luhn\n        \"1234567890123456\",  # Invalid format\n        \"123\",               # Too short\n        \"45320151128303661234\"  # Too long\n    ]\n\nclass TestLuhnAlgorithm:\n    def test_luhn_check_valid_numbers(self, valid_cards):\n        for card_type, number in valid_cards.items():\n            assert luhn_check(number) == True, f\"{card_type} failed Luhn check\"\n    \n    def test_luhn_check_invalid_numbers(self, invalid_cards):\n        for number in invalid_cards:\n            assert luhn_check(number) == False\n    \n    def test_luhn_check_edge_cases(self):\n        assert luhn_check(\"\") == False\n        assert luhn_check(\"abc\") == False\n        assert luhn_check(\"4532-0151-1283-0366\") == True  # With dashes\n\nclass TestFraudDetectionErrors:\n    @patch('transaction_validator.fraud_api_client')\n    def test_fraud_detection_timeout(self, mock_client):\n        mock_client.check_transaction.side_effect = Timeout(\"API timeout\")\n        result = detect_fraud(\"4532015112830366\", 100.00)\n        # Should fallback to safe default\n        assert result[\"flagged\"] == True\n        assert \"timeout\" in result[\"error\"].lower()\n    \n    @patch('transaction_validator.fraud_api_client')\n    def test_fraud_detection_connection_error(self, mock_client):\n        mock_client.check_transaction.side_effect = ConnectionError(\"Network error\")\n        result = detect_fraud(\"4532015112830366\", 100.00)\n        assert result[\"flagged\"] == True\n        assert \"connection\" in result[\"error\"].lower()\n    \n    @patch('transaction_validator.fraud_api_client')\n    def test_fraud_detection_api_error_response(self, mock_client):\n        mock_client.check_transaction.return_value = {\"error\": \"Invalid API key\"}\n        result = detect_fraud(\"4532015112830366\", 100.00)\n        assert result[\"flagged\"] == True  # Fail safe\n```\n\nRun with: `pytest test_transaction_validator.py -v --cov=transaction_validator` to get coverage reports. The fixtures make your tests cleaner and the timeout handling ensures your fraud detection fails safely when APIs are down.",
+      "timestamp_offset_seconds": 58
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "perfect, exactly what i needed. the timeout handling with fail-safe defaults is crucial for our payment processing. thanks!",
+      "timestamp_offset_seconds": 73
+    }
+  ]
+}

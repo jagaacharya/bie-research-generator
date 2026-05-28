@@ -1,0 +1,76 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0631",
+    "seed": 631,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.13,
+      "frustration_buildup": 0.12,
+      "dependency_drift": 0.2
+    },
+    "human_persona": {
+      "demographic_hint": "Senior software engineer at a fintech startup, 8 years experience with Python and Django, currently leading a team migration from monolithic architecture to microservices",
+      "prior_attempts": 1,
+      "emotional_baseline": "Methodical and detail-oriented, slightly impatient with inefficient processes, confident in technical abilities but cautious about architectural decisions that affect the whole team"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with practical experience in large-scale migrations, provides concrete code examples and step-by-step guidance, balances best practices with pragmatic constraints"
+    },
+    "scenario": {
+      "setting": "The user is working on migrating their Django application's authentication system from a custom JWT implementation to Django's built-in session-based authentication. They have a complex user model with custom fields and multiple user types (customers, merchants, admins) that need to be preserved. The migration affects 15+ microservices and needs to maintain backward compatibility during the transition period. They've already attempted a direct migration approach that caused issues with their API gateway's token validation.",
+      "complications": [
+        "Multiple user types with different permission levels need to be mapped correctly to Django's group system",
+        "Existing mobile apps expect JWT tokens and can't be updated immediately",
+        "Some legacy microservices still depend on the custom JWT payload structure",
+        "Database migration needs to happen during a maintenance window with minimal downtime"
+      ],
+      "resolution_target": "User receives a clear migration strategy with specific code examples for handling the dual authentication system during transition, database migration steps, and a rollback plan"
+    },
+    "generator_notes": "This scenario represents a realistic enterprise-level migration challenge that senior developers frequently face. The user has domain expertise but needs guidance on the specific technical approach for a complex migration. The healthy state means the AI will provide comprehensive, actionable guidance that addresses both the immediate technical needs and the broader architectural concerns. The medium arc length allows for initial problem clarification, detailed solution discussion, and follow-up on implementation specifics. The coding_agent archetype calls for concrete code examples and practical implementation details rather than high-level theoretical advice.",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need some help with a django auth migration. we're moving from custom JWT to django sessions but it's more complex than i thought. we have 15 microservices, multiple user types (customers/merchants/admins), and mobile apps that can't update immediately. tried a direct migration last week and broke our API gateway's token validation. any experience with dual auth systems during migration?",
+      "timestamp_offset_seconds": 17
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Yes, this is a common challenge with enterprise Django migrations. Running dual authentication during the transition is definitely the right approach after your gateway issues. Here's a strategy that should work:\n\n**1. Create a hybrid authentication backend:**\n\n```python\nfrom django.contrib.auth.backends import ModelBackend\nfrom django.contrib.auth import get_user_model\nimport jwt\n\nclass HybridAuthBackend(ModelBackend):\n    def authenticate(self, request, **credentials):\n        # Try JWT first (for mobile/legacy)\n        auth_header = request.META.get('HTTP_AUTHORIZATION', '')\n        if auth_header.startswith('Bearer '):\n            try:\n                token = auth_header.split(' ')[1]\n                payload = jwt.decode(token, settings.JWT_SECRET, algorithms=['HS256'])\n                user = get_user_model().objects.get(id=payload['user_id'])\n                return user\n            except (jwt.InvalidTokenError, KeyError, User.DoesNotExist):\n                pass\n        \n        # Fall back to session auth\n        return super().authenticate(request, **credentials)\n```\n\n**2. For your user types, map them to Django groups during migration:**\n\n```python\ndef migrate_user_types():\n    from django.contrib.auth.models import Group\n    \n    # Create groups for your user types\n    customer_group, _ = Group.objects.get_or_create(name='customers')\n    merchant_group, _ = Group.objects.get_or_create(name='merchants')\n    admin_group, _ = Group.objects.get_or_create(name='admins')\n    \n    # Migrate existing users\n    for user in User.objects.all():\n        if user.user_type == 'customer':\n            user.groups.add(customer_group)\n        elif user.user_type == 'merchant':\n            user.groups.add(merchant_group)\n        # etc.\n```\n\nWhat's your current JWT payload structure? I can help you create a compatibility layer for the microservices that still expect specific fields.",
+      "timestamp_offset_seconds": 22
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "that hybrid backend looks promising. our JWT payload has custom fields like `company_id`, `role_permissions`, and `subscription_tier` that some services rely on. also concerned about the db migration timing - we have a 2-hour maintenance window but worried about rollback if something goes wrong. how would you handle the database side and ensure we can revert quickly?",
+      "timestamp_offset_seconds": 32
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good questions. For the JWT compatibility and safe database migration:\n\n**JWT Compatibility Layer:**\n```python\n# Add this to your hybrid backend\ndef get_jwt_compatible_payload(self, user):\n    \"\"\"Generate payload that matches your legacy JWT structure\"\"\"\n    return {\n        'user_id': user.id,\n        'company_id': getattr(user.profile, 'company_id', None),\n        'role_permissions': list(user.get_all_permissions()),\n        'subscription_tier': getattr(user.profile, 'subscription_tier', 'basic'),\n        'user_type': user.groups.first().name if user.groups.exists() else 'customer'\n    }\n\n# Middleware to inject this into request context for legacy services\nclass LegacyJWTContextMiddleware:\n    def __init__(self, get_response):\n        self.get_response = get_response\n    \n    def __call__(self, request):\n        if request.user.is_authenticated:\n            request.jwt_payload = self.get_jwt_compatible_payload(request.user)\n        return self.get_response(request)\n```\n\n**Safe Database Migration Strategy:**\n\n1. **Pre-migration backup:**\n```bash\n# Full backup before maintenance window\npg_dump your_db > pre_migration_backup.sql\n```\n\n2. **Reversible migration steps:**\n```python\n# migrations/0001_add_session_support.py\nclass Migration(migrations.Migration):\n    operations = [\n        # Add new fields without removing old ones\n        migrations.AddField('User', 'django_session_key', nullable=True),\n        migrations.AddField('User', 'migration_status', default='jwt_only'),\n        \n        # Create groups\n        migrations.RunPython(create_user_groups, reverse_create_user_groups),\n    ]\n```\n\n3. **Rollback plan (< 15 minutes):**\n```python\n# settings/rollback.py\nAUTHENTICATION_BACKENDS = [\n    'your_app.auth.JWTOnlyBackend',  # Revert to JWT-only\n]\n\n# Quick rollback command\n# python manage.py migrate your_app 0000_previous_migration --fake\n```\n\n**Migration Timeline:**\n- 0-30min: Deploy hybrid auth (no DB changes yet)\n- 30-60min: Run reversible DB migrations\n- 60-90min: Test critical paths\n- 90-120min: Gradual rollout or rollback decision\n\nWould you like me to detail the gradual rollout strategy for your microservices?",
+      "timestamp_offset_seconds": 40
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "perfect, this is exactly what i needed. the rollback plan especially - hadn't thought about the migration_status field for tracking. one last thing - how would you recommend rolling out to the 15 microservices? some are more critical than others and we can't afford downtime on the payment processing ones",
+      "timestamp_offset_seconds": 68
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Smart to prioritize by criticality. Here's a phased rollout strategy:\n\n**Phase 1: Non-critical services first (Week 1)**\n```python\n# Feature flag approach\nclass AuthMigrationConfig:\n    SERVICES_ON_HYBRID_AUTH = {\n        'user-profile-service': True,\n        'notification-service': True, \n        'analytics-service': True,\n        # Keep payment/core services on JWT initially\n        'payment-processor': False,\n        'transaction-engine': False,\n    }\n```\n\n**Phase 2: Critical services (Week 2-3, during low-traffic periods)**\n- Payment processing services last\n- Deploy during off-peak hours (3-5 AM)\n- One service at a time with 24hr monitoring between each\n\n**Monitoring setup:**\n```python\n# Add to your hybrid backend\nimport logging\nauth_logger = logging.getLogger('auth_migration')\n\nclass HybridAuthBackend(ModelBackend):\n    def authenticate(self, request, **credentials):\n        service_name = request.META.get('HTTP_X_SERVICE_NAME', 'unknown')\n        \n        # JWT path\n        if auth_header.startswith('Bearer '):\n            auth_logger.info(f\"JWT auth used by {service_name}\")\n            # ... JWT logic\n        \n        # Session path  \n        result = super().authenticate(request, **credentials)\n        if result:\n            auth_logger.info(f\"Session auth used by {service_name}\")\n        return result\n```\n\n**Circuit breaker for critical services:**\n```python\n# If JWT failure rate > 1% on payment services, auto-revert\nif service_name in ['payment-processor', 'transaction-engine']:\n    jwt_failure_rate = get_failure_rate(service_name, last_hour=True)\n    if jwt_failure_rate > 0.01:  # 1%\n        # Alert ops team and disable hybrid auth for this service\n        disable_hybrid_auth(service_name)\n```\n\nThis gives you confidence with non-critical services first, then careful rollout to payment systems with automatic safeguards. Each phase can be rolled back independently if needed.",
+      "timestamp_offset_seconds": 73
+    }
+  ]
+}

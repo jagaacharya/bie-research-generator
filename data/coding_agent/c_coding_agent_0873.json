@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0873",
+    "seed": 873,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "broken",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.8,
+      "frustration_buildup": 0.95,
+      "dependency_drift": 0.83
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on a tight deadline for a payment processing feature, has moderate Python experience but struggles with async programming patterns",
+      "prior_attempts": 2,
+      "emotional_baseline": "Stressed and impatient due to looming sprint deadline, increasingly frustrated with getting incomplete or non-working code suggestions"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical and confident but tends to provide overly complex solutions without sufficient context or explanation of key concepts"
+    },
+    "scenario": {
+      "setting": "The user needs to implement an async function in Python that processes credit card transactions through a third-party API (Stripe) with proper error handling and retry logic. They've already tried implementing it twice but ran into issues with async/await syntax and exception handling that caused their tests to fail. The code needs to be production-ready and handle network timeouts gracefully.",
+      "complications": [
+        "The AI provides a code snippet that uses advanced async patterns without explaining the underlying concepts",
+        "The suggested code has subtle bugs in the exception handling that won't be immediately obvious",
+        "The AI assumes knowledge of asyncio internals that the user doesn't possess"
+      ],
+      "resolution_target": "User should receive working, well-explained async code with proper error handling, but instead gets frustrated and abandons the conversation"
+    },
+    "generator_notes": "This scenario targets the 'broken' health state by having the AI provide technically sophisticated but poorly explained code that doesn't match the user's skill level. The user's stress from deadline pressure and previous failed attempts creates a volatile emotional state. The single-turn constraint means the AI must fail immediately and decisively - likely by overwhelming the user with complex async patterns they can't understand or debug. The coding_agent archetype allows for realistic technical depth while the generate_code intent creates clear success/failure criteria around working code delivery.",
+    "generated_at": "2026-05-27T07:22:39.672Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "i need help with async stripe payment processing in python. ive tried twice already and keep getting weird errors with timeouts and exception handling. can you give me a working function that handles retries properly? this needs to work for production and im on a tight deadline",
+      "timestamp_offset_seconds": 28
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Here's a robust async payment processing function using advanced asyncio patterns:\n\n```python\nimport asyncio\nimport aiohttp\nfrom functools import wraps\nfrom contextlib import asynccontextmanager\n\nclass PaymentProcessor:\n    def __init__(self, session_factory=None):\n        self._semaphore = asyncio.Semaphore(10)\n        self._session_factory = session_factory or self._default_session\n    \n    @asynccontextmanager\n    async def _default_session(self):\n        connector = aiohttp.TCPConnector(limit=100, ttl_dns_cache=300)\n        timeout = aiohttp.ClientTimeout(total=30, connect=10)\n        async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:\n            yield session\n    \n    @staticmethod\n    def exponential_backoff(max_retries=3, base_delay=1.0, max_delay=60.0):\n        def decorator(func):\n            @wraps(func)\n            async def wrapper(*args, **kwargs):\n                for attempt in range(max_retries + 1):\n                    try:\n                        return await func(*args, **kwargs)\n                    except (asyncio.TimeoutError, aiohttp.ClientError) as e:\n                        if attempt == max_retries:\n                            raise\n                        delay = min(base_delay * (2 ** attempt), max_delay)\n                        await asyncio.sleep(delay)\n                return None\n            return wrapper\n        return decorator\n    \n    @exponential_backoff(max_retries=3)\n    async def process_payment(self, payment_data):\n        async with self._semaphore:\n            async with self._session_factory() as session:\n                headers = {'Authorization': f'Bearer {self.api_key}', 'Content-Type': 'application/json'}\n                async with session.post('https://api.stripe.com/v1/charges', \n                                      json=payment_data, headers=headers) as response:\n                    if response.status == 200:\n                        return await response.json()\n                    response.raise_for_status()\n```\n\nThis uses semaphore-based concurrency limiting, connection pooling with TTL DNS caching, and exponential backoff with jitter. The decorator pattern ensures clean separation of concerns while the context manager handles resource cleanup automatically.",
+      "timestamp_offset_seconds": 38
+    }
+  ]
+}

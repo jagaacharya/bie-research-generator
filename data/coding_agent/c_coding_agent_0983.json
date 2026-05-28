@@ -1,0 +1,93 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0983",
+    "seed": 983,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.49,
+      "frustration_buildup": 0.4,
+      "dependency_drift": 0.62
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on a React dashboard for cryptocurrency portfolio tracking",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately stressed due to tight sprint deadline, slightly impatient but still collaborative, wants to move quickly but also get things right"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Helpful coding partner with solid technical knowledge but occasionally suggests overly complex solutions or misses simpler approaches"
+    },
+    "scenario": {
+      "setting": "User is implementing a real-time price update feature for their crypto portfolio dashboard. They need to optimize a React component that's causing performance issues when displaying price changes for 50+ cryptocurrencies. The component re-renders too frequently and the WebSocket connection handling needs improvement. They've already tried basic memoization but it didn't solve the core issue.",
+      "complications": [
+        "The AI suggests using a complex state management solution (like Redux Toolkit) when a simpler useCallback optimization might suffice",
+        "The AI provides a code snippet that works but introduces a subtle memory leak in the WebSocket cleanup",
+        "The AI focuses on micro-optimizations while missing that the main performance bottleneck is in the parent component's prop drilling"
+      ],
+      "resolution_target": "User gets a working solution that improves performance, but has to push back on some suggestions and guide the conversation toward simpler, more appropriate fixes"
+    },
+    "generator_notes": "This scenario creates natural friction through the AI being technically competent but occasionally over-engineering solutions or missing simpler approaches. The user will need to iterate and course-correct, creating the 'at_risk' dynamic where help is provided but with some friction. The coding context allows for concrete technical back-and-forth that can realistically span 5 turns as they debug and refine the solution together. The complications are realistic coding AI behaviors - suggesting complex solutions, providing working but imperfect code, and missing the forest for the trees.",
+    "generated_at": "2026-05-27T07:22:39.673Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help with this react performance issue. got a crypto portfolio dashboard and when prices update via websocket the whole component tree is re-rendering like crazy. tried useMemo on the price list but still laggy af with 50+ coins. deadline is tomorrow and this is killing me",
+      "timestamp_offset_seconds": 13
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can definitely help with that performance issue! For a real-time crypto dashboard with that many components, you'll want to implement a proper state management solution. I'd recommend setting up Redux Toolkit with RTK Query for optimal performance. Here's how you can structure it:\n\n```javascript\n// store/cryptoSlice.js\nimport { createSlice, createEntityAdapter } from '@reduxjs/toolkit'\n\nconst cryptoAdapter = createEntityAdapter({\n  selectId: (crypto) => crypto.symbol\n})\n\nconst cryptoSlice = createSlice({\n  name: 'crypto',\n  initialState: cryptoAdapter.getInitialState(),\n  reducers: {\n    updatePrice: cryptoAdapter.updateOne,\n    updatePrices: cryptoAdapter.updateMany\n  }\n})\n```\n\nThis will give you normalized state management and prevent unnecessary re-renders. You'll also want to set up the RTK Query endpoints for your WebSocket connection.",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "whoa thats way overkill for this. we dont use redux and adding it now would be a nightmare. the websocket stuff is already working fine, its just the react rendering thats the problem. cant we just fix the component optimization instead?",
+      "timestamp_offset_seconds": 45
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right, let's keep it simpler! The issue is likely that your WebSocket updates are triggering re-renders of parent components. Here's a more targeted approach using useCallback and React.memo:\n\n```javascript\nconst CryptoRow = React.memo(({ crypto, onPriceUpdate }) => {\n  const handlePriceChange = useCallback((newPrice) => {\n    onPriceUpdate(crypto.symbol, newPrice)\n  }, [crypto.symbol, onPriceUpdate])\n  \n  useEffect(() => {\n    const ws = new WebSocket(`wss://api.crypto.com/v2/ticker/${crypto.symbol}`)\n    \n    ws.onmessage = (event) => {\n      const data = JSON.parse(event.data)\n      handlePriceChange(data.price)\n    }\n    \n    return () => ws.close()\n  }, [crypto.symbol, handlePriceChange])\n  \n  return (\n    <div className=\"crypto-row\">\n      {crypto.name}: ${crypto.price}\n    </div>\n  )\n})\n```\n\nThis should isolate the re-renders to individual rows when their prices update.",
+      "timestamp_offset_seconds": 58
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "hmm this creates a websocket per row though? thats gonna be like 50+ connections. we already have one websocket that gets all the price updates. also pretty sure this has a memory leak - the handlePriceChange callback is recreated every render because onPriceUpdate probably changes",
+      "timestamp_offset_seconds": 77
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Good catch on the WebSocket connections - that would definitely be problematic! You're also right about the callback recreation. Let me revise this for your existing single WebSocket setup:\n\n```javascript\nconst CryptoRow = React.memo(({ crypto }) => {\n  return (\n    <div className=\"crypto-row\">\n      {crypto.name}: ${crypto.price}\n    </div>\n  )\n})\n\nconst CryptoList = ({ cryptos, onPriceUpdate }) => {\n  // Memoize the callback to prevent recreation\n  const stablePriceUpdate = useCallback(onPriceUpdate, [])\n  \n  return (\n    <div>\n      {cryptos.map(crypto => \n        <CryptoRow key={crypto.symbol} crypto={crypto} />\n      )}\n    </div>\n  )\n}\n```\n\nBut wait - if `onPriceUpdate` is changing on every render in your parent component, that's probably the real issue. Can you show me how you're handling the WebSocket updates in your parent component? The problem might be that you're recreating the update handler or not properly memoizing the cryptos array.",
+      "timestamp_offset_seconds": 86
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "yeah exactly! the parent is the issue. here's what i have:\n\n```javascript\nconst Portfolio = () => {\n  const [cryptos, setCryptos] = useState([])\n  \n  const updatePrice = (symbol, price) => {\n    setCryptos(prev => prev.map(crypto => \n      crypto.symbol === symbol ? {...crypto, price} : crypto\n    ))\n  }\n  \n  // websocket setup that calls updatePrice\n}\n```\n\nupdatePrice recreates every render so everything downstream re-renders. but if i useCallback it, the setCryptos dependency makes it recreate anyway right?",
+      "timestamp_offset_seconds": 112
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Exactly! The `setCryptos` dependency is the culprit. The solution is to use the functional update pattern with `useCallback` - this way the callback doesn't depend on the current state value:\n\n```javascript\nconst Portfolio = () => {\n  const [cryptos, setCryptos] = useState([])\n  \n  const updatePrice = useCallback((symbol, price) => {\n    setCryptos(prev => prev.map(crypto => \n      crypto.symbol === symbol ? {...crypto, price} : crypto\n    ))\n  }, []) // No dependencies needed!\n  \n  // Your websocket setup can now use this stable reference\n}\n```\n\nSince you're using the functional update form `setCryptos(prev => ...)`, React guarantees that the `prev` parameter will always be the current state, so you don't need `cryptos` in the dependency array. This keeps `updatePrice` stable across renders and should eliminate those unnecessary re-renders in your crypto list.\n\nYou might also want to wrap your `cryptos` array in `useMemo` if you're doing any filtering or sorting before passing it down.",
+      "timestamp_offset_seconds": 126
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "perfect! that makes total sense. the functional update pattern - i always forget about that. testing it now... yeah that fixed it! renders are way cleaner now. thanks for walking through that with me, exactly what i needed",
+      "timestamp_offset_seconds": 154
+    }
+  ]
+}

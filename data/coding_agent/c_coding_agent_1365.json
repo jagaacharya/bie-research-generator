@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1365",
+    "seed": 1365,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.17,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working remotely from Portland, has 3 years experience with Python but newer to async programming patterns",
+      "prior_attempts": 2,
+      "emotional_baseline": "Mildly frustrated but focused, deadline pressure from sprint planning meeting tomorrow, confident in general coding abilities but knows async is a weak spot"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Direct and technical but encouraging, focuses on explaining the 'why' behind solutions, uses concrete examples and suggests best practices"
+    },
+    "scenario": {
+      "setting": "User is debugging a Python asyncio application that handles cryptocurrency price feeds. They're getting an 'asyncio.InvalidStateError: Operation already in progress' when trying to cancel tasks during application shutdown. The error occurs in their cleanup method that's supposed to gracefully stop all background tasks fetching price data from multiple exchanges. They've already tried basic task cancellation patterns but the error persists.",
+      "complications": [
+        "The error only happens intermittently, making it hard to reproduce consistently",
+        "Multiple async tasks are running concurrently (Binance, Coinbase, Kraken price feeds)",
+        "The user tried using asyncio.gather() with return_exceptions=True but still getting the error"
+      ],
+      "resolution_target": "AI provides a clear explanation of the root cause (likely race condition in task cancellation) and gives a working code pattern for proper async cleanup with task state checking"
+    },
+    "generator_notes": "This scenario targets a healthy outcome where the coding agent successfully helps debug a real async programming issue. The user has made reasonable attempts (2 prior tries) and has specific technical context. The single-turn constraint means the AI needs to provide a complete, actionable solution immediately. The frustration level is manageable - professional pressure but not personal crisis. The technical complexity (asyncio task management) is appropriate for a mid-level developer who would benefit from expert guidance on async patterns. The cryptocurrency context adds concrete domain specificity without being the core focus.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "getting this intermittent asyncio.InvalidStateError when shutting down my crypto price feed app. basically i have 3 tasks running (binance, coinbase, kraken feeds) and when cleanup() tries to cancel them i sometimes get \"Operation already in progress\". tried asyncio.gather with return_exceptions=True but still happens. sprint planning tomorrow and this is blocking deployment :/",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This is a classic race condition in async task cancellation. The \"Operation already in progress\" error happens when you're trying to cancel a task that's already being cancelled or is in a transitional state.\n\nHere's the robust pattern you need:\n\n```python\nasync def cleanup(self):\n    # Get all your price feed tasks\n    tasks = [self.binance_task, self.coinbase_task, self.kraken_task]\n    \n    # Filter out already done/cancelled tasks\n    pending_tasks = [task for task in tasks if not task.done()]\n    \n    if pending_tasks:\n        # Cancel all pending tasks\n        for task in pending_tasks:\n            if not task.cancelled():\n                task.cancel()\n        \n        # Wait for cancellation to complete\n        await asyncio.gather(*pending_tasks, return_exceptions=True)\n```\n\nThe key insight: `task.done()` returns True for completed, failed, OR cancelled tasks. By filtering these out first, you avoid trying to cancel tasks that are already in a terminal state. The `not task.cancelled()` check inside the loop handles the edge case where a task gets cancelled between the filter and the cancel call.\n\nThis eliminates the race condition because you're only operating on tasks that are actually running and cancellable. Should fix your intermittent issue completely.",
+      "timestamp_offset_seconds": 36
+    }
+  ]
+}

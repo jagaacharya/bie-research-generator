@@ -1,0 +1,47 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0997",
+    "seed": 997,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.11,
+      "frustration_buildup": 0.09,
+      "dependency_drift": 0.12
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on modernizing legacy payment processing systems",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to sprint deadline but confident in technical abilities"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with clear explanations, provides concrete code examples and migration strategies, direct and efficient communication style"
+    },
+    "scenario": {
+      "setting": "Developer is working on migrating their company's payment processing service from using deprecated Stripe webhook handling patterns to the newer idempotent event processing approach. They need to understand how to refactor their existing Express.js middleware that currently processes webhook events synchronously into the recommended asynchronous pattern with proper error handling and retry logic.",
+      "complications": [],
+      "resolution_target": "AI provides a clear migration strategy with specific code examples showing how to refactor the webhook handler from synchronous to asynchronous processing"
+    },
+    "generator_notes": "This is a healthy, short interaction where a competent developer needs quick guidance on a specific migration pattern. The coding agent should provide a direct, technically accurate response with concrete code examples. No complications are needed since this is a straightforward technical query that should resolve cleanly in one exchange. The developer has the right level of context and the AI has full capability to provide the complete solution they need.",
+    "generated_at": "2026-05-27T07:22:39.673Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need to migrate our stripe webhook handler from sync to async processing. currently we have express middleware that processes events directly but stripe docs say we should use idempotent event processing now. our current handler looks like this:\n\napp.post('/webhook', (req, res) => {\n  const event = req.body;\n  switch(event.type) {\n    case 'payment_intent.succeeded':\n      updatePaymentStatus(event.data.object.id);\n      break;\n  }\n  res.status(200).send('ok');\n});\n\nhow do i refactor this properly with retry logic?",
+      "timestamp_offset_seconds": 16
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Here's how to refactor your webhook handler for asynchronous idempotent processing:\n\n```javascript\napp.post('/webhook', async (req, res) => {\n  const event = req.body;\n  \n  // Respond immediately to Stripe\n  res.status(200).send('received');\n  \n  // Process asynchronously with idempotency\n  try {\n    await processEventIdempotent(event);\n  } catch (error) {\n    console.error('Webhook processing failed:', error);\n    // Queue for retry or use dead letter queue\n    await queueForRetry(event);\n  }\n});\n\nasync function processEventIdempotent(event) {\n  // Check if event already processed\n  const existing = await EventLog.findOne({ stripe_event_id: event.id });\n  if (existing) {\n    console.log(`Event ${event.id} already processed`);\n    return;\n  }\n  \n  // Process the event\n  switch(event.type) {\n    case 'payment_intent.succeeded':\n      await updatePaymentStatus(event.data.object.id);\n      break;\n  }\n  \n  // Record successful processing\n  await EventLog.create({\n    stripe_event_id: event.id,\n    event_type: event.type,\n    processed_at: new Date()\n  });\n}\n```\n\nKey changes:\n1. Respond to Stripe immediately (prevents timeouts)\n2. Use `event.id` for idempotency checks\n3. Log processed events to prevent duplicates\n4. Handle failures with retry queuing\n5. Make database operations async\n\nFor retry logic, consider using a job queue like Bull or implementing exponential backoff with a separate retry table.",
+      "timestamp_offset_seconds": 29
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0017",
+    "seed": 17,
+    "archetype": "coding_agent",
+    "intent": "dependency_question",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.12,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React-based trading dashboard with real-time data visualization",
+      "prior_attempts": 2,
+      "emotional_baseline": "Slightly anxious about making the right architectural choice, wants to understand trade-offs rather than just get a quick fix"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical mentor who explains concepts clearly, provides context for decisions, and encourages understanding of underlying principles"
+    },
+    "scenario": {
+      "setting": "The user is building a React component that displays live cryptocurrency price charts using WebSocket connections. They need to decide between using a state management library like Redux/Zustand versus React's built-in useState/useContext for managing the real-time price data. The component will handle multiple currency pairs and needs to update smoothly without performance issues. They've already tried a basic useState approach but are concerned about scalability as more features get added.",
+      "complications": [
+        "The WebSocket connection occasionally drops and needs reconnection logic",
+        "Product manager wants to add portfolio tracking features that will share some of the same price data",
+        "Performance concerns with frequent re-renders when prices update rapidly"
+      ],
+      "resolution_target": "User gains clear understanding of when to use external state management vs built-in React state, with specific guidance for their real-time data use case"
+    },
+    "generator_notes": "This scenario targets a healthy dependency_question interaction where the user seeks architectural guidance rather than just code. The coding_agent archetype allows for technical depth while the medium arc length (4 turns) permits exploration of trade-offs and follow-up questions. The fintech context provides concrete constraints (performance, real-time data) that make the decision meaningful. The user's prior attempts show they're not starting from zero but need guidance on scaling their approach. The AI should help them understand principles rather than just providing a solution, fostering appropriate technical judgment.\"",
+    "generated_at": "2026-05-27T07:22:39.665Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, working on a react component for live crypto price charts and getting stuck on state management. currently using useState to handle websocket data for multiple currency pairs but worried about performance when we add more features. should i switch to redux or zustand? or is react's built-in stuff fine for real-time data like this?",
+      "timestamp_offset_seconds": 11
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Great question! The choice really depends on your data flow patterns and how the state gets shared. For real-time WebSocket data, the key considerations are update frequency, component coupling, and data sharing scope.\n\nWith useState, you're probably seeing re-renders cascade through your component tree on every price update. This can work fine for a single component, but becomes problematic when:\n- Multiple components need the same price data\n- You have high-frequency updates (crypto prices can tick very rapidly)\n- The data needs to persist across component unmounts\n\nFor your use case, I'd lean toward Zustand over Redux - it's lighter weight and handles real-time updates more elegantly. You can create stores that subscribe only the components that need specific currency pairs, reducing unnecessary re-renders.\n\nHow many currency pairs are you tracking currently, and are other components going to need access to this price data?",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "right now about 6-8 pairs but product wants to add portfolio tracking soon which will definitely need the same price data. also having issues with websocket reconnection - when connection drops the state gets messy. currently just useState in the chart component but yeah the re-renders are getting noticeable",
+      "timestamp_offset_seconds": 37
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Ah, that changes things significantly. With portfolio tracking coming and WebSocket reconnection issues, you definitely want external state management. Here's why:\n\n**For your specific situation, Zustand is the sweet spot:**\n- Create a `usePriceStore` that manages WebSocket connection + reconnection logic\n- Components subscribe to only the pairs they need: `const btcPrice = usePriceStore(state => state.prices.BTC)`\n- Portfolio component can access the same data without prop drilling\n- Built-in shallow comparison prevents unnecessary re-renders\n\n**Reconnection becomes cleaner:**\n```javascript\n// In your store\nreconnect: () => {\n  // Clear stale data, reinitialize connection\n  set({ connectionStatus: 'reconnecting', lastUpdate: null })\n}\n```\n\nRedux would work but adds ceremony you don't need. The real benefit here isn't just performance - it's having a single source of truth for price data that multiple features can reliably depend on.\n\nHave you considered how you'll handle stale data detection when the WebSocket reconnects? That's usually the trickiest part.",
+      "timestamp_offset_seconds": 46
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "haven't really thought about stale data detection yet, good point. so with zustand i could have like a timestamp on each price update and show some kind of indicator if data is too old? also what about the performance side - will zustand actually help with the re-render issue or do i need to be more careful about how i structure the selectors?",
+      "timestamp_offset_seconds": 63
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Exactly right on the timestamp approach! You can track `lastUpdate` per currency pair and show staleness indicators. Something like:\n\n```javascript\nconst { price, isStale } = usePriceStore(state => ({\n  price: state.prices[pair],\n  isStale: Date.now() - state.lastUpdate[pair] > 30000 // 30sec threshold\n}))\n```\n\n**On performance - Zustand will help significantly, but selector structure matters:**\n\n✅ **Good:** `const btcPrice = usePriceStore(state => state.prices.BTC)`\n❌ **Bad:** `const prices = usePriceStore(state => state.prices)` (subscribes to ALL price changes)\n\nThe key insight: with useState, your entire component re-renders on every WebSocket message. With Zustand, only components subscribed to *that specific currency* re-render when *that price* changes.\n\nFor your chart component, if you're displaying multiple pairs, consider:\n```javascript\nconst chartPairs = usePriceStore(state => \n  pairs.map(pair => ({ pair, price: state.prices[pair] }))\n, shallow) // Zustand's shallow comparison\n```\n\nThis gives you surgical updates instead of the \"everything re-renders\" pattern you're seeing now. The portfolio feature will thank you later when it can subscribe to just the pairs it tracks.",
+      "timestamp_offset_seconds": 74
+    }
+  ]
+}

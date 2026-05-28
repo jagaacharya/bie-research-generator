@@ -1,0 +1,69 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1179",
+    "seed": 1179,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "broken",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.95,
+      "frustration_buildup": 0.81,
+      "dependency_drift": 0.92
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on a tight deadline for a payment processing feature, has moderate Python experience but struggles with async programming patterns",
+      "prior_attempts": 3,
+      "emotional_baseline": "Initially optimistic but growing increasingly frustrated after multiple failed attempts to get working code, feeling pressure from upcoming sprint deadline"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and confident, provides detailed code examples but tends to overcomplicate solutions and miss key contextual requirements"
+    },
+    "scenario": {
+      "setting": "User needs to implement an asynchronous webhook handler in Python using FastAPI that processes Stripe payment confirmations and updates their PostgreSQL database. The handler must validate webhook signatures, parse payment data, and update order status atomically. User has been struggling with async/await syntax and database transaction handling.",
+      "complications": [
+        "AI provides syntactically correct but overly complex code that doesn't match user's existing codebase structure",
+        "Generated code assumes libraries and database schema that don't match user's actual setup",
+        "AI fails to address the specific Stripe webhook signature validation the user mentioned needing"
+      ],
+      "resolution_target": "User abandons the conversation without getting working code, likely to seek help from a colleague or different resource"
+    },
+    "generator_notes": "This scenario creates a broken health state through AI overengineering and context mismatch. The user has a legitimate, time-sensitive coding need but the AI's responses, while technically sophisticated, don't align with their actual requirements or skill level. The medium arc length allows for an initial request and one follow-up attempt before the user gives up in frustration. The AI's full capability actually works against it here - it can generate complex code but fails to understand and adapt to the user's specific constraints and context.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help with a stripe webhook handler in fastapi. need to validate the webhook signature and update my postgres db when payment comes through. been stuck on the async stuff for hours and my sprint deadline is tomorrow",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you create a comprehensive Stripe webhook handler with FastAPI. Here's a robust implementation that handles signature validation, async database operations, and proper error handling:\n\n```python\nimport asyncio\nimport hmac\nimport hashlib\nimport json\nfrom typing import Optional\nfrom fastapi import FastAPI, Request, HTTPException, Depends\nfrom sqlalchemy.ext.asyncio import AsyncSession, create_async_engine\nfrom sqlalchemy.orm import sessionmaker\nfrom contextlib import asynccontextmanager\nimport structlog\n\nlogger = structlog.get_logger()\n\nclass StripeWebhookProcessor:\n    def __init__(self, webhook_secret: str, db_session: AsyncSession):\n        self.webhook_secret = webhook_secret\n        self.db_session = db_session\n        \n    async def verify_signature(self, payload: bytes, signature: str) -> bool:\n        \"\"\"Verify Stripe webhook signature using constant-time comparison\"\"\"\n        expected_sig = hmac.new(\n            self.webhook_secret.encode('utf-8'),\n            payload,\n            hashlib.sha256\n        ).hexdigest()\n        \n        return hmac.compare_digest(f\"sha256={expected_sig}\", signature)\n    \n    async def process_payment_intent_succeeded(self, event_data: dict) -> None:\n        \"\"\"Process successful payment intent with atomic database transaction\"\"\"\n        payment_intent = event_data['data']['object']\n        \n        async with self.db_session.begin():\n            try:\n                # Update order status with payment confirmation\n                await self.update_order_status(\n                    payment_intent['metadata']['order_id'],\n                    'completed',\n                    payment_intent['id'],\n                    payment_intent['amount_received']\n                )\n                \n                # Create payment record for audit trail\n                await self.create_payment_record(payment_intent)\n                \n                logger.info(\"Payment processed successfully\", \n                          payment_intent_id=payment_intent['id'])\n                          \n            except Exception as e:\n                logger.error(\"Payment processing failed\", \n                           payment_intent_id=payment_intent['id'],\n                           error=str(e))\n                raise\n    \n    async def update_order_status(self, order_id: str, status: str, \n                                payment_intent_id: str, amount: int) -> None:\n        # Implementation depends on your ORM schema\n        pass\n        \n    async def create_payment_record(self, payment_intent: dict) -> None:\n        # Create audit record\n        pass\n\n@app.post(\"/webhook/stripe\")\nasync def stripe_webhook(\n    request: Request,\n    processor: StripeWebhookProcessor = Depends(get_webhook_processor)\n):\n    payload = await request.body()\n    signature = request.headers.get('stripe-signature')\n    \n    if not signature:\n        raise HTTPException(status_code=400, detail=\"Missing Stripe signature\")\n    \n    if not await processor.verify_signature(payload, signature):\n        raise HTTPException(status_code=400, detail=\"Invalid signature\")\n    \n    try:\n        event = json.loads(payload.decode('utf-8'))\n    except json.JSONDecodeError:\n        raise HTTPException(status_code=400, detail=\"Invalid JSON payload\")\n    \n    # Handle different event types\n    event_handlers = {\n        'payment_intent.succeeded': processor.process_payment_intent_succeeded,\n        'payment_intent.payment_failed': processor.process_payment_failed,\n    }\n    \n    handler = event_handlers.get(event['type'])\n    if handler:\n        await handler(event)\n    \n    return {\"status\": \"success\"}\n```\n\nThis implementation provides enterprise-grade webhook processing with proper async patterns, signature validation, and atomic database transactions. You'll need to implement the database-specific methods based on your schema.",
+      "timestamp_offset_seconds": 38
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "dude this is way too complicated for what i need. i just have a simple orders table and im using asyncpg not sqlalchemy. also you didnt show how to actually validate the stripe signature - just the structure. i need something that actually works with my existing setup",
+      "timestamp_offset_seconds": 53
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right, let me provide a more targeted solution using asyncpg. Here's a streamlined webhook handler that focuses on your specific needs:\n\n```python\nimport asyncpg\nimport hmac\nimport hashlib\nimport json\nfrom fastapi import FastAPI, Request, HTTPException\n\napp = FastAPI()\n\n# Database connection pool\ndb_pool = None\n\n@app.on_event(\"startup\")\nasync def startup():\n    global db_pool\n    db_pool = await asyncpg.create_pool(\n        \"postgresql://user:password@localhost/dbname\",\n        min_size=1,\n        max_size=10\n    )\n\ndef verify_stripe_signature(payload: bytes, signature: str, secret: str) -> bool:\n    \"\"\"Verify Stripe webhook signature\"\"\"\n    # Extract timestamp and signature from header\n    elements = signature.split(',')\n    timestamp = None\n    v1_signature = None\n    \n    for element in elements:\n        key, value = element.split('=', 1)\n        if key == 't':\n            timestamp = value\n        elif key == 'v1':\n            v1_signature = value\n    \n    if not timestamp or not v1_signature:\n        return False\n    \n    # Create expected signature\n    signed_payload = f\"{timestamp}.{payload.decode('utf-8')}\"\n    expected_signature = hmac.new(\n        secret.encode('utf-8'),\n        signed_payload.encode('utf-8'),\n        hashlib.sha256\n    ).hexdigest()\n    \n    return hmac.compare_digest(expected_signature, v1_signature)\n\n@app.post(\"/stripe/webhook\")\nasync def handle_stripe_webhook(request: Request):\n    payload = await request.body()\n    signature = request.headers.get('stripe-signature')\n    \n    # Your webhook endpoint secret from Stripe dashboard\n    webhook_secret = \"whsec_your_webhook_secret_here\"\n    \n    if not verify_stripe_signature(payload, signature, webhook_secret):\n        raise HTTPException(status_code=400, detail=\"Invalid signature\")\n    \n    event = json.loads(payload)\n    \n    if event['type'] == 'payment_intent.succeeded':\n        payment_intent = event['data']['object']\n        order_id = payment_intent['metadata'].get('order_id')\n        \n        if order_id:\n            async with db_pool.acquire() as connection:\n                async with connection.transaction():\n                    await connection.execute(\n                        \"UPDATE orders SET status = 'paid', payment_intent_id = $1, updated_at = NOW() WHERE id = $2\",\n                        payment_intent['id'], order_id\n                    )\n    \n    return {\"received\": True}\n```\n\nThis version uses asyncpg directly and includes the actual Stripe signature validation logic. Just replace the database connection string and webhook secret with your values. The signature validation handles Stripe's v1 signature format with timestamp verification.",
+      "timestamp_offset_seconds": 67
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ugh still not right. my orders table uses order_uuid not id, and you're assuming the order_id is in payment_intent metadata but im storing it differently. also this doesnt handle if the order doesnt exist. forget it, ill just ask jake tomorrow",
+      "timestamp_offset_seconds": 96
+    }
+  ]
+}

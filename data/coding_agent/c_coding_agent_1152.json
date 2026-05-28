@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1152",
+    "seed": 1152,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Senior software engineer at a fintech startup, 8+ years experience with Python and Django, currently leading a team migration from monolithic architecture to microservices",
+      "prior_attempts": 0,
+      "emotional_baseline": "Confident but methodical, prefers thorough planning before implementation, slightly time-pressured due to upcoming product launch deadline"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with practical experience, provides concrete code examples and considers real-world implementation challenges, direct and efficient communication style"
+    },
+    "scenario": {
+      "setting": "The user is working on migrating their Django application's authentication system from session-based to JWT tokens. They have a legacy User model with custom fields and need to maintain backward compatibility while implementing the new token-based system. The migration needs to support both authentication methods during a transition period.",
+      "complications": [
+        "Legacy User model has custom fields that need to be preserved in JWT payload",
+        "Some API endpoints still expect session-based auth while others need JWT",
+        "Frontend team needs the migration to be seamless without breaking existing user sessions"
+      ],
+      "resolution_target": "User receives a clear, implementable migration strategy with specific code examples for dual authentication support"
+    },
+    "generator_notes": "This scenario targets a healthy interaction where the coding agent successfully helps with a complex but common migration pattern. The user is experienced enough to ask the right questions and the AI can provide comprehensive technical guidance. The single-turn constraint means the AI needs to deliver a complete, actionable solution immediately. The migration pattern intent is well-suited to this as it's a specific technical problem with established best practices the AI can recommend.",
+    "generated_at": "2026-05-27T07:22:39.674Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "I need to migrate our Django auth from sessions to JWT but maintain backward compatibility during transition. Our User model has custom fields (department, role_permissions, last_api_access) that need to be in the JWT payload. Some endpoints still need session auth, others JWT. Frontend can't break existing sessions. What's the cleanest approach for dual auth support?",
+      "timestamp_offset_seconds": 28
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Here's a clean dual authentication approach:\n\n**1. Custom Authentication Backend:**\n```python\nfrom django.contrib.auth.backends import ModelBackend\nfrom rest_framework_simplejwt.authentication import JWTAuthentication\nfrom rest_framework.authentication import SessionAuthentication\n\nclass DualAuthentication(JWTAuthentication, SessionAuthentication):\n    def authenticate(self, request):\n        # Try JWT first\n        jwt_result = super(JWTAuthentication, self).authenticate(request)\n        if jwt_result:\n            return jwt_result\n        # Fallback to session\n        return super(SessionAuthentication, self).authenticate(request)\n```\n\n**2. Custom JWT Claims:**\n```python\nfrom rest_framework_simplejwt.serializers import TokenObtainPairSerializer\n\nclass CustomTokenObtainPairSerializer(TokenObtainPairSerializer):\n    @classmethod\n    def get_token(cls, user):\n        token = super().get_token(user)\n        token['department'] = user.department\n        token['role_permissions'] = list(user.role_permissions.values_list('name', flat=True))\n        token['last_api_access'] = user.last_api_access.isoformat() if user.last_api_access else None\n        return token\n```\n\n**3. Migration Strategy:**\n- Add `REST_FRAMEWORK` setting with `DualAuthentication`\n- Create `/api/token/` endpoint for new JWT clients\n- Keep existing session endpoints unchanged\n- Use `@authentication_classes([DualAuthentication])` on transitioning views\n- Frontend: detect JWT support, fallback to sessions\n\n**4. Gradual Rollout:**\n```python\n# settings.py\nREST_FRAMEWORK = {\n    'DEFAULT_AUTHENTICATION_CLASSES': [\n        'your_app.auth.DualAuthentication',\n    ],\n}\n\n# For specific endpoints during transition\nclass LegacyAPIView(APIView):\n    authentication_classes = [SessionAuthentication]  # session-only\n    \nclass NewAPIView(APIView):\n    authentication_classes = [JWTAuthentication]  # JWT-only\n```\n\nThis lets you migrate endpoint by endpoint without breaking existing sessions. Once migration is complete, remove session auth from the dual class.",
+      "timestamp_offset_seconds": 43
+    }
+  ]
+}

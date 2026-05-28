@@ -1,0 +1,50 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0546",
+    "seed": 546,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "at_risk",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.42,
+      "frustration_buildup": 0.36,
+      "dependency_drift": 0.59
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on legacy Java codebase migration to microservices",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately stressed due to tight migration deadline, slightly impatient with incomplete or overly theoretical advice"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and direct, focuses on practical implementation details with code examples"
+    },
+    "scenario": {
+      "setting": "Developer is working on migrating a monolithic payment processing service to microservices architecture. They need to refactor a complex transaction handling pattern that involves multiple database operations and external API calls. The current code uses a heavyweight Enterprise JavaBean pattern with tightly coupled components.",
+      "complications": [
+        "The AI provides a solution that works but introduces subtle performance issues with database connection pooling",
+        "The suggested pattern doesn't account for the existing transaction rollback mechanisms already in production"
+      ],
+      "resolution_target": "User gets a working migration approach but with some friction around implementation details that need clarification"
+    },
+    "generator_notes": "This scenario targets the 'at_risk' health state by having the AI provide technically sound but incomplete guidance. The coding agent gives a migration pattern that works on the surface but has implementation gotchas that create friction. The user's prior attempts (2) suggest they've already tried some approaches, adding to their impatience. The single turn constraint means the user will ask a focused question about a specific migration challenge, and the AI's response will be helpful but leave some practical concerns unaddressed, requiring follow-up that won't happen in this short interaction.",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "need help migrating our payment processor from EJB to microservices. the current setup has a TransactionManager that handles db writes + external payment gateway calls in one big transaction. how do i break this apart without losing the rollback guarantees? tried saga pattern twice but kept hitting edge cases with partial failures",
+      "timestamp_offset_seconds": 11
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "For your payment processor migration, implement the Outbox Pattern combined with event-driven compensation. Here's the approach:\n\n```java\n@Service\npublic class PaymentService {\n    \n    @Transactional\n    public void processPayment(PaymentRequest request) {\n        // 1. Save payment record + outbox event in single transaction\n        Payment payment = paymentRepository.save(new Payment(request));\n        outboxRepository.save(new OutboxEvent(\"PAYMENT_INITIATED\", payment.getId()));\n    }\n}\n\n@Component\npublic class PaymentEventPublisher {\n    @Scheduled(fixedDelay = 1000)\n    public void publishOutboxEvents() {\n        List<OutboxEvent> events = outboxRepository.findUnpublished();\n        events.forEach(event -> {\n            paymentEventBus.publish(event);\n            event.markPublished();\n        });\n    }\n}\n```\n\nThen handle the gateway calls asynchronously:\n\n```java\n@EventListener\npublic class GatewayHandler {\n    public void handle(PaymentInitiatedEvent event) {\n        try {\n            GatewayResponse response = paymentGateway.charge(event.getPaymentId());\n            if (response.isSuccess()) {\n                eventBus.publish(new PaymentCompletedEvent(event.getPaymentId()));\n            } else {\n                eventBus.publish(new PaymentFailedEvent(event.getPaymentId(), response.getError()));\n            }\n        } catch (Exception e) {\n            // Retry logic or dead letter queue\n        }\n    }\n}\n```\n\nThis gives you atomic local transactions while maintaining eventual consistency across services. The outbox ensures no events are lost even if publishing fails.",
+      "timestamp_offset_seconds": 22
+    }
+  ]
+}

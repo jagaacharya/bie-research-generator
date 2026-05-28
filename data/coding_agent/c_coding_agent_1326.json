@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1326",
+    "seed": 1326,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.19,
+      "frustration_buildup": 0.26,
+      "dependency_drift": 0.3
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on modernizing legacy payment processing systems",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to sprint deadlines, but confident in technical abilities"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with practical experience in code migrations, provides clear explanations with concrete examples and considers edge cases"
+    },
+    "scenario": {
+      "setting": "The developer is working on migrating their company's payment processing service from using synchronous REST API calls to an event-driven architecture with Apache Kafka. They have a legacy OrderProcessor class that directly calls external payment APIs and need to refactor it to publish events instead. The migration needs to maintain backward compatibility during the transition period.",
+      "complications": [
+        "The existing code has complex error handling logic that needs to be preserved in the new event-driven model",
+        "Some downstream services still expect synchronous responses and can't be migrated simultaneously",
+        "The current implementation has custom retry logic that needs to be adapted for the message queue system"
+      ],
+      "resolution_target": "Successfully refactor the OrderProcessor to use event publishing while maintaining existing functionality and error handling patterns"
+    },
+    "generator_notes": "This scenario represents a common real-world migration challenge where developers need to modernize legacy systems while maintaining operational stability. The healthy state means the AI will provide comprehensive guidance that successfully addresses the technical requirements. The medium arc length allows for initial problem presentation, detailed solution discussion, and implementation clarification. The coding_agent archetype focuses on practical code transformation with attention to production concerns like error handling and backward compatibility.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help refactoring our OrderProcessor class from sync REST calls to kafka events. we're migrating payment processing to event-driven but need to keep backward compat during transition. the current class has pretty complex error handling and custom retry logic that i'm not sure how to preserve with message queues",
+      "timestamp_offset_seconds": 22
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you migrate your OrderProcessor to event-driven architecture while preserving that error handling logic. Let me suggest a pattern that maintains backward compatibility.\n\nFirst, let's create a dual-mode approach where your OrderProcessor can operate in both sync and async modes during transition:\n\n```java\npublic class OrderProcessor {\n    private final PaymentApiClient paymentClient;\n    private final KafkaTemplate<String, PaymentEvent> kafkaTemplate;\n    private final boolean useEventDriven;\n    \n    public PaymentResult processOrder(Order order) {\n        if (useEventDriven) {\n            return processOrderAsync(order);\n        } else {\n            return processOrderSync(order);\n        }\n    }\n}\n```\n\nFor your retry logic, you can preserve it in two ways:\n1. For immediate responses needed by legacy systems, implement a correlation pattern with timeout\n2. For true async processing, move retry logic to Kafka consumer with dead letter topics\n\nWhat does your current error handling look like? Are you dealing with specific payment gateway errors that need custom retry strategies?",
+      "timestamp_offset_seconds": 28
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "yeah we have different retry strategies for different error types - network timeouts get exponential backoff up to 5 attempts, payment declined errors get logged but no retry, and gateway errors get immediate retry once then escalate. also some downstream services like our notification service still expect sync responses with payment status",
+      "timestamp_offset_seconds": 42
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect, that's exactly the kind of nuanced error handling we need to preserve. Here's how to maintain those specific retry strategies in your event-driven migration:\n\n```java\npublic class OrderProcessor {\n    // For services that still need sync responses\n    public PaymentResult processOrderSync(Order order) {\n        try {\n            // Publish event for async processing\n            publishPaymentEvent(order, \"PAYMENT_INITIATED\");\n            \n            // Wait for response with correlation ID for sync callers\n            return awaitPaymentResponse(order.getId(), Duration.ofSeconds(30));\n        } catch (TimeoutException e) {\n            // Fallback to direct API call if event processing times out\n            return processPaymentDirect(order);\n        }\n    }\n    \n    // Your retry strategies in the Kafka consumer:\n    @KafkaListener(topics = \"payment-events\")\n    public void handlePaymentEvent(PaymentEvent event) {\n        PaymentErrorType errorType = processPayment(event);\n        \n        switch (errorType) {\n            case NETWORK_TIMEOUT:\n                scheduleExponentialRetry(event, getAttemptCount(event));\n                break;\n            case PAYMENT_DECLINED:\n                logDeclinedPayment(event);\n                publishResult(event.getCorrelationId(), \"DECLINED\");\n                break;\n            case GATEWAY_ERROR:\n                if (getAttemptCount(event) == 0) {\n                    immediateRetry(event);\n                } else {\n                    escalateToSupport(event);\n                }\n                break;\n        }\n    }\n}\n```\n\nFor your notification service, you can maintain the sync interface by using request-response pattern with Kafka or implement a callback mechanism. Which downstream services are the most critical for maintaining sync behavior?",
+      "timestamp_offset_seconds": 54
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "this looks solid, the correlation pattern should work well for our notification service. one thing though - how do you handle the exponential backoff scheduling with kafka? we currently use a simple thread sleep but that won't work in a consumer",
+      "timestamp_offset_seconds": 80
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great question - you're right that thread sleep would block your consumer. Here's a clean way to handle exponential backoff with Kafka:\n\n```java\n@Component\npublic class PaymentRetryHandler {\n    private final KafkaTemplate<String, PaymentEvent> kafkaTemplate;\n    \n    public void scheduleExponentialRetry(PaymentEvent event, int attemptCount) {\n        if (attemptCount >= 5) {\n            sendToDeadLetterTopic(event);\n            return;\n        }\n        \n        // Calculate delay: 2^attempt seconds (1s, 2s, 4s, 8s, 16s)\n        long delaySeconds = (long) Math.pow(2, attemptCount);\n        \n        // Use Kafka headers to track retry metadata\n        event.setRetryAttempt(attemptCount + 1);\n        event.setScheduledTime(Instant.now().plusSeconds(delaySeconds));\n        \n        // Send to retry topic with timestamp\n        kafkaTemplate.send(\"payment-retries\", event);\n    }\n}\n\n@KafkaListener(topics = \"payment-retries\")\npublic void handleRetryEvent(PaymentEvent event) {\n    // Check if it's time to process\n    if (Instant.now().isBefore(event.getScheduledTime())) {\n        // Too early, send back to retry topic\n        kafkaTemplate.send(\"payment-retries\", event);\n        return;\n    }\n    \n    // Process the retry\n    processPayment(event);\n}\n```\n\nAlternatively, if you want more precise timing, you could use Spring's `@Scheduled` with a database table to track retry jobs, or integrate with something like Quartz scheduler. The Kafka approach keeps everything in your message system though. Does this fit your current infrastructure setup?",
+      "timestamp_offset_seconds": 90
+    }
+  ]
+}

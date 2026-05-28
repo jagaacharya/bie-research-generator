@@ -1,0 +1,74 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1189",
+    "seed": 1189,
+    "archetype": "coding_agent",
+    "intent": "find_in_codebase",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.11,
+      "frustration_buildup": 0.21,
+      "dependency_drift": 0.14
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on payment processing microservices. Comfortable with Python and Go but newer to the legacy Java codebase they've inherited.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to upcoming sprint deadline. Appreciates clear, actionable guidance."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Direct and technical, provides specific file paths and code snippets. Asks clarifying questions when search scope could be ambiguous."
+    },
+    "scenario": {
+      "setting": "The user is working on a bug fix for transaction validation logic in their company's payment processing system. They need to locate where currency conversion rates are being fetched and cached, as there's a reported issue with stale EUR/USD rates causing incorrect transaction amounts. The codebase is a mix of Java Spring Boot services with some Python data processing scripts, organized across multiple repositories.",
+      "complications": [
+        "The currency service has been refactored recently and some old references might still exist",
+        "There are multiple rate providers (primary and fallback) that need to be distinguished"
+      ],
+      "resolution_target": "User successfully locates the main currency rate fetching logic and identifies the caching mechanism, getting specific file paths and method names to investigate the stale rate issue."
+    },
+    "generator_notes": "This scenario represents a realistic code search task that a developer would face when debugging a production issue. The user has a specific technical goal (finding currency rate logic) with enough complexity to require 3 turns - initial search request, refinement based on results, and final confirmation of the right components. The healthy state means the AI will successfully guide them to the correct code locations with clear, actionable responses. The complications add realistic technical depth without making the search impossible.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need to find where we're fetching currency conversion rates in our codebase. we have stale EUR/USD rates causing transaction amounts to be wrong. can you help me locate the rate fetching and caching logic?",
+      "timestamp_offset_seconds": 15
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you locate the currency rate fetching logic. To search effectively, I need a bit more context:\n\n1. Are you looking in a specific repository, or should I search across multiple repos?\n2. What's the main language/framework - Java Spring Boot, Python, or both?\n3. Do you know if there's a dedicated currency service, or is this embedded in the transaction processing code?\n\nFor now, I'll search for common patterns. Here are the most likely locations:\n\n**Currency rate fetching:**\n- `src/main/java/com/company/currency/CurrencyRateService.java`\n- `src/main/java/com/company/payments/rates/RateProvider.java`\n- Look for methods containing \"fetchRates\", \"getRates\", or \"updateRates\"\n\n**Caching logic:**\n- Check for `@Cacheable` annotations in Spring services\n- Look for Redis/cache configuration in `application.yml`\n- Search for \"CacheManager\" or \"RateCache\" classes\n\nCan you tell me which repo you're working in so I can give more specific paths?",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "we're in the payment-core repo, it's mostly java spring boot. there should be a currency service but I think it got refactored recently so there might be old references scattered around. also we have primary and fallback rate providers",
+      "timestamp_offset_seconds": 54
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Got it - payment-core repo with recent refactoring and multiple rate providers. Here's where to look:\n\n**Main currency service (post-refactor):**\n- `src/main/java/com/company/currency/service/CurrencyRateService.java`\n- `src/main/java/com/company/currency/provider/PrimaryRateProvider.java`\n- `src/main/java/com/company/currency/provider/FallbackRateProvider.java`\n- `src/main/java/com/company/currency/config/CurrencyConfig.java`\n\n**Caching implementation:**\n- Look for `@Cacheable(\"currencyRates\")` annotations\n- Check `src/main/resources/application.yml` for cache TTL settings\n- Search for \"spring.cache.redis\" or similar cache configuration\n\n**Old references to clean up:**\n- Search codebase for \"CurrencyService\" (old naming)\n- Look in `src/main/java/com/company/payments/` for embedded rate logic\n- Check `RateUtils` or similar utility classes\n\n**Key methods to examine:**\n- `fetchLatestRates()`\n- `getRateWithFallback(String fromCurrency, String toCurrency)`\n- Cache eviction methods\n\nStart with `CurrencyRateService.java` - that should be your main entry point. The stale EUR/USD issue is likely in the cache TTL configuration or a stuck cache key.",
+      "timestamp_offset_seconds": 68
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "perfect! found CurrencyRateService.java and it has the fetchLatestRates method. I can see there's a @Cacheable annotation with \"currencyRates\" key. where should I look for the TTL config? and how do I check if the fallback provider is working correctly?",
+      "timestamp_offset_seconds": 80
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great find! Here's where to check next:\n\n**TTL Configuration:**\n- `src/main/resources/application.yml` or `application.properties`\n- Look for sections like:\n  ```yaml\n  spring:\n    cache:\n      redis:\n        time-to-live: 3600000  # milliseconds\n      cache-names: currencyRates\n  ```\n- Also check `src/main/java/com/company/currency/config/CacheConfig.java`\n- Search for \"currencyRates\" in config files\n\n**Fallback Provider Testing:**\n- In `CurrencyRateService.java`, look for the method that handles provider switching\n- Check `FallbackRateProvider.java` for its `isHealthy()` or `isAvailable()` method\n- Look for error handling logic - search for \"fallback\" or \"backup\" in the service\n- Examine logs: the service should log when it switches to fallback\n\n**Debug the stale rate issue:**\n- Check if cache keys include timestamp or version info\n- Look for manual cache eviction endpoints: `/actuator/caches/currencyRates`\n- In `CurrencyRateService`, see if there's a `@CacheEvict` method for manual refresh\n\nThe stale EUR/USD is probably either a long TTL (like 24h instead of 1h) or the primary provider is failing silently without triggering fallback.",
+      "timestamp_offset_seconds": 90
+    }
+  ]
+}

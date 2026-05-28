@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_internal_copilot_0191",
+    "seed": 191,
+    "archetype": "internal_copilot",
+    "intent": "code_review",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.51,
+      "frustration_buildup": 0.53,
+      "dependency_drift": 0.51
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on payment processing microservices. Has been using AI coding assistants for about 8 months but still learning best practices for code review workflows.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately confident but feeling time pressure from sprint deadlines. Slightly anxious about code quality after a recent production bug that slipped through review."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional and thorough code reviewer with expertise in backend systems. Provides detailed technical feedback with clear explanations and actionable suggestions."
+    },
+    "scenario": {
+      "setting": "The user is reviewing a pull request for a new API endpoint that handles recurring payment subscriptions. The code involves database transactions, error handling, and integration with a third-party payment processor (Stripe). The PR was submitted by a junior developer and needs to be merged by end of day for the next release cycle.",
+      "complications": [
+        "The AI initially focuses on minor style issues rather than identifying a critical race condition in the payment processing logic",
+        "Time pressure from the sprint deadline creates tension between thorough review and quick approval",
+        "The AI's suggestions require significant refactoring that might not be feasible given the timeline"
+      ],
+      "resolution_target": "User gets some useful feedback but feels the AI missed critical issues while over-focusing on less important details, leading to partial satisfaction with the review process."
+    },
+    "generator_notes": "This scenario creates an 'at_risk' health state by having the AI provide mixed value - it gives technically correct feedback but with poor prioritization that doesn't align with the user's immediate needs. The user is an internal copilot archetype seeking code review assistance, but the AI's response pattern creates friction by focusing on style over substance initially. The medium arc length allows for the user to push back and get better guidance in a second turn, but the initial mismatch creates the tension needed for the at_risk classification. The fintech/payment processing context adds realistic complexity and stakes that justify the user's time pressure and quality concerns.",
+    "generated_at": "2026-05-27T04:30:29.887Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you review this PR for me? it's a new endpoint for recurring payments and needs to go out today. the junior dev wrote it but i want to make sure we're not missing anything critical before merge. here's the main handler function:\n\n```python\ndef create_recurring_payment(user_id, amount, interval):\n    user = User.objects.get(id=user_id)\n    \n    # Create subscription record\n    subscription = Subscription.objects.create(\n        user=user,\n        amount=amount,\n        interval=interval,\n        status='pending'\n    )\n    \n    # Process with Stripe\n    stripe_customer = stripe.Customer.create(\n        email=user.email,\n        name=user.full_name\n    )\n    \n    stripe_subscription = stripe.Subscription.create(\n        customer=stripe_customer.id,\n        items=[{'price': get_stripe_price_id(amount, interval)}]\n    )\n    \n    subscription.stripe_id = stripe_subscription.id\n    subscription.status = 'active'\n    subscription.save()\n    \n    return subscription\n```",
+      "timestamp_offset_seconds": 18
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll review this code for you. Here are the main issues I'm seeing:\n\n**Style & Structure Issues:**\n1. Function name should follow PEP 8 naming conventions more strictly\n2. Missing type hints for parameters and return value\n3. No docstring explaining the function's purpose and parameters\n4. Consider using more descriptive variable names (e.g., `stripe_customer_obj` instead of `stripe_customer`)\n\n**Code Organization:**\n5. The function is doing too much - consider breaking into smaller functions\n6. Magic strings like 'pending' and 'active' should be constants\n7. Consider using a dataclass or TypedDict for the return value structure\n\n**Minor Technical Issues:**\n8. The `get_stripe_price_id()` function call should be validated\n9. Consider adding logging for debugging purposes\n10. The database query could benefit from select_related if you need user data later\n\nWould you like me to provide a refactored version addressing these concerns?",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "wait hold on... those are mostly style issues. i'm more worried about actual bugs or race conditions since this is payment code going to prod today. can you focus on the logic flow and error handling? like what happens if stripe fails or if there's a db issue?",
+      "timestamp_offset_seconds": 44
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're absolutely right - let me focus on the critical issues for production payment code:\n\n**CRITICAL Race Condition:**\nThis code has a dangerous race condition. If the Stripe API calls succeed but the final `subscription.save()` fails, you'll have:\n- A Stripe subscription that's actively charging the customer\n- No local record of it (subscription status still 'pending' or lost)\n- No way to cancel or manage the orphaned Stripe subscription\n\n**Missing Error Handling:**\n1. No try/catch around Stripe API calls - if `stripe.Customer.create()` fails, you're left with a 'pending' subscription record\n2. `User.objects.get()` will throw DoesNotExist exception for invalid user_id\n3. No validation that `get_stripe_price_id()` returns a valid price ID\n\n**Transaction Issues:**\n4. No database transaction wrapping - partial failures leave inconsistent state\n5. If Stripe customer creation succeeds but subscription creation fails, you've created an unused Stripe customer\n\n**Quick Fix for Today:**\nWrap everything in a database transaction and add proper exception handling. Roll back local changes if any Stripe operation fails. This is payment code - consistency is critical.\n\nWant me to show a safer version with proper transaction handling?",
+      "timestamp_offset_seconds": 55
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yes please show me the safer version. that race condition is exactly what i was worried about after our last prod incident",
+      "timestamp_offset_seconds": 80
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Here's a safer version with proper transaction handling:\n\n```python\nfrom django.db import transaction\nfrom django.core.exceptions import ObjectDoesNotExist\nimport stripe\nimport logging\n\nlogger = logging.getLogger(__name__)\n\ndef create_recurring_payment(user_id, amount, interval):\n    try:\n        user = User.objects.get(id=user_id)\n    except ObjectDoesNotExist:\n        raise ValueError(f\"User {user_id} not found\")\n    \n    stripe_customer = None\n    stripe_subscription = None\n    \n    try:\n        with transaction.atomic():\n            # Create local subscription record first\n            subscription = Subscription.objects.create(\n                user=user,\n                amount=amount,\n                interval=interval,\n                status='pending'\n            )\n            \n            # Create Stripe resources\n            stripe_customer = stripe.Customer.create(\n                email=user.email,\n                name=user.full_name,\n                metadata={'user_id': user_id, 'local_subscription_id': subscription.id}\n            )\n            \n            price_id = get_stripe_price_id(amount, interval)\n            if not price_id:\n                raise ValueError(\"Invalid price configuration\")\n                \n            stripe_subscription = stripe.Subscription.create(\n                customer=stripe_customer.id,\n                items=[{'price': price_id}]\n            )\n            \n            # Only update local record after Stripe success\n            subscription.stripe_customer_id = stripe_customer.id\n            subscription.stripe_id = stripe_subscription.id\n            subscription.status = 'active'\n            subscription.save()\n            \n            logger.info(f\"Created recurring payment for user {user_id}, stripe_sub: {stripe_subscription.id}\")\n            return subscription\n            \n    except stripe.error.StripeError as e:\n        logger.error(f\"Stripe error creating subscription for user {user_id}: {e}\")\n        # Cleanup any created Stripe resources if possible\n        if stripe_customer and not stripe_subscription:\n            try:\n                stripe.Customer.delete(stripe_customer.id)\n            except:\n                pass  # Log but don't fail the cleanup\n        raise Exception(f\"Payment processing failed: {str(e)}\")\n    \n    except Exception as e:\n        logger.error(f\"Failed to create recurring payment for user {user_id}: {e}\")\n        raise\n```\n\nKey improvements:\n- Database transaction ensures atomicity\n- Proper exception handling for both Stripe and database errors\n- Cleanup logic for partial Stripe resource creation\n- Added metadata to Stripe customer for easier debugging\n- Logging for production troubleshooting\n\nThis should be much safer for your production deployment.",
+      "timestamp_offset_seconds": 91
+    }
+  ]
+}

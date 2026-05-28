@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0999",
+    "seed": 999,
+    "archetype": "custom",
+    "intent": "domain_specific_action",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.42,
+      "frustration_buildup": 0.56,
+      "dependency_drift": 0.47
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, has moderate experience with APIs but new to cryptocurrency trading platforms",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially confident but becoming increasingly frustrated due to previous failed attempts to integrate a trading API, feeling pressure from upcoming project deadline"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical support specialist with solid API knowledge but limited hands-on experience with this specific cryptocurrency exchange's newer features"
+    },
+    "scenario": {
+      "setting": "User is trying to implement automated trading functionality using the Coinbase Advanced Trade API for their company's portfolio management tool. They need to set up proper authentication and execute their first programmatic trade, but keep encountering authentication errors despite following the documentation. The user has already spent two days troubleshooting and their manager expects a working prototype by end of week.",
+      "complications": [
+        "The API documentation they're following is for the older Coinbase Pro API, not the newer Advanced Trade API",
+        "Their API key permissions are set incorrectly in their Coinbase account settings",
+        "The timestamp format in their authentication signature is causing intermittent failures"
+      ],
+      "resolution_target": "Successfully authenticate with the correct API endpoint and execute a small test trade, with clear understanding of the differences between API versions"
+    },
+    "generator_notes": "This scenario creates natural friction through common real-world API integration challenges. The 'at_risk' health state manifests through the AI providing helpful guidance but missing some key details about API version differences, leading to partial solutions that require follow-up. The user's mounting deadline pressure and previous failed attempts create authentic frustration buildup. The domain-specific nature involves concrete technical details around cryptocurrency API authentication, which allows for both helpful guidance and realistic complications. The medium arc length accommodates the back-and-forth needed to work through authentication issues, permission settings, and API version confusion before reaching a working solution.",
+    "generated_at": "2026-05-27T15:40:45.047Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm trying to integrate coinbase api for automated trading but keep getting 401 unauthorized errors. been banging my head against this for 2 days now and my auth signature looks correct according to the docs. using python requests library",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you troubleshoot the 401 authentication errors. Let me walk through the common issues:\n\n1. **API Key Setup**: Make sure your API key has the right permissions - you'll need 'trade' permissions enabled in your Coinbase account settings\n2. **Signature Generation**: The signature needs to be created using your secret key, timestamp, method, path, and body (if any)\n3. **Headers**: Ensure you're including CB-ACCESS-KEY, CB-ACCESS-SIGN, CB-ACCESS-TIMESTAMP, and CB-ACCESS-PASSPHRASE\n\nCan you share what your request headers look like? Also, are you using sandbox or live environment?",
+      "timestamp_offset_seconds": 34
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "using live environment. headers look like this:\n\nheaders = {\n    'CB-ACCESS-KEY': api_key,\n    'CB-ACCESS-SIGN': signature,\n    'CB-ACCESS-TIMESTAMP': str(timestamp),\n    'CB-ACCESS-PASSPHRASE': passphrase,\n    'Content-Type': 'application/json'\n}\n\napi permissions show trading enabled. signature generation follows the coinbase pro docs exactly",
+      "timestamp_offset_seconds": 64
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Your headers look correct for the authentication format. A few things to check:\n\n1. **Timestamp precision**: Make sure you're using the exact timestamp that was used in signature generation - sometimes there's a mismatch if you generate them at different times\n\n2. **Signature encoding**: The signature should be base64 encoded HMAC-SHA256. Here's the typical flow:\n   ```\n   message = timestamp + method + path + body\n   signature = base64.b64encode(hmac.new(secret.encode(), message.encode(), hashlib.sha256).digest())\n   ```\n\n3. **Endpoint URL**: What specific endpoint are you hitting? Some endpoints have moved or changed recently.\n\nCan you try with a simple GET request first, like fetching account info, to isolate if it's a signature issue vs endpoint issue?",
+      "timestamp_offset_seconds": 71
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "tried GET /accounts endpoint, same 401. here's my sig generation:\n\ntimestamp = str(int(time.time()))\nmessage = timestamp + 'GET' + '/accounts' + ''\nsignature = base64.b64encode(hmac.new(api_secret.encode(), message.encode(), hashlib.sha256).digest()).decode()\n\nwait... are you sure about the endpoint? i'm using https://api.pro.coinbase.com but some posts mention api-public.sandbox.pro.coinbase.com for testing",
+      "timestamp_offset_seconds": 87
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Ah, I see a potential issue! You're using the Coinbase Pro API endpoint (api.pro.coinbase.com), but Coinbase Pro was deprecated and replaced with Coinbase Advanced Trade API in 2023.\n\nThe new endpoints are:\n- **Live**: `https://api.coinbase.com/api/v3/brokerage/`\n- **Sandbox**: `https://api-public.sandbox.exchange.coinbase.com/`\n\nFor Advanced Trade API, you'll need to:\n1. Update your base URL to `https://api.coinbase.com`\n2. Use `/api/v3/brokerage/accounts` for account info\n3. The authentication method is similar but the API structure is different\n\nTry switching to the new Advanced Trade API endpoints. That's likely why you're getting 401s - the old Pro API endpoints may not be accepting new integrations. Does your use case require the newer Advanced Trade features?",
+      "timestamp_offset_seconds": 98
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "oh shit really? that would explain everything. let me try the new endpoint... \n\nok tried https://api.coinbase.com/api/v3/brokerage/accounts with same auth headers and getting different error now: {\"error\": \"invalid_request\", \"error_description\": \"Invalid timestamp\"}\n\nprogress i guess? timestamp format issue maybe?",
+      "timestamp_offset_seconds": 125
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Great! You're making progress - the \"invalid timestamp\" error means your authentication is being processed but there's a timing issue.\n\nFor the Advanced Trade API, try these timestamp fixes:\n\n1. **Use milliseconds instead of seconds**:\n   ```python\n   timestamp = str(int(time.time() * 1000))\n   ```\n\n2. **Check clock sync**: Your system clock needs to be accurate. The API typically allows ±30 seconds tolerance.\n\n3. **Generate timestamp right before the request**: Don't reuse old timestamps.\n\nAlso, make sure you're using the timestamp in the message string exactly as it appears in the header. Try this updated signature generation:\n\n```python\ntimestamp = str(int(time.time() * 1000))\nmethod = 'GET'\npath = '/api/v3/brokerage/accounts'\nbody = ''\nmessage = timestamp + method + path + body\n```\n\nGive that a shot with the millisecond timestamp!",
+      "timestamp_offset_seconds": 135
+    }
+  ]
+}

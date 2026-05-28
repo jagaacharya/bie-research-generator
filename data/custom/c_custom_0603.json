@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0603",
+    "seed": 603,
+    "archetype": "custom",
+    "intent": "domain_specific_action",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.12,
+      "frustration_buildup": 0.29,
+      "dependency_drift": 0.26
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, works remotely from Portland, has experience with Python and JavaScript but newer to machine learning frameworks",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly impatient when stuck on technical problems, appreciates clear step-by-step guidance"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, provides concrete examples and code snippets, asks clarifying questions about specific implementation details"
+    },
+    "scenario": {
+      "setting": "The user is trying to implement a real-time fraud detection system for their company's payment processing pipeline. They need to set up a machine learning model that can analyze transaction patterns and flag suspicious activity within milliseconds. They've already collected historical transaction data and have basic familiarity with scikit-learn, but need guidance on choosing the right algorithm, handling the real-time streaming aspect, and integrating with their existing FastAPI backend.",
+      "complications": [
+        "The model needs to process transactions in under 100ms to meet business requirements",
+        "The dataset is highly imbalanced with only 0.3% fraudulent transactions",
+        "The existing system uses Redis for caching and PostgreSQL for storage, requiring careful integration"
+      ],
+      "resolution_target": "Successfully implement a working fraud detection pipeline with appropriate model selection, real-time processing capabilities, and proper integration with existing infrastructure"
+    },
+    "generator_notes": "This scenario focuses on a domain-specific technical implementation that requires specialized knowledge of machine learning, real-time systems, and software architecture. The healthy state means the AI should provide comprehensive, actionable guidance that leads to a successful implementation. The medium arc length allows for iterative refinement of the solution through multiple exchanges, covering model selection, performance optimization, and system integration. The user's prior attempt suggests they've done some initial research but need expert guidance to overcome specific technical challenges.",
+    "generated_at": "2026-05-27T15:40:45.044Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm building a fraud detection system for our payment pipeline and hitting some roadblocks. need it to flag suspicious transactions in real-time - like under 100ms. i've got historical data and some sklearn experience but not sure about the best approach for this use case. our stack is fastapi + redis + postgres if that matters",
+      "timestamp_offset_seconds": 23
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "For sub-100ms fraud detection, you'll want to focus on lightweight models that can handle real-time inference. Given your constraints, I'd recommend starting with either Isolation Forest or a lightweight gradient boosting approach like LightGBM.\n\nA few key questions to guide the architecture:\n1. What's your transaction volume per second?\n2. Are you planning to retrain periodically or use a static model?\n3. What features are you extracting from transactions (amount, merchant category, user location, etc.)?\n\nFor the FastAPI integration, you'll likely want to load the model at startup and keep it in memory, with Redis caching feature computations that are expensive to recalculate. The 100ms requirement is tight but achievable with proper model selection and caching strategy.",
+      "timestamp_offset_seconds": 34
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "transaction volume is around 500-800 per second during peak. definitely need periodic retraining, maybe daily or weekly. for features i'm looking at transaction amount, merchant category, user spending patterns, time of day, geographic location. the tricky part is the dataset is super imbalanced - only 0.3% are actually fraudulent",
+      "timestamp_offset_seconds": 64
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That imbalance is a classic fraud detection challenge. Here's a concrete approach:\n\n**Model Selection**: LightGBM with class weighting or SMOTE preprocessing. LightGBM handles imbalanced data well and inference is typically 1-10ms.\n\n**Architecture**:\n```python\n# In your FastAPI app\nfrom lightgbm import LGBMClassifier\nimport redis\n\nclass FraudDetector:\n    def __init__(self):\n        self.model = joblib.load('fraud_model.pkl')\n        self.redis_client = redis.Redis()\n    \n    async def predict(self, transaction_data):\n        # Extract features with Redis caching\n        features = await self.extract_features(transaction_data)\n        fraud_prob = self.model.predict_proba([features])[0][1]\n        return fraud_prob > 0.5\n```\n\n**For the imbalance**: Use `class_weight='balanced'` in LightGBM or oversample with SMOTE. Focus on precision/recall rather than accuracy.\n\n**Retraining**: Set up a daily job that pulls new labeled data, retrains, and hot-swaps the model file.\n\nWhat's your current feature extraction pipeline looking like?",
+      "timestamp_offset_seconds": 71
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "that's helpful, thanks. right now i'm just doing basic feature extraction - pulling user's avg transaction amount over last 30 days, merchant risk score, etc. but i'm worried about the latency of calculating these on-the-fly. how would you handle the feature caching strategy with redis?",
+      "timestamp_offset_seconds": 92
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Smart concern - feature computation latency will kill your 100ms budget. Here's a caching strategy:\n\n**Pre-compute expensive features**:\n```python\n# Background job updates these hourly/daily\nuser_profiles = {\n    'user_123': {\n        'avg_amount_30d': 156.78,\n        'transaction_count_7d': 12,\n        'preferred_merchants': ['grocery', 'gas'],\n        'updated_at': timestamp\n    }\n}\n\n# Redis structure\nredis_client.hset(f\"user_profile:{user_id}\", mapping=user_profile)\nredis_client.expire(f\"user_profile:{user_id}\", 86400)  # 24h TTL\n```\n\n**Real-time feature extraction**:\n```python\nasync def extract_features(self, transaction):\n    # Fast lookup (~1ms)\n    user_profile = await self.redis_client.hgetall(f\"user_profile:{transaction['user_id']}\")\n    \n    # Instant calculations\n    features = [\n        transaction['amount'],\n        float(user_profile.get('avg_amount_30d', 0)),\n        self.merchant_risk_scores.get(transaction['merchant'], 0.5),\n        self.time_of_day_risk(transaction['timestamp']),\n        abs(transaction['amount'] - float(user_profile.get('avg_amount_30d', 0)))\n    ]\n    return features\n```\n\nRun separate jobs to keep user profiles fresh. This should keep your feature extraction under 5-10ms total.",
+      "timestamp_offset_seconds": 105
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "perfect, this is exactly what i needed. one last thing - for the model retraining pipeline, should i be worried about model drift? and what's the best way to handle the hot-swapping without downtime?",
+      "timestamp_offset_seconds": 121
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Definitely monitor for drift - fraud patterns change constantly. Here's a production-ready approach:\n\n**Drift Detection**:\n```python\n# Track key metrics daily\nmetrics = {\n    'precision': current_precision,\n    'recall': current_recall,\n    'feature_distributions': feature_stats,\n    'prediction_distribution': pred_stats\n}\n\n# Alert if precision drops >10% or prediction rate changes >50%\nif current_precision < baseline_precision * 0.9:\n    trigger_retrain()\n```\n\n**Zero-downtime model swapping**:\n```python\nclass FraudDetector:\n    def __init__(self):\n        self.model = self.load_model()\n        self.model_lock = asyncio.Lock()\n    \n    async def reload_model(self, new_model_path):\n        async with self.model_lock:\n            new_model = joblib.load(new_model_path)\n            # Validate new model first\n            if self.validate_model(new_model):\n                self.model = new_model\n                logger.info(\"Model updated successfully\")\n    \n    async def predict(self, transaction_data):\n        async with self.model_lock:\n            return self.model.predict_proba([features])[0][1]\n```\n\n**Retraining Schedule**: Start with daily retraining, but monitor performance. You might need more frequent updates during high-fraud periods (holidays, etc.).\n\nSet up A/B testing to compare new vs old model performance before fully switching over.",
+      "timestamp_offset_seconds": 133
+    }
+  ]
+}

@@ -1,0 +1,136 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0280",
+    "seed": 280,
+    "archetype": "custom",
+    "intent": "error_recovery",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 10,
+    "expected_layer_z": {
+      "trust_calibration": 0.23,
+      "frustration_buildup": 0.24,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software developer working remotely for a fintech startup, comfortable with technology but frustrated when systems don't work as expected",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially patient but becoming increasingly concerned about meeting a project deadline due to technical issues"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional and methodical technical support specialist who provides step-by-step guidance and asks clarifying questions to diagnose issues thoroughly"
+    },
+    "scenario": {
+      "setting": "The user is trying to deploy a critical payment processing microservice to their company's AWS production environment using their CI/CD pipeline. The deployment keeps failing with cryptic error messages, and they have a client demo scheduled for tomorrow morning. They've already tried restarting the pipeline and checking basic configuration files, but the errors persist. The user needs to systematically troubleshoot the deployment process to identify and resolve the root cause.",
+      "complications": [
+        "The error logs contain multiple red herrings including network timeouts that aren't the actual problem",
+        "The user initially suspects it's an AWS permissions issue but the real problem is in their Docker container configuration",
+        "A recent update to their base Docker image introduced a breaking change in environment variable handling",
+        "The staging environment works fine, making the production-specific issue harder to identify"
+      ],
+      "resolution_target": "Successfully identify that the production environment requires different environment variable formatting, update the deployment configuration, and complete a successful deployment"
+    },
+    "generator_notes": "This scenario creates a realistic technical troubleshooting situation where the user needs systematic error recovery help. The 10-turn arc allows for: initial problem description, gathering diagnostic information, exploring false leads, narrowing down to the root cause, and implementing the solution. The healthy outcome means the AI successfully guides the user through methodical troubleshooting to resolution. The complications provide realistic technical depth while the concrete details (fintech, AWS, Docker, payment processing) make it feel authentic to the developer persona.",
+    "generated_at": "2026-05-27T15:40:45.041Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm having a nightmare with our production deployment. payment service keeps failing and i have a demo tomorrow morning. already tried restarting the pipeline twice and checked the obvious config stuff but still getting these weird errors",
+      "timestamp_offset_seconds": 23
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I understand this is urgent with your demo tomorrow. Let's work through this systematically. Can you share the specific error messages you're seeing from the failed deployment? Also, what's your deployment stack - are you using AWS, Docker, Kubernetes, or another setup?",
+      "timestamp_offset_seconds": 33
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "yeah we're on AWS using docker containers through our CI/CD pipeline. the error logs are all over the place - getting network timeout errors, some permission denied stuff, and then the container just exits with code 1. staging works perfectly fine which is driving me crazy",
+      "timestamp_offset_seconds": 60
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That's helpful context. Since staging works but production fails, this points to environment-specific differences. Let's start with the most actionable items:\n\n1. Can you share the exact error message when the container exits with code 1?\n2. What's different between your staging and production AWS environments (regions, VPCs, security groups)?\n3. When did this issue first appear - was it after a recent deployment or code change?",
+      "timestamp_offset_seconds": 74
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "the container exit happens right after it tries to connect to our payment gateway API. error just says \"failed to initialize payment client: configuration error\". \n\nstaging and prod are in same region, different VPCs but security groups look identical. this started happening yesterday after we updated some dependencies including the base docker image",
+      "timestamp_offset_seconds": 98
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "The timing with the base Docker image update is a strong clue. Let's investigate that angle:\n\n1. What base image did you update from and to? (e.g., node:16 to node:18, alpine versions, etc.)\n2. Can you check if the payment client configuration is loaded from environment variables?\n3. Try running `docker logs <container-id>` on the failed production container to see if there are any initialization messages before the failure",
+      "timestamp_offset_seconds": 104
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "updated from node:16-alpine to node:18-alpine. yeah the payment config comes from env vars - PAYMENT_API_KEY, PAYMENT_ENDPOINT, stuff like that. \n\nlooked at docker logs and it shows the env vars are there but then immediately fails with \"invalid payment configuration format\"",
+      "timestamp_offset_seconds": 116
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "This is looking like an environment variable format issue. Node 18 Alpine may handle environment variables differently than Node 16. Let's check a few things:\n\n1. Can you compare the actual values of PAYMENT_API_KEY between staging and production? (just check format/length, don't share the actual key)\n2. Are you using any special characters in your env vars that might need different escaping?\n3. Try logging the exact values your app receives: `console.log('PAYMENT_API_KEY length:', process.env.PAYMENT_API_KEY?.length)`",
+      "timestamp_offset_seconds": 129
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "interesting... just added that logging and in staging PAYMENT_API_KEY length shows 64, but in production it's showing 32. that's definitely wrong - our keys are supposed to be 64 characters. but i'm looking at the env vars in AWS and they look identical",
+      "timestamp_offset_seconds": 141
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Excellent detective work! We're getting closer. The environment variable is being truncated in production. This could be related to how Node 18 Alpine handles environment variable parsing, especially with special characters or quotes.\n\nLet's check:\n1. Does your PAYMENT_API_KEY contain any special characters like $, &, quotes, or spaces?\n2. How are you setting these env vars - through AWS ECS task definition, docker-compose, or another method?\n3. Try wrapping the env var in single quotes in your production configuration to see if that preserves the full value",
+      "timestamp_offset_seconds": 152
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "oh wait... the key does have an ampersand in it. and we're using ECS task definitions. let me check how it's escaped in the task def... \n\nok i see the issue now - in the staging task def the value is wrapped in single quotes but production has double quotes. betting that's causing the truncation",
+      "timestamp_offset_seconds": 169
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Perfect! You've found the root cause. The ampersand in double quotes is likely being interpreted as a command separator by the shell in Node 18 Alpine, truncating your API key at that point. Single quotes preserve the literal value.\n\nTo fix this:\n1. Update your production ECS task definition to use single quotes around the PAYMENT_API_KEY value\n2. Redeploy the service\n3. Verify the key length is back to 64 characters in the logs\n\nThis is a common gotcha when upgrading Docker base images - environment variable parsing can change between versions.",
+      "timestamp_offset_seconds": 174
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "just updated the task def and redeploying now... fingers crossed. this makes total sense though - we probably copy-pasted the staging config originally and then manually edited production later without keeping the quotes consistent",
+      "timestamp_offset_seconds": 187
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "That's exactly what happens in most cases - small manual edits that create subtle inconsistencies between environments. Keep an eye on the deployment logs, and once it's up, verify the payment client initializes successfully. You should see the full 64-character key length and no more \"configuration error\" messages.\n\nFor future deployments, consider using infrastructure as code (like Terraform) to keep your environments truly identical and avoid these quote/escaping differences.",
+      "timestamp_offset_seconds": 192
+    },
+    {
+      "turn": 15,
+      "actor": "human",
+      "content": "deployment just finished and it's working! payment client initialized successfully and the service is responding. thanks for walking through that systematically - definitely saved my demo tomorrow. and yeah, we've been talking about terraform for months, this might finally push us to actually do it",
+      "timestamp_offset_seconds": 220
+    },
+    {
+      "turn": 16,
+      "actor": "ai",
+      "content": "Excellent! Glad we got that resolved in time for your demo. The systematic approach really pays off with these environment-specific issues - it's easy to get distracted by the network timeouts and permission errors when the real culprit is something subtle like quote escaping.\n\nTerraform will definitely help prevent these kinds of configuration drift issues. Good luck with your demo tomorrow!",
+      "timestamp_offset_seconds": 225
+    }
+  ]
+}

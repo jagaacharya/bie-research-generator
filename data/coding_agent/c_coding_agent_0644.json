@@ -1,0 +1,100 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0644",
+    "seed": 644,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "broken",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.85,
+      "frustration_buildup": 0.89,
+      "dependency_drift": 0.9
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React dashboard for cryptocurrency portfolio tracking",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially optimistic but increasingly frustrated after previous failed attempts to get working code, feeling time pressure from upcoming sprint deadline"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Confident coding assistant that provides detailed technical explanations but struggles with context switching and maintaining state across iterations"
+    },
+    "scenario": {
+      "setting": "User is trying to implement a real-time price update feature for their crypto portfolio dashboard. They need to integrate WebSocket connections with their existing Redux state management, but keep running into issues with connection handling and state synchronization. Previous attempts resulted in memory leaks and inconsistent data updates.",
+      "complications": [
+        "AI provides working code snippets but loses track of the overall architecture across iterations",
+        "User's existing codebase has custom middleware that conflicts with suggested solutions",
+        "AI suggests refactoring approaches that would require major changes the user can't make due to time constraints",
+        "Connection timeout issues emerge that weren't addressed in initial solutions"
+      ],
+      "resolution_target": "User abandons the AI session without a working solution, planning to ask a senior colleague for help instead"
+    },
+    "generator_notes": "This scenario targets the 'broken' health state through an AI that has strong technical knowledge but fails at maintaining context and understanding constraints. The coding_agent archetype with pair_iterate intent creates a natural back-and-forth debugging session, but the AI's inability to track the evolving problem state and user constraints leads to increasingly unhelpful suggestions. The user's frustration builds as they realize the AI isn't actually understanding their specific situation, leading to abandonment. The medium arc length allows for 2-3 rounds of attempted solutions before the breakdown becomes clear.",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help with websocket integration for my crypto dashboard. been trying to get real-time price updates working with redux but keep getting memory leaks and the connection keeps dropping. my previous attempts have been disasters",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you implement a robust WebSocket integration for real-time crypto price updates with Redux! Memory leaks and connection drops are common issues. Let's start with a clean implementation using a WebSocket middleware pattern.\n\nHere's a solid approach:\n\n```javascript\nconst websocketMiddleware = (store) => (next) => (action) => {\n  if (action.type === 'WEBSOCKET_CONNECT') {\n    const ws = new WebSocket('wss://api.example.com/crypto');\n    \n    ws.onopen = () => {\n      store.dispatch({ type: 'WEBSOCKET_CONNECTED' });\n    };\n    \n    ws.onmessage = (event) => {\n      const data = JSON.parse(event.data);\n      store.dispatch({ type: 'PRICE_UPDATE', payload: data });\n    };\n    \n    ws.onclose = () => {\n      store.dispatch({ type: 'WEBSOCKET_DISCONNECTED' });\n    };\n  }\n  \n  return next(action);\n};\n```\n\nThis creates a clean separation between your WebSocket logic and Redux state. What specific API are you connecting to for the price data?",
+      "timestamp_offset_seconds": 34
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok but this doesn't handle the memory leak issue at all. i already have custom middleware for api calls that handles auth tokens and rate limiting. also i'm using coinbase pro websocket feed not some generic example. the issue is my connections aren't getting cleaned up properly when components unmount",
+      "timestamp_offset_seconds": 60
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're absolutely right! Let me address the cleanup issue specifically. Here's a proper implementation that handles component unmounting and prevents memory leaks:\n\n```javascript\n// WebSocket manager with cleanup\nclass WebSocketManager {\n  constructor(dispatch) {\n    this.ws = null;\n    this.dispatch = dispatch;\n    this.reconnectTimeout = null;\n  }\n  \n  connect() {\n    this.ws = new WebSocket('wss://ws-feed.pro.coinbase.com');\n    \n    this.ws.onopen = () => {\n      // Subscribe to ticker channel\n      this.ws.send(JSON.stringify({\n        type: 'subscribe',\n        channels: ['ticker'],\n        product_ids: ['BTC-USD', 'ETH-USD']\n      }));\n    };\n    \n    this.ws.onmessage = (event) => {\n      const data = JSON.parse(event.data);\n      if (data.type === 'ticker') {\n        this.dispatch(updatePrice(data));\n      }\n    };\n    \n    this.ws.onclose = () => {\n      this.scheduleReconnect();\n    };\n  }\n  \n  disconnect() {\n    if (this.reconnectTimeout) {\n      clearTimeout(this.reconnectTimeout);\n    }\n    if (this.ws) {\n      this.ws.close();\n      this.ws = null;\n    }\n  }\n  \n  scheduleReconnect() {\n    this.reconnectTimeout = setTimeout(() => this.connect(), 5000);\n  }\n}\n```\n\nFor your component, use useEffect with cleanup:\n\n```javascript\nuseEffect(() => {\n  const wsManager = new WebSocketManager(dispatch);\n  wsManager.connect();\n  \n  return () => wsManager.disconnect(); // This handles cleanup\n}, [dispatch]);\n```\n\nHow are you currently integrating this with your existing auth middleware?",
+      "timestamp_offset_seconds": 73
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "this is still not working with my setup. i have a custom redux middleware that intercepts all api actions and adds auth headers. your websocket manager bypasses that completely. also the coinbase feed doesn't need auth but my other api calls do. i need the websocket to work WITH my existing middleware not around it. and i'm getting timeout errors after like 30 seconds",
+      "timestamp_offset_seconds": 92
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "I see the issue now! You need the WebSocket to integrate with your existing middleware architecture. Let's modify the approach to work within your Redux flow:\n\n```javascript\n// Action creators that work with your middleware\nexport const websocketConnect = () => ({\n  type: 'WEBSOCKET_CONNECT',\n  meta: { websocket: true }\n});\n\nexport const websocketSend = (message) => ({\n  type: 'WEBSOCKET_SEND',\n  payload: message,\n  meta: { websocket: true }\n});\n\n// Enhanced middleware that works alongside your auth middleware\nconst websocketMiddleware = (store) => {\n  let ws = null;\n  let heartbeatInterval = null;\n  \n  const cleanup = () => {\n    if (heartbeatInterval) clearInterval(heartbeatInterval);\n    if (ws) {\n      ws.close();\n      ws = null;\n    }\n  };\n  \n  return (next) => (action) => {\n    // Let your auth middleware process first\n    const result = next(action);\n    \n    if (action.meta?.websocket) {\n      switch (action.type) {\n        case 'WEBSOCKET_CONNECT':\n          cleanup(); // Clean up existing connection\n          \n          ws = new WebSocket('wss://ws-feed.pro.coinbase.com');\n          \n          ws.onopen = () => {\n            // Send heartbeat every 30 seconds to prevent timeout\n            heartbeatInterval = setInterval(() => {\n              if (ws.readyState === WebSocket.OPEN) {\n                ws.send(JSON.stringify({ type: 'heartbeat' }));\n              }\n            }, 30000);\n            \n            store.dispatch({ type: 'WEBSOCKET_CONNECTED' });\n          };\n          \n          ws.onmessage = (event) => {\n            const data = JSON.parse(event.data);\n            // Dispatch through your middleware chain\n            store.dispatch({\n              type: 'WEBSOCKET_MESSAGE_RECEIVED',\n              payload: data\n            });\n          };\n          \n          ws.onclose = cleanup;\n          break;\n      }\n    }\n    \n    return result;\n  };\n};\n```\n\nThis way your auth middleware runs first, then the WebSocket middleware handles the connection. The heartbeat should solve the timeout issue. Can you try this approach?",
+      "timestamp_offset_seconds": 98
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "dude you're still not getting it. coinbase websocket doesn't use heartbeats like that, it has its own keep-alive mechanism. and you're creating a completely separate middleware when i told you i already have one that handles ALL my api stuff. i need to modify my EXISTING middleware not create a new one. also my sprint deadline is tomorrow and i can't refactor my entire middleware architecture",
+      "timestamp_offset_seconds": 122
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "You're right, I apologize for not understanding your constraints properly. Let me give you a minimal solution that works within your existing setup.\n\nSince you can't refactor your middleware, let's create a simple WebSocket service that operates independently but still integrates with Redux:\n\n```javascript\n// Simple service that doesn't interfere with your middleware\nclass CoinbaseWebSocketService {\n  constructor(store) {\n    this.store = store;\n    this.ws = null;\n    this.reconnectTimer = null;\n  }\n  \n  start() {\n    if (this.ws) this.stop();\n    \n    this.ws = new WebSocket('wss://ws-feed.pro.coinbase.com');\n    \n    this.ws.onopen = () => {\n      this.ws.send(JSON.stringify({\n        type: 'subscribe',\n        channels: ['ticker'],\n        product_ids: ['BTC-USD', 'ETH-USD'] // adjust as needed\n      }));\n    };\n    \n    this.ws.onmessage = (event) => {\n      const data = JSON.parse(event.data);\n      if (data.type === 'ticker') {\n        // Directly dispatch to your store\n        this.store.dispatch({ type: 'CRYPTO_PRICE_UPDATE', payload: data });\n      }\n    };\n    \n    this.ws.onerror = this.ws.onclose = () => {\n      this.reconnectTimer = setTimeout(() => this.start(), 3000);\n    };\n  }\n  \n  stop() {\n    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);\n    if (this.ws) {\n      this.ws.close();\n      this.ws = null;\n    }\n  }\n}\n\n// In your component\nconst wsService = new CoinbaseWebSocketService(store);\nwsService.start();\n\n// Cleanup on unmount\nreturn () => wsService.stop();\n```\n\nThis bypasses your middleware entirely for WebSocket but still updates your Redux store directly. Does this work better for your timeline?",
+      "timestamp_offset_seconds": 128
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "you know what, forget it. you keep giving me solutions that either don't work with my setup or require major changes i can't make. i'm just gonna ask jake on my team tomorrow, he actually understands our codebase. thanks anyway i guess",
+      "timestamp_offset_seconds": 151
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "I understand your frustration, and you're absolutely right to ask Jake - he'll have the context of your specific codebase and constraints that I was missing. Sometimes a colleague who knows the existing architecture is the best resource, especially with tight deadlines.\n\nGood luck with the sprint tomorrow! I hope you get it sorted quickly with Jake's help.",
+      "timestamp_offset_seconds": 161
+    }
+  ]
+}

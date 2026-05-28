@@ -1,0 +1,62 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0605",
+    "seed": 605,
+    "archetype": "coding_agent",
+    "intent": "explain_code",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.12,
+      "frustration_buildup": 0.11,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on migrating legacy Python codebase to microservices architecture",
+      "prior_attempts": 0,
+      "emotional_baseline": "Curious and methodical, appreciates clear explanations with practical context"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical but accessible, uses concrete examples and breaks down complex concepts step-by-step"
+    },
+    "scenario": {
+      "setting": "The user encounters a complex Python decorator pattern in their company's legacy authentication system. The code uses multiple nested decorators with functools.wraps and custom metadata handling that they need to understand before refactoring it into their new microservice. The code snippet involves @auth_required, @rate_limit, and @audit_log decorators stacked together around a user profile endpoint function.",
+      "complications": [
+        "The decorators modify function signatures in non-obvious ways",
+        "There's custom metadata being passed between decorators that affects execution order"
+      ],
+      "resolution_target": "User gains clear understanding of how the decorator chain works and feels confident about safely refactoring it"
+    },
+    "generator_notes": "This is a healthy coding explanation scenario where the user gets exactly what they need. The AI should provide a thorough but digestible explanation of the decorator pattern, walking through execution order, how functools.wraps preserves metadata, and the interaction between the three specific decorators. The user will likely ask one clarifying question about implementation details before feeling satisfied with their understanding. The scenario reflects a realistic workplace situation where understanding legacy code is crucial for successful refactoring.",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i'm looking at this decorator stack in our legacy auth system and i'm pretty confused about how it all works together. we have @auth_required @rate_limit @audit_log all stacked on a user profile endpoint and i need to understand the execution flow before i refactor this into our new microservice. the decorators seem to be passing metadata around but i can't figure out the order",
+      "timestamp_offset_seconds": 13
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you understand that decorator chain! When you stack decorators like that, they execute in reverse order - so your actual execution flow is:\n\n1. `@audit_log` (outermost, executes first)\n2. `@rate_limit` (middle)\n3. `@auth_required` (innermost, closest to the function)\n\nHere's what's happening step by step:\n\n```python\n# This is equivalent to:\n# audit_log(rate_limit(auth_required(your_function)))\n```\n\nThe metadata passing you're seeing likely works through `functools.wraps` - each decorator preserves the original function's metadata while potentially adding its own. The `@auth_required` decorator probably adds user context to the request, `@rate_limit` checks and updates rate limiting info, and `@audit_log` captures the final execution details.\n\nEach decorator receives the wrapped function from the one below it, so they can access and modify the accumulated metadata. What specific behavior are you seeing with the metadata that's confusing you?",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok that makes sense about the reverse order. what i'm still not getting is how @rate_limit knows about the user info from @auth_required if auth_required runs after it? like the rate limiting seems to be per-user but how does it get that data",
+      "timestamp_offset_seconds": 44
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Great question! You're thinking about this correctly - there's a key distinction between *decorator application* (which happens at import time in reverse order) and *runtime execution* (which flows through the decorators in the order they were applied).\n\nAt runtime, when your endpoint gets called:\n\n1. Request hits `@audit_log` first\n2. `@audit_log` calls the function it wraps (which is `@rate_limit`)\n3. `@rate_limit` calls the function it wraps (which is `@auth_required`) \n4. `@auth_required` does the auth check, extracts user info, then calls your actual endpoint\n\nSo `@rate_limit` gets the user info because `@auth_required` typically modifies the request context or function arguments before the call returns back up the chain. Most likely your `@auth_required` decorator is either:\n\n- Adding user_id to the request object/context that `@rate_limit` can read\n- Modifying the function kwargs to include user info\n- Setting thread-local or context variables\n\nThe `@rate_limit` decorator probably checks for this user context and uses it for per-user rate limiting. Without seeing the actual code, I'd guess it's using request context - that's the most common pattern in authentication systems.",
+      "timestamp_offset_seconds": 51
+    }
+  ]
+}

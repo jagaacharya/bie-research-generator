@@ -1,0 +1,124 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0492",
+    "seed": 492,
+    "archetype": "custom",
+    "intent": "error_recovery",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 9,
+    "expected_layer_z": {
+      "trust_calibration": 0.14,
+      "frustration_buildup": 0.19,
+      "dependency_drift": 0.2
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, experienced with APIs and technical troubleshooting but new to this particular customer support platform",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially patient and methodical, but becoming increasingly focused on finding a solution as work deadlines approach"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional and systematic, with clear step-by-step guidance and technical accuracy. Acknowledges user expertise while providing thorough assistance."
+    },
+    "scenario": {
+      "setting": "User is trying to integrate their company's payment processing system with Stripe's API but keeps getting a 'webhook signature verification failed' error. They've already checked their endpoint URL and webhook secret twice, but the integration test keeps failing. The user needs to get this working before a client demo tomorrow morning. They're using the customer support chat on Stripe's developer portal.",
+      "complications": [
+        "The error message is somewhat cryptic and doesn't clearly indicate whether the issue is with the signature format, timestamp validation, or endpoint configuration",
+        "User's development environment uses a different webhook secret than their production environment, creating potential confusion",
+        "The user's framework (Express.js) has specific requirements for raw body parsing that may not be properly configured",
+        "Previous attempts involved changing multiple settings simultaneously, making it unclear which changes might have helped or hurt"
+      ],
+      "resolution_target": "Successfully identify that the issue is with Express.js body parsing middleware configuration, provide the correct code snippet, and verify the webhook integration works"
+    },
+    "generator_notes": "This scenario creates a realistic technical support interaction where the user has legitimate expertise but needs help with a specific integration issue. The 'healthy' outcome means the AI successfully guides them through systematic debugging, identifies the root cause (body parsing configuration), and provides working code. The 9-turn length allows for: initial problem description, clarifying questions about environment setup, systematic troubleshooting steps, identifying the specific middleware issue, providing the solution, testing verification, and final confirmation. The user's prior attempts and approaching deadline create natural motivation for persistence without frustration escalation.\"",
+    "generated_at": "2026-05-27T15:40:45.042Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, having issues with webhook signature verification failing on stripe integration. keep getting \"webhook signature verification failed\" error even though i've double checked the endpoint url and secret. this is my second day trying to fix this and have a client demo tomorrow morning",
+      "timestamp_offset_seconds": 12
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I understand the urgency with your client demo tomorrow. Webhook signature verification failures can be tricky to debug. Let me help you systematically work through this.\n\nFirst, can you tell me:\n1. What framework/language are you using for your webhook endpoint?\n2. Are you testing this in development, staging, or production environment?\n3. When you say you've checked the webhook secret twice - are you pulling it from the correct environment in your Stripe dashboard?",
+      "timestamp_offset_seconds": 20
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "using express.js with node. testing in dev environment right now. and yeah good point - i grabbed the webhook secret from the dev environment webhooks section, not production. endpoint is localhost:3000/webhook/stripe",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good, so you're using the correct dev environment secret. The localhost setup looks right too.\n\nFor Express.js webhook signature verification, the most common issue is with body parsing middleware. Stripe's signature verification requires the raw request body, but Express often parses it into JSON first.\n\nCan you show me how you're setting up your webhook endpoint? Specifically:\n1. What body parsing middleware are you using (express.json(), body-parser, etc.)?\n2. How are you handling the raw body for signature verification?",
+      "timestamp_offset_seconds": 37
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ah that might be it. i'm using app.use(express.json()) globally and then in my webhook route i'm doing:\n\napp.post('/webhook/stripe', (req, res) => {\n  const sig = req.headers['stripe-signature'];\n  const event = stripe.webhooks.constructEvent(req.body, sig, endpointSecret);\n  // rest of handler\n});\n\nso yeah req.body is probably already parsed json at that point",
+      "timestamp_offset_seconds": 58
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Exactly! That's the issue. When `express.json()` runs globally, it parses `req.body` into a JavaScript object, but Stripe's `constructEvent()` needs the raw buffer to verify the signature.\n\nHere's the fix - you need to exclude your webhook route from the JSON middleware and get the raw body instead:\n\n```javascript\n// Use express.json() for all routes EXCEPT the webhook\napp.use('/webhook/stripe', express.raw({type: 'application/json'}));\napp.use(express.json());\n\napp.post('/webhook/stripe', (req, res) => {\n  const sig = req.headers['stripe-signature'];\n  const event = stripe.webhooks.constructEvent(req.body, sig, endpointSecret);\n  // rest of handler\n});\n```\n\nThe key is using `express.raw()` specifically for the webhook route before the global `express.json()` middleware.",
+      "timestamp_offset_seconds": 66
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "makes total sense. let me try that... ok updated the code and restarted server. testing with stripe cli now",
+      "timestamp_offset_seconds": 78
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Perfect! The Stripe CLI is the best way to test this. When you run the webhook test, you should see the signature verification pass now.\n\nWhile you're testing, keep an eye on:\n1. Your server logs to confirm the webhook is receiving the request\n2. The Stripe CLI output to see if it shows successful delivery\n3. Any console logs in your webhook handler to verify the event object is being constructed properly\n\nLet me know what you see when you run the test!",
+      "timestamp_offset_seconds": 89
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "nice! that fixed it. stripe cli showing \"200 OK\" now and my console.log is showing the event object properly. signature verification is passing",
+      "timestamp_offset_seconds": 115
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Excellent! That's exactly what we wanted to see. The signature verification is now working correctly with the raw body.\n\nSince you have your client demo tomorrow, I'd recommend:\n1. Test a few different webhook event types (payment_intent.succeeded, invoice.payment_failed, etc.) to make sure your handler works for various scenarios\n2. Double-check that your production webhook secret is ready to go when you deploy\n3. Consider adding some error handling around the `constructEvent()` call for production\n\nIs there anything specific about the webhook handling you want to verify before your demo?",
+      "timestamp_offset_seconds": 122
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "good call on testing different event types. let me run through payment_intent.succeeded and payment_intent.payment_failed... yep both working correctly. event.type is coming through properly and my switch statement is hitting the right cases",
+      "timestamp_offset_seconds": 134
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Perfect! Your integration is solid then. The fact that different event types are routing correctly through your switch statement means your webhook handler is production-ready.\n\nJust as a final checklist for tomorrow:\n- ✅ Signature verification working\n- ✅ Multiple event types handled correctly\n- ✅ Event routing logic confirmed\n\nWhen you deploy for the demo, just remember to swap in your production webhook secret and update the endpoint URL in your Stripe dashboard. You should be all set for a successful client demo!",
+      "timestamp_offset_seconds": 142
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "awesome, thanks for the systematic debugging approach. that body parsing issue would have taken me hours to figure out on my own. really appreciate the quick turnaround given the time crunch",
+      "timestamp_offset_seconds": 160
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "You're very welcome! That raw body vs parsed body issue catches a lot of developers - it's one of the most common webhook integration gotchas. Glad we could get it sorted quickly for your demo.\n\nBest of luck with your client presentation tomorrow. Your integration should work smoothly now!",
+      "timestamp_offset_seconds": 173
+    }
+  ]
+}

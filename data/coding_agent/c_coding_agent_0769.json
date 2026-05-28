@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0769",
+    "seed": 769,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.2,
+      "frustration_buildup": 0.19,
+      "dependency_drift": 0.3
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience with Python and Django, recently tasked with modernizing legacy authentication system",
+      "prior_attempts": 1,
+      "emotional_baseline": "Cautiously optimistic but slightly overwhelmed by the scope of refactoring needed, wants to make sure they follow best practices"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable coding mentor who provides structured guidance with concrete examples and explains the reasoning behind architectural decisions"
+    },
+    "scenario": {
+      "setting": "The user needs to migrate their Django application from session-based authentication to JWT tokens. They have a working but outdated authentication system using Django's built-in session framework, but the company wants to move to a more scalable token-based approach to support their growing mobile app and API usage. The current system has custom user models and some middleware that needs to be preserved.",
+      "complications": [
+        "Existing user sessions need to be handled gracefully during migration",
+        "Custom middleware for role-based permissions must be adapted to work with JWT",
+        "Mobile app team needs specific token refresh patterns implemented"
+      ],
+      "resolution_target": "User receives a clear migration strategy with code examples and understands the key implementation steps"
+    },
+    "generator_notes": "This scenario targets a common real-world migration pattern that many Django developers face. The healthy state means the AI will provide comprehensive, actionable guidance that addresses both technical implementation and migration strategy concerns. The medium arc length allows for initial problem exploration, detailed solution discussion, and follow-up clarification. The coding_agent archetype ensures focus on practical implementation details rather than high-level theory. The user's prior attempt suggests they've done some research but need expert guidance to proceed confidently.",
+    "generated_at": "2026-05-27T07:22:39.671Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help migrating our django auth from sessions to JWT. we've got a custom user model and some middleware for role permissions that i'm worried about breaking. the mobile team is pushing for this but i want to make sure i do it right",
+      "timestamp_offset_seconds": 21
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Great question! JWT migration can be tricky but very doable. Let me break this down into manageable steps.\n\nFirst, let's address your concerns:\n\n**Custom User Model**: This actually makes things easier since you already have control over your user structure. You'll want to add fields for token management:\n\n```python\nclass CustomUser(AbstractUser):\n    # your existing fields...\n    jwt_secret = models.CharField(max_length=255, blank=True)  # for token invalidation\n    last_token_refresh = models.DateTimeField(null=True, blank=True)\n```\n\n**Role-based Middleware**: Instead of checking `request.user.is_authenticated` from sessions, you'll check JWT validity. Here's the pattern:\n\n```python\nclass JWTRoleMiddleware:\n    def __init__(self, get_response):\n        self.get_response = get_response\n    \n    def __call__(self, request):\n        token = self.get_token_from_request(request)\n        if token:\n            try:\n                payload = jwt.decode(token, settings.JWT_SECRET, algorithms=['HS256'])\n                request.user = User.objects.get(id=payload['user_id'])\n                request.user_roles = payload.get('roles', [])\n            except (jwt.InvalidTokenError, User.DoesNotExist):\n                request.user = AnonymousUser()\n        return self.get_response(request)\n```\n\nFor the migration strategy, what's your current session middleware setup looking like? And are you planning to support both auth methods during transition?",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok that's helpful. right now we have a custom middleware that checks user.profile.role and sets some request attributes based on that. also worried about the mobile team's refresh token requirements - they want tokens that last 7 days with refresh capability. how do i handle the dual auth during migration?",
+      "timestamp_offset_seconds": 55
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect! Let's tackle both the refresh token pattern and dual auth strategy.\n\n**Refresh Token Implementation** (7-day pattern):\n\n```python\n# settings.py\nJWT_SETTINGS = {\n    'ACCESS_TOKEN_LIFETIME': timedelta(hours=1),\n    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),\n    'ROTATE_REFRESH_TOKENS': True,\n}\n\n# models.py\nclass RefreshToken(models.Model):\n    user = models.ForeignKey(User, on_delete=models.CASCADE)\n    token = models.CharField(max_length=255, unique=True)\n    created_at = models.DateTimeField(auto_now_add=True)\n    expires_at = models.DateTimeField()\n    is_revoked = models.BooleanField(default=False)\n\n# views.py\nclass TokenRefreshView(APIView):\n    def post(self, request):\n        refresh_token = request.data.get('refresh_token')\n        try:\n            token_obj = RefreshToken.objects.get(\n                token=refresh_token, \n                is_revoked=False,\n                expires_at__gt=timezone.now()\n            )\n            # Generate new access token\n            new_access = generate_access_token(token_obj.user)\n            return Response({'access_token': new_access})\n        except RefreshToken.DoesNotExist:\n            return Response({'error': 'Invalid refresh token'}, status=401)\n```\n\n**Dual Auth Middleware** (supports both during migration):\n\n```python\nclass DualAuthMiddleware:\n    def __call__(self, request):\n        # Try JWT first\n        jwt_user = self.authenticate_jwt(request)\n        if jwt_user:\n            request.user = jwt_user\n            request.auth_method = 'jwt'\n        else:\n            # Fall back to session auth\n            if hasattr(request, 'user') and request.user.is_authenticated:\n                request.auth_method = 'session'\n            \n        # Your existing role logic\n        if request.user.is_authenticated:\n            request.user_role = request.user.profile.role\n            request.can_admin = request.user_role in ['admin', 'manager']\n            # etc.\n        \n        return self.get_response(request)\n```\n\nFor migration phases:\n1. **Phase 1**: Deploy dual auth, mobile starts using JWT\n2. **Phase 2**: Gradually migrate web users (maybe with a feature flag)\n3. **Phase 3**: Remove session auth once adoption is complete\n\nHow are you planning to handle the user migration? Force re-login or background token generation?",
+      "timestamp_offset_seconds": 70
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "this is really solid, thanks! one last thing - should i be storing the JWT secret per-user or can i use a global one? and what's the best way to handle token invalidation if someone gets compromised?",
+      "timestamp_offset_seconds": 99
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great security-focused question! For production fintech, definitely go with **per-user secrets**.\n\n**Why Per-User Secrets**:\n- Global secret compromise = every user token invalid\n- Per-user lets you invalidate just compromised accounts\n- Easier compliance auditing (you can prove specific user tokens were revoked)\n\n**Implementation**:\n```python\n# When creating tokens\ndef generate_tokens(user):\n    if not user.jwt_secret:\n        user.jwt_secret = secrets.token_urlsafe(32)\n        user.save()\n    \n    payload = {\n        'user_id': user.id,\n        'roles': list(user.groups.values_list('name', flat=True)),\n        'exp': datetime.utcnow() + timedelta(hours=1),\n        'iat': datetime.utcnow(),\n    }\n    \n    access_token = jwt.encode(payload, user.jwt_secret, algorithm='HS256')\n    return access_token\n\n# Token invalidation strategies\nclass User(AbstractUser):\n    jwt_secret = models.CharField(max_length=255, blank=True)\n    \n    def invalidate_all_tokens(self):\n        \"\"\"Rotate secret to invalidate all existing tokens\"\"\"\n        self.jwt_secret = secrets.token_urlsafe(32)\n        self.save()\n        # Also revoke all refresh tokens\n        RefreshToken.objects.filter(user=self, is_revoked=False).update(is_revoked=True)\n    \n    def soft_logout_all_devices(self):\n        \"\"\"Invalidate tokens but keep refresh tokens for re-auth\"\"\"\n        self.jwt_secret = secrets.token_urlsafe(32)\n        self.save()\n        # Keep refresh tokens valid for smoother UX\n```\n\n**Compromise Response Plan**:\n1. **Immediate**: Call `user.invalidate_all_tokens()`\n2. **Logging**: Track token usage patterns for anomaly detection\n3. **Rate limiting**: Implement per-user token refresh limits\n\n```python\n# Add to your user model for monitoring\nlast_login_ip = models.GenericIPAddressField(null=True)\nsuspicious_activity_count = models.IntegerField(default=0)\n```\n\nThis approach gives you granular control and follows fintech security best practices. Your security team will appreciate the audit trail!",
+      "timestamp_offset_seconds": 106
+    }
+  ]
+}

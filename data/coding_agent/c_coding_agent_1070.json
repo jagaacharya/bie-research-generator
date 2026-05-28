@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1070",
+    "seed": 1070,
+    "archetype": "coding_agent",
+    "intent": "security_check",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.11,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.18
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software developer at a fintech startup, 3 years experience, working on payment processing microservices",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly anxious about security implications but eager to learn best practices"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable security-focused coding assistant, thorough but accessible, emphasizes practical implementation"
+    },
+    "scenario": {
+      "setting": "Developer is implementing OAuth 2.0 authentication for a new API endpoint that will handle customer payment data. They've written the initial code but want to ensure they haven't introduced security vulnerabilities before pushing to staging. The codebase uses Node.js with Express framework and integrates with Stripe for payment processing.",
+      "complications": [
+        "The developer is unsure about proper token validation and storage practices",
+        "There are concerns about potential SQL injection vulnerabilities in database queries",
+        "The API needs to comply with PCI DSS requirements but developer is unfamiliar with specific implementation details"
+      ],
+      "resolution_target": "Developer gains confidence in their security implementation and receives actionable guidance on fixing identified vulnerabilities"
+    },
+    "generator_notes": "This scenario focuses on a realistic security review situation where a developer proactively seeks help to validate their code security. The healthy state means the AI will provide comprehensive, accurate security guidance that addresses the developer's concerns effectively. The medium arc length allows for detailed code review, specific vulnerability identification, and practical remediation steps. The coding_agent archetype ensures technical depth while the security_check intent drives focus on identifying and resolving potential security issues. The developer's moderate experience level creates a natural learning dynamic without being overly basic.",
+    "generated_at": "2026-05-27T07:22:39.674Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need a second pair of eyes on some oauth code i wrote for our payment api. we're handling customer payment data and i want to make sure i didn't mess up the security before pushing to staging. using node/express with stripe integration",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'd be happy to help review your OAuth implementation for security issues. Payment data handling requires extra care, especially with PCI DSS compliance in mind. Can you share the relevant code sections? I'll particularly want to look at:\n\n- Your token validation logic\n- How you're storing and handling tokens\n- Database query patterns (SQL injection risks)\n- Any sensitive data exposure points\n\nWhat specific security concerns do you have, or areas where you feel less confident?",
+      "timestamp_offset_seconds": 35
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "mainly worried about token validation and db queries. here's my main auth middleware:\n\n```javascript\nconst validateToken = async (req, res, next) => {\n  const token = req.headers.authorization?.split(' ')[1];\n  if (!token) return res.status(401).json({error: 'No token'});\n  \n  try {\n    const decoded = jwt.verify(token, process.env.JWT_SECRET);\n    const user = await db.query(`SELECT * FROM users WHERE id = ${decoded.userId}`);\n    req.user = user.rows[0];\n    next();\n  } catch (err) {\n    res.status(403).json({error: 'Invalid token'});\n  }\n};\n```\n\nand here's how i'm querying payment data:\n\n```javascript\napp.get('/api/payments/:userId', validateToken, async (req, res) => {\n  const payments = await db.query(`SELECT * FROM payments WHERE user_id = ${req.params.userId}`);\n  res.json(payments.rows);\n});\n```",
+      "timestamp_offset_seconds": 55
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "I can see several critical security vulnerabilities that need immediate attention:\n\n**1. SQL Injection (Critical):**\nBoth queries are vulnerable to SQL injection. You're directly interpolating user input:\n```javascript\n// Vulnerable:\nSELECT * FROM users WHERE id = ${decoded.userId}\nSELECT * FROM payments WHERE user_id = ${req.params.userId}\n\n// Fix with parameterized queries:\nconst user = await db.query('SELECT * FROM users WHERE id = $1', [decoded.userId]);\nconst payments = await db.query('SELECT * FROM payments WHERE user_id = $1', [req.params.userId]);\n```\n\n**2. Authorization Bypass:**\nYour payment endpoint uses `req.params.userId` instead of the authenticated user's ID. Any user can access other users' payments by changing the URL parameter.\n\n**3. Token Storage Security:**\nHow are you generating and storing JWT_SECRET? It should be cryptographically secure and properly managed.\n\n**4. Missing User Validation:**\nNo check if the user exists before setting `req.user`.\n\nWant me to show you the secure versions of these functions?",
+      "timestamp_offset_seconds": 65
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "oh shit, you're right about the authorization bypass - that's a huge problem. and yeah the sql injection too, i should know better. can you show me the fixed versions? also what do you mean about jwt_secret management?",
+      "timestamp_offset_seconds": 87
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Here are the secure versions:\n\n**Fixed Auth Middleware:**\n```javascript\nconst validateToken = async (req, res, next) => {\n  const token = req.headers.authorization?.split(' ')[1];\n  if (!token) return res.status(401).json({error: 'No token'});\n  \n  try {\n    const decoded = jwt.verify(token, process.env.JWT_SECRET);\n    const user = await db.query('SELECT id, email, role FROM users WHERE id = $1', [decoded.userId]);\n    \n    if (!user.rows[0]) {\n      return res.status(403).json({error: 'User not found'});\n    }\n    \n    req.user = user.rows[0];\n    next();\n  } catch (err) {\n    res.status(403).json({error: 'Invalid token'});\n  }\n};\n```\n\n**Fixed Payment Endpoint:**\n```javascript\napp.get('/api/payments', validateToken, async (req, res) => {\n  // Use authenticated user's ID, not URL parameter\n  const payments = await db.query(\n    'SELECT id, amount, created_at, status FROM payments WHERE user_id = $1', \n    [req.user.id]\n  );\n  res.json(payments.rows);\n});\n```\n\n**JWT_SECRET Security:**\n- Generate with: `openssl rand -base64 32`\n- Store in secure environment variables, never in code\n- Use different secrets for dev/staging/prod\n- Rotate periodically\n\nFor PCI compliance, also avoid logging any payment data and ensure your Stripe integration uses their secure tokenization.",
+      "timestamp_offset_seconds": 96
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "perfect, this makes way more sense. one more question - for pci compliance, what else should i be thinking about? we're using stripe but i want to make sure we're not accidentally storing sensitive card data anywhere",
+      "timestamp_offset_seconds": 118
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Great question! Here's your PCI DSS checklist for a Stripe integration:\n\n**Never Store These (Stripe handles them):**\n- Full card numbers (PAN)\n- CVV/CVC codes\n- Expiration dates\n- Cardholder names from payment forms\n\n**What You CAN Store:**\n- Stripe customer IDs\n- Payment intent IDs\n- Transaction metadata (amounts, timestamps, status)\n- Last 4 digits (if needed for UI)\n\n**Key Implementation Points:**\n1. **Use Stripe Elements** for card collection - keeps card data off your servers\n2. **Log Sanitization:** Ensure no card data in logs, error messages, or debug output\n3. **Database Schema:** Don't create columns that could accidentally store card data\n4. **HTTPS Everywhere:** All payment-related endpoints must use TLS 1.2+\n5. **Webhook Security:** Verify Stripe webhook signatures\n\n**Quick Audit:**\n```bash\n# Check your codebase for potential card data storage\ngrep -r \"card_number\\|cvv\\|cvc\\|expiry\" --exclude-dir=node_modules .\n```\n\nSince you're using Stripe properly, you're likely SAQ-A eligible (simplest PCI compliance level). Just ensure your application never touches raw card data and you should be good.",
+      "timestamp_offset_seconds": 126
+    }
+  ]
+}

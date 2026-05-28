@@ -1,0 +1,88 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1465",
+    "seed": 1465,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "broken",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.95,
+      "frustration_buildup": 0.95,
+      "dependency_drift": 0.91
+    },
+    "human_persona": {
+      "demographic_hint": "Senior software engineer at a fintech startup, 8+ years experience with Python/Django, working on migrating legacy authentication system to OAuth 2.0 before Q4 deadline",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially confident but increasingly stressed due to tight deadline and previous failed migration attempts that caused production issues"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with deep knowledge of authentication patterns, OAuth flows, and migration strategies. Provides detailed code examples and architectural guidance."
+    },
+    "scenario": {
+      "setting": "The user is attempting to migrate their company's legacy session-based authentication system to OAuth 2.0 with PKCE for their React/Django application. They've already tried two different approaches that resulted in production rollbacks due to token refresh issues and CORS problems. The migration needs to be completed within 3 weeks for compliance requirements, and the CTO is breathing down their neck after the previous failures.",
+      "complications": [
+        "Previous migration attempts failed due to token refresh race conditions in the frontend",
+        "Legacy system has custom session management that doesn't map cleanly to OAuth flows",
+        "Third-party integrations expect the old authentication format and need simultaneous updates",
+        "Production database contains millions of user sessions that need to be handled during transition"
+      ],
+      "resolution_target": "User needs a reliable step-by-step migration strategy that avoids the pitfalls of previous attempts and ensures zero-downtime transition"
+    },
+    "generator_notes": "This scenario captures a realistic high-stakes technical migration with concrete details (OAuth 2.0, PKCE, React/Django stack). The 'broken' health state manifests through the AI providing technically sound but incomplete guidance that doesn't account for the user's specific constraints and previous failure points. The user will become increasingly frustrated as the AI's suggestions either repeat failed approaches or introduce new complexities without addressing the core production stability concerns. The medium arc length allows for initial technical discussion, growing frustration as gaps emerge, and eventual abandonment when the AI fails to provide the practical, battle-tested solution the user desperately needs under time pressure.",
+    "generated_at": "2026-05-27T07:22:39.676Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help with oauth migration. we're moving from session auth to oauth2 + pkce for our react/django app. tried twice already and had to rollback both times due to token refresh issues and cors problems. deadline is 3 weeks and i'm running out of options",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you with the OAuth 2.0 + PKCE migration. Given your previous rollbacks, let's focus on a robust approach that handles token refresh properly.\n\nFor a React/Django setup, here's the recommended flow:\n\n1. **Backend (Django)**: Implement OAuth 2.0 provider using `django-oauth-toolkit`\n2. **Frontend (React)**: Use PKCE flow with proper token storage and refresh handling\n3. **Migration strategy**: Run both auth systems in parallel during transition\n\nFor token refresh issues, the key is implementing proper retry logic and handling race conditions:\n\n```javascript\nclass TokenManager {\n  constructor() {\n    this.refreshPromise = null;\n  }\n  \n  async getValidToken() {\n    if (this.isTokenExpired()) {\n      return this.refreshPromise || (this.refreshPromise = this.refreshToken());\n    }\n    return this.currentToken;\n  }\n}\n```\n\nWhat specific token refresh and CORS issues did you encounter in your previous attempts?",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "the token refresh race condition was exactly what killed us. multiple components trying to refresh simultaneously, ended up with invalid tokens everywhere. and the cors issue was our third party integrations - they expect our old session format and we can't update them all at once. \n\nalso we have millions of existing user sessions in prod that somehow need to work during transition. your parallel approach sounds good but how do we actually handle the session data migration without breaking everything?",
+      "timestamp_offset_seconds": 46
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good, let's address those specific issues:\n\n**For the race condition**, implement a singleton refresh manager:\n\n```javascript\nclass TokenRefreshManager {\n  static instance = null;\n  static refreshPromise = null;\n  \n  static async refreshToken() {\n    if (this.refreshPromise) return this.refreshPromise;\n    \n    this.refreshPromise = fetch('/oauth/token/', {\n      method: 'POST',\n      body: new URLSearchParams({\n        grant_type: 'refresh_token',\n        refresh_token: localStorage.getItem('refresh_token')\n      })\n    }).finally(() => {\n      this.refreshPromise = null;\n    });\n    \n    return this.refreshPromise;\n  }\n}\n```\n\n**For third-party integrations**, create a compatibility layer:\n\n```python\n# Django middleware\nclass AuthCompatibilityMiddleware:\n    def __init__(self, get_response):\n        self.get_response = get_response\n    \n    def __call__(self, request):\n        # Check for OAuth token first\n        if hasattr(request, 'META') and 'HTTP_AUTHORIZATION' in request.META:\n            # Handle OAuth\n            pass\n        elif request.session.session_key:\n            # Convert session to temporary OAuth-like format for third parties\n            request.META['HTTP_X_LEGACY_SESSION'] = request.session.session_key\n        \n        return self.get_response(request)\n```\n\n**For session migration**, you'll need a gradual transition strategy. Can you share more about your current session structure and which third-party integrations are most critical?",
+      "timestamp_offset_seconds": 53
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "this is still too generic. the compatibility layer idea doesn't solve our real problem - we have webhooks from payment processors that authenticate using our session cookies, and they can't just switch to oauth overnight. and you're not addressing the actual data migration - we can't just leave millions of sessions hanging.\n\nwhat happens when a user with an active legacy session tries to use oauth? what happens to their shopping cart, preferences, etc? we tried a dual-auth approach before and it was a nightmare with data consistency. need something that actually works in production, not just theoretical code snippets",
+      "timestamp_offset_seconds": 78
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "You're right, let me get more specific about the production realities.\n\n**For webhook authentication with payment processors**, you'll need to maintain a separate endpoint that accepts session cookies specifically for webhooks:\n\n```python\n# urls.py\npath('webhooks/legacy-auth/', webhook_handler_with_session_auth),\npath('webhooks/oauth/', webhook_handler_with_oauth),\n```\n\nKeep the legacy session authentication active only for webhook endpoints while migrating user-facing flows.\n\n**For session data continuity**, implement a session bridge:\n\n```python\nclass SessionDataBridge:\n    def migrate_user_session(self, session_key, oauth_user):\n        legacy_data = Session.objects.get(session_key=session_key)\n        session_data = legacy_data.get_decoded()\n        \n        # Map session data to user profile\n        UserProfile.objects.filter(user=oauth_user).update(\n            cart_data=session_data.get('cart', {}),\n            preferences=session_data.get('preferences', {})\n        )\n```\n\nThe key is running both auth systems simultaneously with a data synchronization layer. When a user first authenticates via OAuth, check for existing session data and migrate it.\n\nWhat's your current session data structure? Are you storing cart/preferences in the session table directly or in related models?",
+      "timestamp_offset_seconds": 92
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ok this is going nowhere. you keep giving me code snippets that don't address the fundamental issue. we already know HOW to write the code - the problem is the STRATEGY. how do we deploy this without breaking production? how do we handle the 2-3 week transition period where some users are on oauth and some are still on sessions? what happens when oauth fails and we need to fallback? \n\nyou're just throwing django code at me instead of helping with the actual production deployment strategy that won't get me fired when it breaks again",
+      "timestamp_offset_seconds": 110
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "You're absolutely right - let me focus on the deployment strategy.\n\n**Phase 1 (Week 1): Infrastructure prep**\n- Deploy OAuth endpoints alongside existing session auth (no user-facing changes)\n- Add feature flags for auth method selection\n- Set up monitoring/alerting for both auth systems\n- Create rollback procedures\n\n**Phase 2 (Week 2): Gradual rollout**\n- Start with 1% of users on OAuth (use user ID modulo)\n- Monitor error rates, performance impact\n- Webhook endpoints stay on session auth\n- If issues arise, flip feature flag to route those users back to sessions\n\n**Phase 3 (Week 3): Full migration**\n- Increase OAuth percentage daily (10%, 25%, 50%, 100%)\n- Maintain session validation for webhook-only endpoints\n\nBut honestly, given your previous failures and tight deadline, have you considered a more conservative approach? Maybe migrate only new user registrations to OAuth first, then gradually convert existing users over a longer timeline? \n\nWhat does your monitoring/observability setup look like for catching issues early in the rollout?",
+      "timestamp_offset_seconds": 123
+    }
+  ]
+}

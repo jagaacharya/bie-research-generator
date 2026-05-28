@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0078",
+    "seed": 78,
+    "archetype": "coding_agent",
+    "intent": "review_pr",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.11,
+      "frustration_buildup": 0.18,
+      "dependency_drift": 0.29
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, works primarily in Python and React, comfortable with Git workflows but still learning best practices for code review processes",
+      "prior_attempts": 1,
+      "emotional_baseline": "Slightly anxious about getting feedback right, wants to be thorough but efficient, generally collaborative and open to learning"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional coding mentor, thorough but encouraging, focuses on both technical correctness and code quality principles"
+    },
+    "scenario": {
+      "setting": "The human is reviewing a pull request for a new user authentication feature in their company's web application. The PR contains changes to both backend API endpoints (Python/Flask) and frontend components (React/TypeScript). The feature implements OAuth2 integration with Google and includes password reset functionality. The human wants to ensure they catch any security issues, performance concerns, and maintainability problems before approving.",
+      "complications": [
+        "The PR touches sensitive authentication code that could have security implications",
+        "There are some complex async operations in the frontend that need careful review",
+        "The human notices potential performance issues with database queries but wants to confirm their assessment"
+      ],
+      "resolution_target": "Human gains confidence in their review process, identifies key issues to flag, and learns best practices for reviewing authentication-related code"
+    },
+    "generator_notes": "This scenario represents a healthy interaction where the human gets valuable guidance on code review practices. The coding agent can demonstrate full capability by analyzing code patterns, suggesting security considerations, and teaching review methodology. The medium arc length allows for iterative refinement of the review approach across 4 turns. The human's slight anxiety about doing reviews correctly creates natural engagement, while their willingness to learn ensures productive collaboration. The authentication feature provides concrete technical complexity without being overly specialized.",
+    "generated_at": "2026-05-27T07:22:39.666Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm reviewing this oauth2 pr and feeling a bit overwhelmed. it's adding google auth + password reset to our flask api and react frontend. i've been through it once but want to make sure i'm not missing anything critical since it's auth code. can you help me figure out what to focus on?",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Absolutely! Authentication code reviews are critical, so it's smart to be thorough. Let's break this down systematically.\n\nFor the Flask/OAuth2 backend, focus on these key areas:\n1. **Token validation** - Are they properly verifying the Google JWT tokens and checking expiration?\n2. **Session management** - How are sessions created/destroyed? Any secure cookie settings?\n3. **Input sanitization** - All OAuth callback parameters should be validated\n4. **Error handling** - Auth failures shouldn't leak sensitive info\n\nFor the React frontend:\n1. **Token storage** - Hopefully using httpOnly cookies, not localStorage\n2. **CSRF protection** - State parameter in OAuth flow should be random\n3. **Redirect validation** - Only allowing whitelisted redirect URIs\n\nWhat specific parts are making you feel uncertain? Are there particular code patterns that seem off to you?",
+      "timestamp_offset_seconds": 31
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok that's helpful. looking at the backend, they're storing tokens in httpOnly cookies which seems good. but there's this database query in the password reset flow that's doing `User.query.filter_by(email=email).first()` without any rate limiting that I can see. also the frontend has some async stuff with useEffect that's making multiple api calls on mount - wondering if that could cause race conditions?",
+      "timestamp_offset_seconds": 45
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good catches! You're developing a solid security mindset.\n\n**Password reset query**: That's a potential enumeration attack vector. Even without rate limiting, the response should be the same whether the email exists or not (\"If this email is in our system, you'll receive a reset link\"). Check if they're doing that. For the rate limiting, flag it as a concern - password reset endpoints are prime targets for abuse.\n\n**Frontend race conditions**: Those multiple useEffect API calls are definitely worth scrutinizing. Look for:\n- Are they using proper dependency arrays to prevent unnecessary re-renders?\n- Do any calls depend on results from others? If so, they should be chained or use async/await properly\n- Check if there's cleanup (AbortController) to cancel requests if the component unmounts\n\nCan you paste the specific useEffect pattern you're seeing? And does the password reset endpoint return different responses for valid vs invalid emails?",
+      "timestamp_offset_seconds": 56
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "the password reset does return the same generic message regardless, so that's good. the useEffect looks like this:\n\n```\nuseEffect(() => {\n  fetchUserProfile();\n  checkAuthStatus();\n  loadUserPreferences();\n}, []);\n```\n\nall three are async functions. also found another thing - they're using a hardcoded client secret in a config file that gets bundled. that seems wrong?",
+      "timestamp_offset_seconds": 84
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "**Huge red flag on that client secret!** OAuth2 client secrets should NEVER be in frontend code - they'll be visible to anyone who views the bundle. This is a critical security issue that needs immediate attention. The frontend should only have the client ID (which is public). All token exchanges using the client secret must happen on the backend.\n\n**For the useEffect**: Those three parallel calls are probably fine since they appear independent, but suggest adding error boundaries:\n```javascript\nuseEffect(() => {\n  const controller = new AbortController();\n  \n  Promise.allSettled([\n    fetchUserProfile(),\n    checkAuthStatus(),\n    loadUserPreferences()\n  ]).catch(console.error);\n  \n  return () => controller.abort();\n}, []);\n```\n\nYou're doing excellent work here! The client secret issue alone justifies requesting changes. I'd also recommend asking them to add that rate limiting for password reset. You've identified the most critical issues - security first, then UX improvements.",
+      "timestamp_offset_seconds": 97
+    }
+  ]
+}

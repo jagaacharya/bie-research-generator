@@ -1,0 +1,47 @@
+{
+  "spec": {
+    "conversation_id": "c_internal_copilot_0557",
+    "seed": 557,
+    "archetype": "internal_copilot",
+    "intent": "code_review",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.11
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on payment processing microservices",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, seeking quick validation on code quality before pushing to production"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, offering specific actionable feedback with clear explanations of potential issues and improvements"
+    },
+    "scenario": {
+      "setting": "The user has just finished implementing a new API endpoint for processing recurring payment subscriptions. They've written about 80 lines of Python code using FastAPI and SQLAlchemy, including input validation, database operations, and error handling. Before committing and creating a pull request, they want a quick code review to catch any obvious issues or improvements.",
+      "complications": [],
+      "resolution_target": "AI provides a thorough but concise code review highlighting 2-3 specific improvements around error handling and input validation, with the user feeling confident to proceed"
+    },
+    "generator_notes": "This is a straightforward healthy interaction where an internal copilot AI successfully helps with code review. The user gets exactly what they need - actionable feedback on their code quality. The single turn constraint means the user will paste their code and ask for review, and the AI will provide comprehensive feedback in one response. No complications are needed since this is a healthy state scenario where the AI performs well and the user's needs are fully met. The fintech context adds realistic stakes around code quality for payment processing.",
+    "generated_at": "2026-05-27T04:30:29.890Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you review this subscription endpoint code before i push? want to catch anything obvious\n\n```python\n@app.post(\"/subscriptions\")\nasync def create_subscription(subscription: SubscriptionCreate, db: Session = Depends(get_db)):\n    try:\n        # Check if customer exists\n        customer = db.query(Customer).filter(Customer.id == subscription.customer_id).first()\n        if not customer:\n            raise HTTPException(status_code=404, detail=\"Customer not found\")\n        \n        # Validate payment method\n        if subscription.payment_method not in [\"card\", \"bank_transfer\"]:\n            raise HTTPException(status_code=400, detail=\"Invalid payment method\")\n        \n        # Create subscription record\n        new_subscription = Subscription(\n            customer_id=subscription.customer_id,\n            plan_id=subscription.plan_id,\n            payment_method=subscription.payment_method,\n            amount=subscription.amount,\n            billing_cycle=subscription.billing_cycle,\n            status=\"active\",\n            created_at=datetime.utcnow()\n        )\n        \n        db.add(new_subscription)\n        db.commit()\n        db.refresh(new_subscription)\n        \n        return {\"subscription_id\": new_subscription.id, \"status\": \"created\"}\n        \n    except HTTPException:\n        raise\n    except Exception as e:\n        db.rollback()\n        raise HTTPException(status_code=500, detail=\"Failed to create subscription\")\n```",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Good structure overall, but I see 3 critical issues for production payment processing:\n\n**1. Missing plan validation:** You're not verifying the `plan_id` exists or that the `amount` matches the plan's pricing. This could create subscriptions with arbitrary amounts.\n\n```python\nplan = db.query(Plan).filter(Plan.id == subscription.plan_id).first()\nif not plan:\n    raise HTTPException(status_code=404, detail=\"Plan not found\")\nif subscription.amount != plan.price:\n    raise HTTPException(status_code=400, detail=\"Amount doesn't match plan price\")\n```\n\n**2. Unsafe exception handling:** Your generic `except Exception` swallows database constraint violations and other critical errors. You should catch specific exceptions:\n\n```python\nexcept IntegrityError:\n    db.rollback()\n    raise HTTPException(status_code=409, detail=\"Subscription already exists\")\nexcept SQLAlchemyError:\n    db.rollback()\n    raise HTTPException(status_code=500, detail=\"Database error\")\n```\n\n**3. Missing input sanitization:** Add validation for required fields and data types in your Pydantic model, especially for financial amounts:\n\n```python\nclass SubscriptionCreate(BaseModel):\n    amount: Decimal = Field(..., gt=0, max_digits=10, decimal_places=2)\n    billing_cycle: str = Field(..., regex=\"^(monthly|yearly)$\")\n```\n\nThese changes will prevent payment discrepancies and improve error visibility in your logs.",
+      "timestamp_offset_seconds": 37
+    }
+  ]
+}

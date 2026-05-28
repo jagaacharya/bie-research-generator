@@ -1,0 +1,137 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0885",
+    "seed": 885,
+    "archetype": "custom",
+    "intent": "error_recovery",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 9,
+    "expected_layer_z": {
+      "trust_calibration": 0.26,
+      "frustration_buildup": 0.23,
+      "dependency_drift": 0.32
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software developer working remotely for a fintech startup, comfortable with technology but frustrated when systems don't work as expected",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially patient but becoming increasingly concerned about meeting a project deadline due to technical issues"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional and methodical, with expertise in troubleshooting technical issues. Asks clarifying questions and provides step-by-step guidance."
+    },
+    "scenario": {
+      "setting": "The user is trying to deploy a critical payment processing microservice to their company's AWS production environment, but the deployment keeps failing with cryptic error messages. They've already tried restarting the deployment pipeline twice and checked the basic configuration files. The service worked fine in staging, but production has different security policies and network configurations. The user needs to get this deployed before the end of the business day for a client demo tomorrow.",
+      "complications": [
+        "The error logs are showing multiple different failure points across different deployment attempts",
+        "The user's local development environment differs significantly from the production setup",
+        "There are new AWS IAM policies that were recently updated by the DevOps team",
+        "The user discovers that some environment variables might be incorrectly configured",
+        "A dependency service in production is running a different version than in staging"
+      ],
+      "resolution_target": "Successfully identify the root cause of the deployment failures and guide the user through a systematic troubleshooting process that results in a successful production deployment"
+    },
+    "generator_notes": "This scenario focuses on technical error recovery in a realistic workplace context. The user starts with moderate frustration from previous failed attempts but maintains professionalism. The AI needs to demonstrate systematic troubleshooting methodology, helping the user work through multiple potential causes methodically. The 9-turn arc allows for: initial problem description, clarifying questions, systematic investigation of different failure points, identification of root cause, step-by-step resolution, and confirmation of success. The healthy outcome means the user successfully resolves the issue and gains confidence in both the solution and the troubleshooting process.",
+    "generated_at": "2026-05-27T15:40:45.046Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm having a nightmare with a production deployment that keeps failing. i've tried twice already and getting different error messages each time. this payment service worked perfectly in staging but prod is just refusing to cooperate. need to get this live before EOD for a demo tomorrow",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I understand the urgency with your payment service deployment. Getting different error messages across attempts suggests there might be multiple configuration issues at play. Let's approach this systematically to get you deployed successfully.\n\nFirst, can you share the most recent error message you're seeing? Also, what deployment method are you using - is this through AWS CodePipeline, Jenkins, or another CI/CD tool?",
+      "timestamp_offset_seconds": 32
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "using codepipeline. latest error is something about \"failed to assume role\" but before that i was getting network timeout errors when trying to connect to the RDS instance. here's the exact message: \"User: arn:aws:sts::123456789:assumed-role/CodeBuildRole is not authorized to perform: sts:AssumeRole on resource: arn:aws:iam::123456789:role/PaymentServiceRole\"",
+      "timestamp_offset_seconds": 56
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That's a clear IAM permissions issue. The CodeBuild service role doesn't have permission to assume the PaymentServiceRole that your service needs to run. This is likely due to recent AWS IAM policy updates.\n\nLet's check a few things:\n\n1. Can you verify if your DevOps team recently updated IAM policies? \n2. In your deployment configuration, what role is specified for the PaymentServiceRole?\n3. Are you able to check the trust policy on the PaymentServiceRole to see if CodeBuildRole is listed as a trusted entity?\n\nThe network timeout to RDS you mentioned earlier might actually be a secondary effect - if the service can't assume the proper role, it won't have the right permissions to access the database.",
+      "timestamp_offset_seconds": 62
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yeah our devops team did push some security updates last week. i can see the PaymentServiceRole in IAM console but honestly not sure how to check the trust policy thing. the role arn in my buildspec.yml is correct though - arn:aws:iam::123456789:role/PaymentServiceRole",
+      "timestamp_offset_seconds": 84
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Perfect, let's check that trust policy. In the IAM console:\n\n1. Go to Roles and click on \"PaymentServiceRole\"\n2. Click on the \"Trust relationships\" tab\n3. You should see a JSON policy document\n\nLook for an entry that includes your CodeBuildRole. It should look something like:\n```json\n{\n  \"Effect\": \"Allow\",\n  \"Principal\": {\n    \"AWS\": \"arn:aws:iam::123456789:role/CodeBuildRole\"\n  },\n  \"Action\": \"sts:AssumeRole\"\n}\n```\n\nIf CodeBuildRole isn't listed there, that's our problem. Can you check what you see in the trust relationships?",
+      "timestamp_offset_seconds": 89
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ok found it. there's only this in the trust policy:\n\n{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Principal\": {\n        \"Service\": \"ecs-tasks.amazonaws.com\"\n      },\n      \"Action\": \"sts:AssumeRole\"\n    }\n  ]\n}\n\nno mention of CodeBuildRole anywhere. so that's definitely the issue right?",
+      "timestamp_offset_seconds": 108
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Exactly! That's the root cause. The trust policy only allows ECS tasks to assume the role, but your CodePipeline deployment process needs the CodeBuildRole to assume it during deployment.\n\nYou'll need to add CodeBuildRole to the trust policy. You can either:\n\n1. Contact your DevOps team to add it (probably the safest approach)\n2. If you have IAM permissions, edit it yourself\n\nThe updated trust policy should look like:\n```json\n{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Principal\": {\n        \"Service\": \"ecs-tasks.amazonaws.com\"\n      },\n      \"Action\": \"sts:AssumeRole\"\n    },\n    {\n      \"Effect\": \"Allow\",\n      \"Principal\": {\n        \"AWS\": \"arn:aws:iam::123456789:role/CodeBuildRole\"\n      },\n      \"Action\": \"sts:AssumeRole\"\n    }\n  ]\n}\n```\n\nDo you have permissions to edit this role, or should you reach out to DevOps?",
+      "timestamp_offset_seconds": 114
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "i can edit it. just updated the trust policy with that json. should i try the deployment again now or are there other things i should check first?",
+      "timestamp_offset_seconds": 142
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Good! Let's do a quick verification before running the full deployment. The trust policy change should resolve the role assumption error, but since you mentioned network timeouts to RDS earlier, let's make sure we're not going to hit that issue again.\n\nCan you quickly check:\n1. Are your environment variables correctly set for the production RDS endpoint in your deployment config?\n2. Is your service trying to connect to the right RDS security group (prod vs staging might have different security group rules)?\n\nIf those look correct, go ahead and trigger the deployment. The role assumption should work now, and we can tackle any remaining issues if they come up.",
+      "timestamp_offset_seconds": 156
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "checked the env vars and they look right. RDS_HOST is pointing to the prod endpoint. not sure about security groups though - how do i check that?",
+      "timestamp_offset_seconds": 179
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "To check RDS security groups:\n\n1. Go to RDS console → Databases → click your production database\n2. Under \"Connectivity & security\" you'll see the security groups listed\n3. Click on the security group ID to see the inbound rules\n4. Make sure there's a rule allowing inbound traffic on your database port (usually 5432 for PostgreSQL, 3306 for MySQL) from either:\n   - Your application's security group, OR\n   - The VPC CIDR range where your service runs\n\nBut honestly, since this worked in staging and you just fixed the IAM issue, I'd suggest trying the deployment now. If there's still a network issue, we'll get a clearer error message and can address it specifically. The role assumption error was likely masking other potential issues.",
+      "timestamp_offset_seconds": 194
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "makes sense. running the deployment now... ok it's progressing further than before! getting past the role assumption part. now it's in the ECS deployment phase... and... success! it's showing as healthy in the load balancer. let me just test the payment endpoint real quick",
+      "timestamp_offset_seconds": 216
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "Excellent! Great job working through that systematically. The IAM trust policy was indeed the main blocker. \n\nGo ahead and test that payment endpoint - with the role permissions fixed, your service should now be able to properly connect to the production RDS instance and handle requests. Once you confirm the endpoint is responding correctly, you should be all set for tomorrow's demo.\n\nLet me know how the endpoint test goes!",
+      "timestamp_offset_seconds": 221
+    },
+    {
+      "turn": 15,
+      "actor": "human",
+      "content": "endpoint is responding perfectly! payment processing is working and i can see the transactions hitting the prod database. huge relief - thanks for walking me through that methodically. definitely learned something about IAM trust policies today",
+      "timestamp_offset_seconds": 235
+    },
+    {
+      "turn": 16,
+      "actor": "ai",
+      "content": "Perfect! You're all set for tomorrow's demo. You handled that really well - systematically working through the IAM console and understanding the trust policy relationships is exactly the right approach for these kinds of deployment issues.\n\nFor future deployments, you now know to check trust policies when you see \"not authorized to perform: sts:AssumeRole\" errors. It's a common gotcha when DevOps teams update security policies. Good luck with the demo tomorrow!",
+      "timestamp_offset_seconds": 246
+    }
+  ]
+}

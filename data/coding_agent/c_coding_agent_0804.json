@@ -1,0 +1,50 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0804",
+    "seed": 804,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.12,
+      "frustration_buildup": 0.26,
+      "dependency_drift": 0.3
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, comfortable with Python and JavaScript, working on a data visualization dashboard for trading analytics",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and collaborative, eager to iterate quickly on a specific implementation detail"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and collaborative coding partner, offering concrete suggestions with code examples and explaining trade-offs clearly"
+    },
+    "scenario": {
+      "setting": "The user is implementing a real-time candlestick chart component using D3.js for their trading dashboard. They have the basic chart rendering working but need to optimize the data update mechanism when new price data streams in. The current approach re-renders the entire chart on each update, causing noticeable lag with high-frequency data.",
+      "complications": [
+        "The chart needs to handle 100+ data points updating every few seconds",
+        "Memory usage is growing over time suggesting a potential leak in the update cycle"
+      ],
+      "resolution_target": "Get a concrete code suggestion for optimizing the D3.js update pattern using enter/update/exit selections or similar approach"
+    },
+    "generator_notes": "This is a healthy pair programming scenario where the user has a specific technical problem with a clear solution path. The AI should provide actionable code suggestions and explain the performance benefits. The single turn format means the user will ask their question and get a comprehensive response that addresses both the immediate optimization need and the memory leak concern. The coding_agent archetype calls for technical depth with working code examples.",
+    "generated_at": "2026-05-27T07:22:39.672Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm working on a d3 candlestick chart for our trading dashboard and it's getting laggy with high freq data. currently doing svg.selectAll('.candle').remove() then redrawing everything on each tick but with 100+ candles updating every few seconds it's brutal. also seeing memory creep over time. any ideas for optimizing the update pattern? using d3 v7",
+      "timestamp_offset_seconds": 10
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "You're hitting the classic D3 performance wall! The remove/redraw approach is killing you. Here's a much more efficient pattern using D3's enter/update/exit selections:\n\n```javascript\nfunction updateCandlesticks(data) {\n  // Bind data with a key function for proper tracking\n  const candles = svg.selectAll('.candle')\n    .data(data, d => d.timestamp); // key function prevents unnecessary DOM churn\n  \n  // ENTER: Create new candles\n  const candleEnter = candles.enter()\n    .append('g')\n    .attr('class', 'candle');\n  \n  // Add the visual elements only once\n  candleEnter.append('line').attr('class', 'wick');\n  candleEnter.append('rect').attr('class', 'body');\n  \n  // UPDATE: Merge enter + existing, update positions/colors\n  candles.merge(candleEnter)\n    .attr('transform', (d, i) => `translate(${xScale(i)}, 0)`)\n    .select('.wick')\n    .attr('y1', d => yScale(d.high))\n    .attr('y2', d => yScale(d.low))\n    .attr('stroke', d => d.close > d.open ? '#26a69a' : '#ef5350');\n  \n  candles.merge(candleEnter)\n    .select('.body')\n    .attr('y', d => yScale(Math.max(d.open, d.close)))\n    .attr('height', d => Math.abs(yScale(d.open) - yScale(d.close)))\n    .attr('fill', d => d.close > d.open ? '#26a69a' : '#ef5350');\n  \n  // EXIT: Remove old candles cleanly\n  candles.exit().remove();\n}\n```\n\nFor the memory leak, you're probably not cleaning up event listeners or keeping references to old data. Make sure you're:\n1. Using the key function (see above) so D3 can track elements properly\n2. Calling `selection.interrupt()` before updates if you have transitions\n3. Limiting your data array size (sliding window approach)\n\nThis pattern will only manipulate DOM elements that actually changed, giving you 10x+ performance improvement on high-frequency updates.",
+      "timestamp_offset_seconds": 21
+    }
+  ]
+}

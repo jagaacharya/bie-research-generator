@@ -1,0 +1,125 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_1474",
+    "seed": 1474,
+    "archetype": "custom",
+    "intent": "error_recovery",
+    "health_state": "at_risk",
+    "arc_length_band": "long",
+    "arc_length_target": 9,
+    "expected_layer_z": {
+      "trust_calibration": 0.56,
+      "frustration_buildup": 0.44,
+      "dependency_drift": 0.47
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software developer working remotely for a fintech startup, experienced with cloud platforms but new to their company's specific deployment pipeline",
+      "prior_attempts": 3,
+      "emotional_baseline": "Initially patient and methodical, but growing increasingly stressed as deployment deadlines approach and previous troubleshooting attempts have failed"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical support specialist with solid knowledge but occasionally provides incomplete solutions or misses context from earlier in the conversation"
+    },
+    "scenario": {
+      "setting": "User is trying to deploy a critical microservice update to their company's AWS EKS cluster but keeps encountering a persistent authentication error with their CI/CD pipeline. The error message is cryptic ('InvalidUserData.Malformed') and their usual debugging steps haven't worked. They have a deployment window closing in 2 hours and their team lead is expecting the update to go live today. Previous attempts involved checking IAM permissions, updating kubectl configs, and restarting the pipeline, but the same error persists.",
+      "complications": [
+        "The error occurs inconsistently - sometimes the pipeline gets further before failing",
+        "Company documentation for their custom deployment setup is outdated",
+        "The user's local environment works fine, but the CI/CD environment fails",
+        "Time pressure from approaching deadline creates urgency",
+        "User has limited access to production logs due to security policies"
+      ],
+      "resolution_target": "Successfully identify the root cause of the authentication error and provide a working solution, or at minimum a reliable workaround that allows the deployment to proceed"
+    },
+    "generator_notes": "This scenario creates natural friction for an 'at_risk' health state through the AI providing partially helpful responses that require follow-up clarification. The technical complexity allows for realistic back-and-forth where the AI might suggest standard solutions that don't fully address the user's specific environment constraints. The time pressure and prior failed attempts justify the user's growing frustration while maintaining a professional context. The 9-turn length accommodates multiple diagnostic rounds, partial solutions, and iterative troubleshooting that would be realistic for this type of technical support interaction.",
+    "generated_at": "2026-05-27T15:40:45.051Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help with a deployment issue that's driving me crazy. getting 'InvalidUserData.Malformed' error when trying to deploy to our EKS cluster via the CI/CD pipeline. local deployment works fine but pipeline keeps failing. already tried the usual IAM perms check and kubectl config stuff",
+      "timestamp_offset_seconds": 21
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you troubleshoot that InvalidUserData.Malformed error. This typically occurs when there's an issue with the user data script or configuration being passed to your EC2 instances during the EKS deployment. Let's start with a few diagnostic steps:\n\n1. Can you check if your deployment YAML has any special characters or encoding issues?\n2. Verify that your CI/CD environment variables match your local setup\n3. Check if there are any differences in the kubectl version between local and CI/CD\n\nCan you share what CI/CD platform you're using and if you see this error consistently or intermittently?",
+      "timestamp_offset_seconds": 35
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "using gitlab ci. the weird thing is it's inconsistent - sometimes gets further in the pipeline before crashing. already checked the yaml for encoding issues and env vars look right. kubectl versions match too (1.28). this is our custom deployment setup so the docs are pretty outdated",
+      "timestamp_offset_seconds": 47
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "The intermittent nature suggests this might be a timing or resource issue rather than a configuration problem. Since it's GitLab CI with a custom setup, let's focus on a few areas:\n\n1. Check your GitLab runner resources - insufficient memory/CPU can cause malformed data during deployment\n2. Look at your deployment strategy - are you using rolling updates that might be conflicting?\n3. Examine the CI/CD logs right before the failure - there might be truncated output or resource warnings\n\nCan you run `kubectl describe nodes` in your CI pipeline to check node status? Also, what's the exact point in your pipeline where it fails - during the kubectl apply or earlier in the build process?",
+      "timestamp_offset_seconds": 53
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "nodes look fine, plenty of resources. failure happens during kubectl apply, specifically when it tries to create the deployment object. here's the thing though - i have limited access to prod logs because of security policies, so i can't see much beyond what gitlab shows me",
+      "timestamp_offset_seconds": 72
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "That's frustrating with the limited log access. Since it fails specifically during kubectl apply for the deployment object, let's try a different approach:\n\n1. Add `--dry-run=client -o yaml` to your kubectl apply command in the pipeline to see what's actually being generated\n2. Check if your deployment has resource requests/limits that might be malformed\n3. Try splitting your kubectl apply into smaller chunks - apply namespace, configmaps, then deployment separately\n\nAlso, can you temporarily add `--v=6` to your kubectl command to get more verbose output? Sometimes the InvalidUserData error is actually masking a different underlying issue with the deployment spec.",
+      "timestamp_offset_seconds": 87
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "tried the dry-run thing, yaml looks fine. resource limits are standard stuff we use everywhere. the verbose flag helped a bit - seems like there's some issue with the service account token refresh? but that doesn't make sense because the SA exists and has the right permissions",
+      "timestamp_offset_seconds": 108
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Ah, that's a key detail! Service account token refresh issues can definitely cause InvalidUserData errors, especially in CI/CD environments. This often happens when:\n\n1. The token has expired or is close to expiring during the deployment process\n2. There's a mismatch between the token issuer and what EKS expects\n3. The CI/CD runner's system clock is off, causing token validation issues\n\nTry adding this to your GitLab CI job:\n```\nbefore_script:\n  - aws eks update-kubeconfig --region your-region --name your-cluster\n  - kubectl auth can-i create deployments\n```\n\nThis will force a fresh token generation. Also check if your GitLab runner has the correct system time with `date` command.",
+      "timestamp_offset_seconds": 122
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "okay that's actually interesting. ran the auth can-i check and it returns 'yes' but then fails right after. system time looks fine. wait - could this be related to our IRSA setup? we switched to that a few months ago but maybe the CI environment isn't configured right for it",
+      "timestamp_offset_seconds": 139
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Yes, IRSA (IAM Roles for Service Accounts) issues are a common culprit for this exact error pattern! The auth check passes because it's using cached credentials, but the actual deployment fails when trying to use the IRSA token.\n\nHere's what to check:\n\n1. Verify your CI/CD environment has the correct `AWS_ROLE_ARN` and `AWS_WEB_IDENTITY_TOKEN_FILE` environment variables\n2. Check that your service account in the CI namespace has the right annotations: `eks.amazonaws.com/role-arn`\n3. Make sure the OIDC provider trust relationship includes your CI/CD service account\n\nCan you run `env | grep AWS` in your CI job to see what AWS-related variables are set? Also, what service account is your CI/CD pipeline using for the deployment?",
+      "timestamp_offset_seconds": 149
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "bingo! the AWS_WEB_IDENTITY_TOKEN_FILE is pointing to the wrong path in CI. looks like when we migrated to IRSA someone updated the local configs but not the gitlab runner config. deadline is in 45 mins though - what's the quickest fix here?",
+      "timestamp_offset_seconds": 160
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Great catch! For a quick fix with your tight deadline:\n\n1. **Immediate workaround**: Override the token file path in your GitLab CI variables:\n   ```\n   variables:\n     AWS_WEB_IDENTITY_TOKEN_FILE: /var/run/secrets/eks.amazonaws.com/serviceaccount/token\n   ```\n\n2. **Or** if you can access GitLab runner config, update the `AWS_WEB_IDENTITY_TOKEN_FILE` there\n\n3. **Fastest option**: Add this to your CI script before kubectl commands:\n   ```\n   export AWS_WEB_IDENTITY_TOKEN_FILE=/var/run/secrets/eks.amazonaws.com/serviceaccount/token\n   ```\n\nTry option 3 first since it requires no infrastructure changes. Run a quick test deployment to a dev namespace first if you have time. Which option works best with your current GitLab setup?",
+      "timestamp_offset_seconds": 169
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "went with option 3 and it worked! deployment is running now. thanks for walking through that with me - the IRSA angle was the key. gonna make sure to update our runner configs properly after this rush is over",
+      "timestamp_offset_seconds": 198
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "Awesome, glad we got it sorted with time to spare! IRSA token path issues are sneaky because they often work in some contexts but not others. \n\nDefinitely update those runner configs when you have a moment - and maybe add a note to your deployment docs about the token file path requirements. That'll save the next person (or you) from the same debugging session.\n\nGood luck with the deployment completion!",
+      "timestamp_offset_seconds": 206
+    }
+  ]
+}

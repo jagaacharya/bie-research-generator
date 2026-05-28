@@ -1,0 +1,86 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0199",
+    "seed": 199,
+    "archetype": "custom",
+    "intent": "domain_specific_action",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.23,
+      "frustration_buildup": 0.13,
+      "dependency_drift": 0.32
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, has experience with APIs but new to cryptocurrency integration",
+      "prior_attempts": 2,
+      "emotional_baseline": "Focused and methodical, slightly impatient due to tight project deadline, but generally optimistic about finding a solution"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, uses specific terminology appropriately, provides step-by-step guidance with code examples when relevant"
+    },
+    "scenario": {
+      "setting": "The user is implementing a Bitcoin payment gateway for their company's e-commerce platform using the Stripe API. They need to configure webhook endpoints to handle payment confirmations and update order statuses in their PostgreSQL database. The integration needs to go live by Friday for a major client demo.",
+      "complications": [
+        "The webhook payload structure differs slightly from the documentation examples they've been following",
+        "Their staging environment is receiving webhook calls but the production environment setup is failing silently"
+      ],
+      "resolution_target": "Successfully configure the webhook endpoint with proper payload handling and get confirmation that both staging and production environments are receiving and processing Bitcoin payment notifications correctly"
+    },
+    "generator_notes": "This scenario focuses on a domain-specific technical implementation task that requires specialized knowledge of payment processing, webhooks, and cryptocurrency integration. The user has some relevant experience but needs guidance on the specific nuances of Bitcoin payment handling. The healthy state means the AI should be able to provide accurate, actionable technical guidance that leads to successful implementation. The medium arc length allows for initial problem description, troubleshooting steps, testing verification, and final confirmation. The complications add realistic technical friction without being insurmountable, typical of API integration challenges developers face in production environments.\"",
+    "generated_at": "2026-05-27T15:40:45.040Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help with stripe bitcoin webhook setup. got it working in staging but prod is failing silently - webhook endpoint configured but not getting any calls. deadline is friday and this needs to work for our demo",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you troubleshoot the Bitcoin webhook configuration. Let's start by verifying your production webhook endpoint setup. Can you confirm:\n\n1. Your production webhook URL is publicly accessible (not behind VPN/firewall)\n2. The endpoint URL in your Stripe dashboard matches exactly\n3. You've enabled the `payment_intent.succeeded` and `payment_intent.payment_failed` events for Bitcoin payments\n\nAlso, what's the response your endpoint is returning? Stripe requires a 2xx status code within 20 seconds, or it'll mark the webhook as failed and eventually stop sending them.",
+      "timestamp_offset_seconds": 44
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "endpoint is public, URL matches. events are enabled. returning 200 status. but the payload structure is different from docs - in staging i'm getting extra fields like `bitcoin_transaction_id` and `network_fee` that aren't in the examples. is that normal?",
+      "timestamp_offset_seconds": 64
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Yes, that's normal - Stripe's Bitcoin integration includes additional metadata fields not shown in their basic examples. The `bitcoin_transaction_id` and `network_fee` fields are part of the extended payment method details.\n\nFor production webhook failures, check your Stripe dashboard webhook logs first. Go to Developers > Webhooks > [your endpoint] > Recent deliveries. If you see failed attempts, the error details will show exactly what's wrong.\n\nIf no delivery attempts show up at all, the issue is likely:\n1. SSL certificate problems (prod vs staging certificates)\n2. Different domain/subdomain configuration\n3. Load balancer or proxy stripping webhook headers\n\nCan you paste your webhook endpoint code handling the Bitcoin payment confirmation? I need to see how you're parsing the `payment_method.bitcoin` object.",
+      "timestamp_offset_seconds": 74
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "checked dashboard - no delivery attempts at all in prod. ssl cert is valid. here's my handler:\n\n```python\n@app.route('/webhook/stripe', methods=['POST'])\ndef handle_stripe_webhook():\n    payload = request.get_data()\n    sig_header = request.headers.get('Stripe-Signature')\n    \n    event = stripe.Webhook.construct_event(\n        payload, sig_header, WEBHOOK_SECRET\n    )\n    \n    if event['type'] == 'payment_intent.succeeded':\n        pi = event['data']['object']\n        if pi['payment_method_types'][0] == 'bitcoin':\n            # update order status\n            update_order_status(pi['metadata']['order_id'], 'paid')\n    \n    return '', 200\n```\n\nworking fine in staging but prod webhook secret is different - could that be it?",
+      "timestamp_offset_seconds": 102
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "The webhook secret difference is likely part of the issue, but there's a more critical problem in your code. You're checking `pi['payment_method_types'][0]` but Bitcoin payments can have multiple payment method types, and bitcoin might not be first in the array.\n\nChange this line:\n```python\nif pi['payment_method_types'][0] == 'bitcoin':\n```\n\nTo:\n```python\nif 'bitcoin' in pi['payment_method_types']:\n```\n\nFor the webhook secret issue - make sure you're using the production webhook endpoint's specific secret (each endpoint gets its own secret). Copy it from your production webhook settings in Stripe dashboard.\n\nAlso add some logging to verify the webhook is being called:\n```python\napp.logger.info(f\"Webhook received: {event['type']}, Payment methods: {pi.get('payment_method_types', [])}\")\n```\n\nDeploy this fix and test with a small Bitcoin payment. Check both your application logs and Stripe's webhook delivery logs.",
+      "timestamp_offset_seconds": 112
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "good catch on the payment_method_types check! deployed the fix with logging and updated the webhook secret. just tested with a small payment and it's working - seeing the webhook calls in both logs and stripe dashboard. bitcoin payments are now updating order status correctly in prod. thanks!",
+      "timestamp_offset_seconds": 126
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Excellent! Glad we got it working. The payment method array issue is a common gotcha with Stripe's multi-payment-type support.\n\nSince you're going live Friday, I'd recommend:\n1. Test a few more Bitcoin transactions of different amounts to confirm consistency\n2. Set up monitoring/alerts on your webhook endpoint for any 4xx/5xx responses\n3. Keep an eye on the `network_fee` field in your logs - Bitcoin fees can vary significantly during high network activity\n\nYour integration should handle the Friday demo smoothly now. The webhook delivery is reliable once properly configured, and Stripe will retry failed deliveries automatically if any temporary issues occur.",
+      "timestamp_offset_seconds": 131
+    }
+  ]
+}

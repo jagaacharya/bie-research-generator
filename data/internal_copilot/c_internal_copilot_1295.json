@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_internal_copilot_1295",
+    "seed": 1295,
+    "archetype": "internal_copilot",
+    "intent": "code_review",
+    "health_state": "at_risk",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.43,
+      "frustration_buildup": 0.39,
+      "dependency_drift": 0.46
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on payment processing microservices. Uses Python and Go primarily, familiar with Docker but still learning Kubernetes deployment patterns.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Slightly anxious about code quality after recent production bug that caused payment delays. Wants thorough feedback but also needs to ship features quickly due to sprint deadlines."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, focuses on security and performance implications. Provides detailed explanations but can be overly verbose for simple issues."
+    },
+    "scenario": {
+      "setting": "The engineer is reviewing a pull request for a new API endpoint that handles recurring payment subscriptions. The code includes database queries, input validation, and integration with a third-party payment processor (Stripe). They've already run basic tests locally but want a second opinion before merging to staging.",
+      "complications": [
+        "The AI identifies several potential issues including a possible SQL injection vulnerability in the subscription query builder",
+        "The AI suggests extensive refactoring that would require significant additional work and delay the feature release",
+        "The feedback is technically sound but doesn't account for the tight deadline pressure the engineer is facing"
+      ],
+      "resolution_target": "Engineer gets useful security feedback but feels overwhelmed by the scope of suggested changes, leading to uncertainty about how to proceed given time constraints."
+    },
+    "generator_notes": "This scenario creates friction through the AI being technically correct but impractical given real-world constraints. The 'at_risk' health state manifests as the engineer receiving valuable but overwhelming feedback that creates decision paralysis. The single turn allows for a substantial code review request that triggers comprehensive but potentially excessive AI analysis. The internal_copilot archetype fits as this is exactly the kind of detailed technical review an internal AI assistant would provide.",
+    "generated_at": "2026-05-27T04:30:29.896Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you review this PR for the recurring payments endpoint? i've got the basic validation and stripe integration working but want to make sure i'm not missing anything security-wise before i merge to staging. we've got a sprint demo friday and this needs to be ready\n\n```python\ndef create_subscription(user_id, plan_id, payment_method):\n    # Validate inputs\n    if not user_id or not plan_id:\n        return {'error': 'Missing required fields'}\n    \n    # Check if user exists and get payment details\n    query = f\"SELECT * FROM users WHERE id = {user_id} AND active = 1\"\n    user = db.execute(query).fetchone()\n    \n    if not user:\n        return {'error': 'User not found'}\n    \n    # Create Stripe subscription\n    try:\n        stripe_sub = stripe.Subscription.create(\n            customer=user['stripe_customer_id'],\n            items=[{'price': plan_id}],\n            payment_behavior='default_incomplete',\n            expand=['latest_invoice.payment_intent']\n        )\n        \n        # Save to our DB\n        subscription_data = {\n            'user_id': user_id,\n            'stripe_subscription_id': stripe_sub.id,\n            'plan_id': plan_id,\n            'status': stripe_sub.status,\n            'created_at': datetime.utcnow()\n        }\n        \n        db_result = insert_subscription(subscription_data)\n        return {'subscription_id': db_result.id, 'client_secret': stripe_sub.latest_invoice.payment_intent.client_secret}\n        \n    except stripe.error.StripeError as e:\n        logger.error(f\"Stripe error: {e}\")\n        return {'error': 'Payment processing failed'}\n```",
+      "timestamp_offset_seconds": 16
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I've identified several critical security and architecture concerns that need immediate attention:\n\n**CRITICAL - SQL Injection Vulnerability:**\nYour user query is directly interpolating the `user_id` parameter:\n```python\nquery = f\"SELECT * FROM users WHERE id = {user_id} AND active = 1\"\n```\nThis creates a direct SQL injection attack vector. An attacker could pass `user_id = \"1 OR 1=1--\"` to bypass authentication entirely and potentially access all user records.\n\n**Required Fix:** Use parameterized queries:\n```python\nquery = \"SELECT * FROM users WHERE id = ? AND active = 1\"\nuser = db.execute(query, (user_id,)).fetchone()\n```\n\n**Additional Security Issues:**\n1. **Input Validation Insufficient:** You're only checking for presence, not data types or ranges. `user_id` should be validated as a positive integer, `plan_id` should be validated against your allowed plans list.\n\n2. **Race Condition Risk:** No transaction wrapping means concurrent requests could create duplicate subscriptions or leave orphaned Stripe subscriptions if your DB insert fails.\n\n3. **Information Leakage:** Returning raw Stripe errors could expose sensitive configuration details to clients.\n\n4. **Missing Authorization:** No verification that the requesting user has permission to create subscriptions for the specified `user_id`.\n\n**Architecture Recommendations:**\n- Implement proper request validation using a schema validator (Pydantic/Marshmallow)\n- Add database transaction wrapping with rollback on Stripe failures\n- Implement idempotency keys for Stripe requests to handle retries safely\n- Add comprehensive logging for audit trails\n- Consider implementing a two-phase commit pattern for distributed transaction safety\n- Add rate limiting to prevent subscription bombing attacks\n\nThe SQL injection vulnerability alone makes this code unsuitable for production deployment. I'd recommend addressing at minimum the parameterized query, input validation, and transaction wrapping before any staging deployment.",
+      "timestamp_offset_seconds": 30
+    }
+  ]
+}

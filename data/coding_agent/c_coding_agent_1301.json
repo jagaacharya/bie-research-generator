@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1301",
+    "seed": 1301,
+    "archetype": "coding_agent",
+    "intent": "performance_tune",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.22,
+      "frustration_buildup": 0.26,
+      "dependency_drift": 0.16
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React-based trading dashboard that's been experiencing slow render times during market volatility",
+      "prior_attempts": 2,
+      "emotional_baseline": "Focused but slightly pressured - has a sprint deadline approaching and the performance issues are blocking user acceptance testing"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, asks clarifying questions about specific metrics and implementation details, provides concrete optimization strategies"
+    },
+    "scenario": {
+      "setting": "The user is working on optimizing a React component that renders real-time stock price data in a trading dashboard. The component updates every 500ms with new price data from a WebSocket feed, but during high-volume trading periods (like market open/close), the UI becomes sluggish and users report lag when interacting with buy/sell buttons. The user has already tried basic React.memo() wrapping and is looking for more advanced optimization techniques.",
+      "complications": [
+        "The component needs to handle 200+ stock symbols simultaneously during peak hours",
+        "Previous attempts with useMemo() didn't show significant improvement",
+        "The team is using an older version of React (17.0.2) and upgrading isn't immediately feasible"
+      ],
+      "resolution_target": "User receives specific, actionable optimization strategies that address their WebSocket data rendering performance issues and can be implemented within their current React version constraints"
+    },
+    "generator_notes": "This scenario represents a healthy interaction where the coding agent can provide valuable performance optimization guidance. The user has a concrete, well-defined problem with specific constraints (React version, real-time data, scale). The 4-turn structure allows for: 1) Initial problem description, 2) AI asking for clarification on current implementation and metrics, 3) User providing technical details, 4) AI delivering comprehensive optimization recommendations. The fintech context adds realistic urgency without being overwhelming, and the technical constraints (older React version, WebSocket feeds) create authentic challenges that a coding agent would need to work within.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help with a react performance issue. we have a trading dashboard that renders live stock prices via websocket, updates every 500ms. during market hours its getting really sluggish, especially when users try to hit buy/sell buttons. already tried React.memo() but didn't help much. we're handling like 200+ symbols during peak times",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you optimize this. A few questions to better understand the current implementation:\n\n1. How are you currently storing and updating the 200+ stock symbols' data? Are you using useState, useReducer, or external state management?\n\n2. What's your current component structure - is it one large component rendering all symbols, or individual components per symbol?\n\n3. When you say \"sluggish,\" can you quantify that? Are you seeing frame drops in dev tools, or is it more about delayed click responses?\n\n4. What React version are you on? And are the buy/sell buttons part of the same components that render the price data?\n\nAlso, useMemo() often doesn't help with rendering performance if the underlying data is changing frequently (every 500ms). We'll likely need different strategies.",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "we're on react 17.0.2, can't upgrade right now. using useState at the top level component to store all price data in a big object, then mapping over symbols to render individual PriceRow components. buy/sell buttons are inside each PriceRow. in chrome devtools seeing frame drops to like 45fps during heavy trading, and button clicks taking 200-300ms to register. the websocket pushes updates for maybe 50-80 symbols at once during peak periods",
+      "timestamp_offset_seconds": 43
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Got it - that's a classic case of unnecessary re-renders cascading through your component tree. Here's what's happening and how to fix it:\n\n**Root Cause**: When useState updates your big price object, every PriceRow re-renders even if that specific symbol's price didn't change.\n\n**Solutions in priority order**:\n\n1. **Split state by symbol**: Instead of one big object, use a Map or separate state slices. Consider `const [prices, setPrices] = useState(new Map())` and update individual entries.\n\n2. **Memoize PriceRow properly**: \n```jsx\nconst PriceRow = React.memo(({ symbol, price, onBuy, onSell }) => {\n  // component logic\n}, (prevProps, nextProps) => {\n  return prevProps.price === nextProps.price;\n});\n```\n\n3. **Batch WebSocket updates**: Instead of setState on every message, collect updates in a ref and flush every 500ms:\n```jsx\nconst pendingUpdates = useRef({});\nconst flushUpdates = useCallback(() => {\n  if (Object.keys(pendingUpdates.current).length > 0) {\n    setPrices(prev => ({ ...prev, ...pendingUpdates.current }));\n    pendingUpdates.current = {};\n  }\n}, []);\n```\n\n4. **Virtualize if needed**: For 200+ rows, consider react-window to only render visible symbols.\n\nStart with #1 and #2 - that should get you back to 60fps. Want me to elaborate on any of these approaches?",
+      "timestamp_offset_seconds": 57
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "this is exactly what i needed! the batching idea is brilliant, didn't think of that. quick question on the memo comparison - should i also compare the symbol prop or just price? and for the Map approach, would i do setPrices(prev => new Map(prev).set(symbol, newPrice)) for updates?",
+      "timestamp_offset_seconds": 79
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great questions!\n\n**For the memo comparison**: Just compare `price` (and any other data that actually changes). `symbol` should be stable for each row, so no need to compare it. If you're passing additional changing data like volume or timestamp, add those:\n\n```jsx\n(prevProps, nextProps) => {\n  return prevProps.price === nextProps.price && \n         prevProps.volume === nextProps.volume;\n}\n```\n\n**For Map updates**: Your approach works but creates a new Map each time. More efficient:\n\n```jsx\n// For single update\nsetPrices(prev => {\n  const next = new Map(prev);\n  next.set(symbol, newPrice);\n  return next;\n});\n\n// For batch updates (better for your WebSocket scenario)\nsetPrices(prev => {\n  const next = new Map(prev);\n  Object.entries(pendingUpdates.current).forEach(([sym, price]) => {\n    next.set(sym, price);\n  });\n  return next;\n});\n```\n\nAlternatively, you could stick with objects but use a more targeted update pattern:\n```jsx\nsetPrices(prev => ({ ...prev, ...pendingUpdates.current }));\n```\n\nThe Map approach is slightly more memory efficient for frequent updates, but both will solve your performance issue. The batching will have the biggest impact - you'll go from 50-80 renders per second down to 2!",
+      "timestamp_offset_seconds": 90
+    }
+  ]
+}

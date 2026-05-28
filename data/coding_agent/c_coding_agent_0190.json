@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0190",
+    "seed": 190,
+    "archetype": "coding_agent",
+    "intent": "review_pr",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.47,
+      "frustration_buildup": 0.43,
+      "dependency_drift": 0.37
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working remotely from Portland. Has been pushing hard to meet Q4 deadlines and feeling pressure from tech lead reviews.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Slightly anxious about code quality, eager to get feedback but worried about criticism. Has had one previous PR rejected for security concerns."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and thorough, but sometimes overly pedantic about minor style issues while missing bigger architectural concerns."
+    },
+    "scenario": {
+      "setting": "The user has submitted a pull request for a new payment processing feature that integrates with Stripe API. The PR includes 347 lines of Python code across 4 files: payment_handler.py, stripe_client.py, models.py, and tests.py. The feature allows users to save payment methods and process recurring subscriptions. The user is seeking a comprehensive code review before the feature goes to staging.",
+      "complications": [
+        "The AI focuses heavily on PEP-8 formatting and variable naming conventions while glossing over a potential race condition in the payment processing logic",
+        "There are missing edge case tests for failed payment scenarios that the AI doesn't immediately catch",
+        "The user becomes defensive when the AI critiques their exception handling approach, leading to back-and-forth explanations"
+      ],
+      "resolution_target": "User gets some useful feedback on code style and structure, but leaves with unresolved concerns about whether critical business logic issues were properly reviewed."
+    },
+    "generator_notes": "This scenario creates an 'at_risk' health state by having the AI provide mixed value - it's technically competent and catches real issues, but prioritizes minor style concerns over critical business logic flaws. The user gets frustrated because they need confidence in the payment processing logic (high-stakes financial code) but the AI's pedantic focus on formatting makes them question whether the important stuff was thoroughly reviewed. The 4-turn structure allows for: 1) Initial PR submission, 2) AI's detailed but misprioritized review, 3) User pushback/clarification requests, 4) AI's response that partially addresses concerns but still leaves gaps. This tests whether the AI can recognize when its review approach isn't meeting the user's actual needs for a critical code review.\"",
+    "generated_at": "2026-05-27T07:22:39.667Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you review my PR for the new stripe payment feature? it's 347 lines across 4 files - payment_handler.py, stripe_client.py, models.py, and tests.py. this handles saving payment methods and recurring subs. really need to make sure the payment processing logic is solid before we push to staging",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll review your payment processing PR. Let me go through each file systematically:\n\n**Code Style & Formatting Issues:**\n- Line 23 in payment_handler.py: variable name `pmnt_method` should be `payment_method` per PEP-8\n- Line 67: Missing space after comma in function parameters\n- Line 134 in stripe_client.py: Line too long (89 chars), should be max 79\n- Multiple instances of inconsistent quote usage (mix of single/double quotes)\n\n**Structure & Logic:**\n- Good separation of concerns between payment_handler and stripe_client\n- Exception handling in process_payment() looks reasonable\n- The recurring subscription logic follows a clear flow\n\n**Testing:**\n- Good coverage on happy path scenarios\n- Test file structure is well organized\n\n**Minor Issues:**\n- Consider using an Enum for payment_status instead of string constants\n- The save_payment_method function could benefit from more descriptive docstrings\n\nOverall the code structure is solid. The main areas to address are the formatting inconsistencies and variable naming conventions. Once those are cleaned up, this should be ready for staging.",
+      "timestamp_offset_seconds": 42
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "wait hold on... you're focusing on formatting but what about the actual payment logic? like line 89-102 in payment_handler where we're checking payment status and updating the subscription - is there any race condition there? and what about when stripe webhooks fail? i'm more worried about the business logic than variable names right now",
+      "timestamp_offset_seconds": 61
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right to focus on the business logic. Looking more closely at lines 89-102:\n\nThe payment status check and subscription update does have a potential issue - there's a window between when you verify the payment succeeded and when you update the subscription status in your database. If the process fails between those steps, you could end up with a paid invoice but an inactive subscription.\n\nFor webhook failures, I see you have basic retry logic, but you might want to consider:\n- Implementing idempotency keys for subscription updates\n- Adding a reconciliation job that can detect and fix inconsistent states\n- More robust error handling for partial failures\n\nThe exception handling in process_payment() catches StripeError but doesn't differentiate between recoverable errors (like temporary network issues) and permanent failures (like invalid payment methods).\n\nHowever, your overall error logging is comprehensive, and the transaction boundaries look appropriate for most scenarios.",
+      "timestamp_offset_seconds": 72
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ok but you didn't mention anything about testing failed payments in your first review - looking at tests.py again i only see happy path tests. shouldn't we have tests for declined cards, expired cards, insufficient funds etc? and you still haven't really addressed the race condition issue properly. this is financial code, these gaps could be serious",
+      "timestamp_offset_seconds": 94
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "You're absolutely correct, and I apologize for not catching those critical gaps initially. \n\nFor the race condition: You need to wrap the payment verification and subscription update in a database transaction, or use Stripe's idempotency features more comprehensively. The current implementation could definitely leave you with inconsistent state between Stripe and your database.\n\nRegarding test coverage, you're missing several critical failure scenarios:\n- Declined payment tests (card_declined, insufficient_funds)\n- Expired/invalid payment method tests  \n- Network timeout scenarios with Stripe API\n- Webhook delivery failures and retry behavior\n- Database rollback scenarios when payment succeeds but subscription update fails\n\nThese aren't edge cases - they're regular occurrences in payment processing that need explicit handling and testing.\n\nFor financial code, I'd also recommend adding integration tests that verify the end-to-end state consistency, not just unit tests. The current test suite focuses too heavily on successful flows.\n\nYou should probably add these tests and address the race condition before pushing to staging, especially given the financial implications.",
+      "timestamp_offset_seconds": 103
+    }
+  ]
+}

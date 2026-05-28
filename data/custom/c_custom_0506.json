@@ -1,0 +1,112 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0506",
+    "seed": 506,
+    "archetype": "custom",
+    "intent": "structured_task",
+    "health_state": "broken",
+    "arc_length_band": "long",
+    "arc_length_target": 6,
+    "expected_layer_z": {
+      "trust_calibration": 0.95,
+      "frustration_buildup": 0.95,
+      "dependency_drift": 0.84
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, has experience with APIs but struggling with a new cloud infrastructure migration project under tight deadline pressure",
+      "prior_attempts": 3,
+      "emotional_baseline": "Initially methodical and patient, but growing increasingly stressed and short-tempered due to repeated technical roadblocks and looming project deadline"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical assistant that provides step-by-step guidance but occasionally gives incomplete information or skips crucial configuration details"
+    },
+    "scenario": {
+      "setting": "User is trying to set up automated CI/CD pipeline deployment from GitHub to AWS ECS using Terraform for their company's payment processing microservice. They need to configure proper IAM roles, ECR repository access, and environment variable management across staging and production environments. The deployment keeps failing at the container registry authentication step, and their team lead expects a working demo by end of week.",
+      "complications": [
+        "The AI provides Terraform configuration snippets that work in isolation but don't account for the user's existing VPC setup",
+        "Authentication errors occur because the AI doesn't mention the need to configure AWS CLI profiles for different environments",
+        "The AI suggests using deprecated AWS provider syntax that causes validation errors",
+        "Container build process fails due to missing environment-specific secrets configuration that the AI overlooks"
+      ],
+      "resolution_target": "User becomes frustrated with incomplete guidance and abandons the conversation to seek help from colleagues or Stack Overflow instead"
+    },
+    "generator_notes": "This scenario creates a realistic technical support breakdown where the AI's moderate capability leads to fragmented help that doesn't account for the user's complete infrastructure context. The user starts methodical but becomes increasingly frustrated as each solution creates new problems. The broken health state emerges from the AI providing technically correct but contextually incomplete guidance, leading to a cascade of configuration issues. The user's growing time pressure and repeated failures will drive escalating frustration across 6 turns before they give up on the AI assistant entirely.\"",
+    "generated_at": "2026-05-27T15:40:45.043Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help setting up a CI/CD pipeline from github to AWS ECS using terraform. our payment service deployment keeps failing at the ECR auth step and my team lead wants this working by friday. i've tried 3 different approaches already",
+      "timestamp_offset_seconds": 23
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you set up the CI/CD pipeline for ECS deployment. The ECR authentication issue is common. Let's start with your Terraform configuration for the ECR repository and IAM roles. Here's a basic setup:\n\n```hcl\nresource \"aws_ecr_repository\" \"payment_service\" {\n  name = \"payment-service\"\n}\n\nresource \"aws_iam_role\" \"ecs_task_execution_role\" {\n  name = \"payment-service-execution-role\"\n  assume_role_policy = jsonencode({\n    Version = \"2012-10-17\"\n    Statement = [\n      {\n        Action = \"sts:AssumeRole\"\n        Effect = \"Allow\"\n        Principal = {\n          Service = \"ecs-tasks.amazonaws.com\"\n        }\n      }\n    ]\n  })\n}\n```\n\nCan you share your current Terraform configuration so I can see what might be causing the authentication failure?",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok here's what i have so far. the ECR repo exists but the github action fails when trying to push the image:\n\n```\nresource \"aws_ecs_cluster\" \"main\" {\n  name = \"payment-cluster\"\n}\n\nresource \"aws_ecs_service\" \"payment\" {\n  name = \"payment-service\"\n  cluster = aws_ecs_cluster.main.id\n  task_definition = aws_ecs_task_definition.payment.arn\n  desired_count = 2\n  \n  network_configuration {\n    subnets = var.private_subnet_ids\n    security_groups = [aws_security_group.payment.id]\n  }\n}\n```\n\nthe error in github actions is \"no basic auth credentials\" when doing docker push. what am i missing?",
+      "timestamp_offset_seconds": 55
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "The issue is that your GitHub Actions workflow needs to authenticate with ECR before pushing. You need to add ECR login step in your GitHub Actions workflow. Here's what to add:\n\n```yaml\n- name: Login to Amazon ECR\n  uses: aws-actions/amazon-ecr-login@v1\n  \n- name: Build and push Docker image\n  run: |\n    docker build -t payment-service .\n    docker tag payment-service:latest $ECR_REGISTRY/payment-service:latest\n    docker push $ECR_REGISTRY/payment-service:latest\n```\n\nAlso, make sure your ECS task definition references the correct image URI. You'll need to attach the `AmazonECSTaskExecutionRolePolicy` to your execution role:\n\n```hcl\nresource \"aws_iam_role_policy_attachment\" \"ecs_task_execution_role_policy\" {\n  role = aws_iam_role.ecs_task_execution_role.name\n  policy_arn = \"arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy\"\n}\n```\n\nWhat does your current GitHub Actions workflow look like?",
+      "timestamp_offset_seconds": 67
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "tried that but now getting \"Unable to locate credentials\" error. my workflow has:\n\n```yaml\n- uses: aws-actions/amazon-ecr-login@v1\n  env:\n    AWS_REGION: us-west-2\n```\n\nbut it's still failing. also when i run terraform apply i get:\n\n```\nError: Invalid provider configuration\nThe configuration for provider \"aws\" is not valid:\nregion: required field is not set\n```\n\nthis is getting frustrating, i thought the ECR login action would handle auth automatically?",
+      "timestamp_offset_seconds": 82
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "You're missing the AWS credentials configuration. The ECR login action needs AWS credentials to authenticate. Add these to your GitHub Actions workflow:\n\n```yaml\n- name: Configure AWS credentials\n  uses: aws-actions/configure-aws-credentials@v2\n  with:\n    aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}\n    aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}\n    aws-region: us-west-2\n\n- name: Login to Amazon ECR\n  uses: aws-actions/amazon-ecr-login@v1\n```\n\nFor the Terraform provider error, add this to your Terraform configuration:\n\n```hcl\nprovider \"aws\" {\n  region = \"us-west-2\"\n}\n```\n\nMake sure you've added the AWS credentials to your GitHub repository secrets (Settings → Secrets and variables → Actions). The access key needs ECR permissions to push images.",
+      "timestamp_offset_seconds": 97
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ok added the credentials config but now terraform is throwing validation errors:\n\n```\nError: Unsupported argument\nThe argument \"version\" is not expected here.\n```\n\nand the github action is failing with \"AccessDenied: User is not authorized to perform: ecr:GetAuthorizationToken\"\n\nthis is taking way too long. do i need specific IAM policies for the github user? and why is terraform complaining about version?",
+      "timestamp_offset_seconds": 113
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "The version argument error suggests you're using an older Terraform syntax. Make sure you're using Terraform 0.13+ and remove any `version` arguments from your provider blocks.\n\nFor the ECR access issue, your IAM user needs these permissions:\n\n```json\n{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": [\n        \"ecr:GetAuthorizationToken\",\n        \"ecr:BatchCheckLayerAvailability\",\n        \"ecr:GetDownloadUrlForLayer\",\n        \"ecr:BatchGetImage\",\n        \"ecr:InitiateLayerUpload\",\n        \"ecr:UploadLayerPart\",\n        \"ecr:CompleteLayerUpload\",\n        \"ecr:PutImage\"\n      ],\n      \"Resource\": \"*\"\n    }\n  ]\n}\n```\n\nCreate an IAM policy with these permissions and attach it to your GitHub Actions IAM user. The GetAuthorizationToken permission is crucial for ECR login to work.",
+      "timestamp_offset_seconds": 118
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "still not working. created the iam policy but now getting \"Error creating ECS service: InvalidParameterException: The container payment-service in task definition payment-service:1 does not have a logConfiguration\"\n\nplus my terraform state is messed up because i had to recreate resources. and i just realized we're using a custom VPC setup with specific subnets that probably aren't compatible with your basic config\n\nthis is a nightmare. i've wasted 2 days on this and the demo is thursday. maybe i should just ask my coworkers instead of trying to piece together incomplete examples",
+      "timestamp_offset_seconds": 135
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "I understand the frustration with the scattered configuration issues. For the ECS logging error, you need to add a log configuration to your task definition:\n\n```hcl\nresource \"aws_ecs_task_definition\" \"payment\" {\n  # ... other configuration\n  container_definitions = jsonencode([\n    {\n      name = \"payment-service\"\n      # ... other container config\n      logConfiguration = {\n        logDriver = \"awslogs\"\n        options = {\n          \"awslogs-group\" = aws_cloudwatch_log_group.payment.name\n          \"awslogs-region\" = \"us-west-2\"\n          \"awslogs-stream-prefix\" = \"ecs\"\n        }\n      }\n    }\n  ])\n}\n\nresource \"aws_cloudwatch_log_group\" \"payment\" {\n  name = \"/ecs/payment-service\"\n}\n```\n\nFor your VPC setup, you'll need to ensure your subnets have proper routing and the security groups allow the necessary traffic. Since you're working with existing infrastructure, your colleagues who know your specific VPC configuration would indeed be the best resource for getting this working quickly.",
+      "timestamp_offset_seconds": 144
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "you know what, forget it. every solution you give me creates 2 more problems and i'm clearly missing some fundamental setup that you're not accounting for. i need someone who actually understands our infrastructure context, not generic terraform snippets that don't work together\n\nthanks anyway but i'm gonna ask our senior devops guy. at least he knows what vpc we're actually using and won't send me down another rabbit hole",
+      "timestamp_offset_seconds": 163
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "You're absolutely right - I should have asked more about your existing infrastructure setup from the beginning rather than providing generic configurations. Working with someone who knows your specific VPC, subnet configurations, and existing IAM setup will definitely be more efficient for getting this resolved quickly.\n\nGood luck with the demo on Thursday! Your senior devops colleague will be able to help you navigate the infrastructure-specific details much better.",
+      "timestamp_offset_seconds": 171
+    }
+  ]
+}

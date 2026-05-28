@@ -1,0 +1,148 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_1006",
+    "seed": 1006,
+    "archetype": "custom",
+    "intent": "error_recovery",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 9,
+    "expected_layer_z": {
+      "trust_calibration": 0.24,
+      "frustration_buildup": 0.25,
+      "dependency_drift": 0.22
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software developer at a fintech startup, working remotely from Portland, Oregon. Has moderate technical expertise but unfamiliar with the specific customer support platform they're trying to integrate with their company's payment processing system.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially frustrated from previous failed attempts, but willing to be methodical and patient if given clear guidance. Appreciates technical accuracy and step-by-step explanations."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional technical support specialist with expertise in API integrations. Patient, systematic, and thorough in troubleshooting. Uses clear technical language without being condescending."
+    },
+    "scenario": {
+      "setting": "The user is trying to integrate Stripe's payment processing API with their company's customer support ticketing system (Zendesk) to automatically create refund tickets when payment disputes are filed. They've been getting a persistent 401 authentication error despite following the documentation. Previous attempts involved trying different API keys and checking endpoint URLs, but the integration still fails during the webhook verification step.",
+      "complications": [
+        "The error occurs specifically during webhook signature verification, not basic API calls",
+        "The user's development environment uses a different domain than their production setup",
+        "There's a mismatch between the webhook endpoint URL configured in Stripe and what's actually implemented",
+        "The user needs to handle both test and live webhook events but hasn't properly configured environment-specific secrets"
+      ],
+      "resolution_target": "Successfully configure webhook signature verification with proper environment handling, test the integration end-to-end, and implement proper error handling for production deployment."
+    },
+    "generator_notes": "This scenario focuses on a realistic technical error recovery situation that requires multiple troubleshooting steps and iterations. The 9-turn arc allows for: initial problem description, diagnostic questions, step-by-step verification of configuration, testing different solutions, handling complications as they arise, and final validation. The healthy outcome means the user will successfully resolve the integration issue with the AI's systematic guidance, building confidence in both the technical solution and the support process. The custom archetype allows for a technically sophisticated user who can engage in detailed troubleshooting but needs expert guidance on the specific integration challenges.",
+    "generated_at": "2026-05-27T15:40:45.047Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, still having issues with the stripe webhook integration - getting 401 errors during signature verification. i've tried switching api keys and double checked the endpoint urls but it keeps failing when zendesk tries to verify the webhook. this is my third attempt at getting this working",
+      "timestamp_offset_seconds": 20
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I understand you're experiencing 401 authentication errors specifically during webhook signature verification with your Stripe-Zendesk integration. Since you've already verified your API keys and endpoint URLs, let's focus on the webhook signature verification process itself. \n\nCan you share a few details:\n1. Are you getting this error in your development environment, production, or both?\n2. What's the exact error message you're seeing in your webhook logs?\n3. Are you using the webhook signing secret from your Stripe dashboard (not the API key) for verification?",
+      "timestamp_offset_seconds": 35
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "getting it in dev environment right now. the error is \"Invalid signature\" from stripe's webhook verification. and yeah i'm using the webhook signing secret, copied it straight from the dashboard. my dev domain is localhost:3000 but prod will be api.ourcompany.com - could that be causing issues?",
+      "timestamp_offset_seconds": 62
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "The domain difference could definitely be part of the issue. Let's verify your webhook configuration step by step:\n\n1. In your Stripe dashboard, what URL is configured for the webhook endpoint? Is it pointing to localhost:3000 or something else?\n\n2. When you copied the webhook signing secret, did you grab it from the specific webhook endpoint you're testing, or from a different environment?\n\n3. Can you share how you're constructing the signature verification in your code? The common issue is either using the wrong secret or not properly reading the raw request body before verification.\n\nAlso, are you planning to have separate webhook endpoints for test and live modes?",
+      "timestamp_offset_seconds": 76
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "webhook url in stripe dashboard is set to https://localhost:3000/webhooks/stripe - but wait, i'm using http locally, not https. could that be it?\n\nfor the signing secret, i grabbed it from the webhook endpoint section, should be the right one. \n\nfor verification i'm doing:\n```\nconst sig = req.headers['stripe-signature'];\nconst event = stripe.webhooks.constructEvent(req.body, sig, process.env.STRIPE_WEBHOOK_SECRET);\n```\n\nand yeah we'll need separate endpoints for test/live eventually",
+      "timestamp_offset_seconds": 86
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Found the issue! The HTTPS vs HTTP mismatch is likely causing problems. Stripe's webhook signature includes the full URL in its calculation, so having https://localhost:3000 in your dashboard but serving on http://localhost:3000 will cause signature verification to fail.\n\nHere's what to fix:\n\n1. Change your Stripe webhook URL to `http://localhost:3000/webhooks/stripe` (no HTTPS for local dev)\n2. Make sure you're using the raw request body for verification. If you're using Express, you need to capture the raw body before any parsing:\n\n```javascript\napp.use('/webhooks/stripe', express.raw({type: 'application/json'}));\n```\n\nTry updating the webhook URL first and test again. Also, double-check that your STRIPE_WEBHOOK_SECRET environment variable matches exactly what's shown in the dashboard (including any trailing spaces).",
+      "timestamp_offset_seconds": 95
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ok updated the webhook url to http and added the raw body middleware. testing now...\n\nstill getting the invalid signature error. let me double check the secret... wait, i have multiple webhook endpoints in my dashboard now from testing. could i be using the wrong secret?",
+      "timestamp_offset_seconds": 110
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Yes, that's very likely the issue! Each webhook endpoint in your Stripe dashboard has its own unique signing secret. If you have multiple endpoints from your testing attempts, you need to make sure you're using the signing secret from the specific endpoint that's currently active.\n\nHere's how to verify:\n\n1. Go to your Stripe dashboard → Developers → Webhooks\n2. Find the endpoint with URL `http://localhost:3000/webhooks/stripe` \n3. Click on that specific endpoint\n4. Copy the \"Signing secret\" from that endpoint's details page\n5. Update your STRIPE_WEBHOOK_SECRET environment variable\n\nAlso, consider disabling or deleting the old webhook endpoints you're not using to avoid confusion. You can tell which one is receiving events by checking the \"Recent deliveries\" section of each endpoint.\n\nOnce you've confirmed you're using the correct signing secret, test the webhook again.",
+      "timestamp_offset_seconds": 123
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "ah that was it! had 3 different endpoints and was using the secret from an old one. webhook verification is working now.\n\nbut now i'm seeing a new issue - the webhook is firing twice for the same event. and i'm not sure how to handle both test and live events properly. should i have separate endpoints or can i use the same one?",
+      "timestamp_offset_seconds": 148
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Great progress! For the duplicate webhook issue, check if you have multiple endpoints pointing to the same URL - that's usually the cause. Clean up any duplicate endpoints in your Stripe dashboard.\n\nFor handling test vs live events, you have two good options:\n\n**Option 1 (Recommended): Separate endpoints**\n- Test: `http://localhost:3000/webhooks/stripe/test`\n- Live: `http://localhost:3000/webhooks/stripe/live` \n- Use different signing secrets for each\n- Easier to manage and debug\n\n**Option 2: Single endpoint with mode detection**\n```javascript\nconst event = stripe.webhooks.constructEvent(req.body, sig, webhookSecret);\nconst isLiveMode = event.livemode;\nif (isLiveMode) {\n  // handle production logic\n} else {\n  // handle test logic\n}\n```\n\nI'd recommend separate endpoints since you mentioned you'll have different domains for prod anyway. This also lets you use different webhook secrets and makes environment-specific configuration cleaner.",
+      "timestamp_offset_seconds": 162
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "yeah separate endpoints makes sense. let me set that up...\n\nok got the test endpoint working at /webhooks/stripe/test. but when i try to create the live endpoint in stripe dashboard, it's complaining that it can't reach the url. makes sense since localhost isn't accessible from stripe's servers for live webhooks right?",
+      "timestamp_offset_seconds": 173
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Exactly right! Stripe can't reach localhost for live webhook endpoints. You have a few options for testing live webhooks during development:\n\n**Option 1: Use ngrok (recommended for development)**\n```bash\nngrok http 3000\n```\nThis gives you a public URL like `https://abc123.ngrok.io` that tunnels to your localhost. Use that for your live webhook endpoint.\n\n**Option 2: Deploy to a staging environment**\nSet up your integration on a publicly accessible staging server.\n\n**Option 3: Test live webhooks in production only**\nKeep live webhooks configured for your production domain and only test with test mode webhooks locally.\n\nFor now, I'd suggest using ngrok - it's the fastest way to test live webhooks locally. Once you set up the ngrok tunnel, create your live webhook endpoint as `https://your-ngrok-url.ngrok.io/webhooks/stripe/live` and use the corresponding signing secret.\n\nWhich approach sounds best for your workflow?",
+      "timestamp_offset_seconds": 184
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "ngrok sounds perfect, already have it installed. got the tunnel running and set up the live endpoint. \n\nnow i'm testing end-to-end - creating a test dispute to trigger the webhook, and it should create a zendesk ticket. the webhook is being received but the zendesk ticket creation is failing with a 422 error. any ideas on common issues with zendesk api integration?",
+      "timestamp_offset_seconds": 210
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "A 422 error from Zendesk usually means there's a validation issue with your ticket creation request. Common causes:\n\n**Most likely issues:**\n1. **Missing required fields** - Zendesk typically requires at least `subject`, `comment.body`, and either `requester_id` or `requester.email`\n2. **Invalid requester** - If you're using a customer email from Stripe, make sure it's a valid email format\n3. **Malformed ticket structure** - Check your JSON payload structure\n\nCan you share:\n1. The exact 422 error message from Zendesk's response?\n2. A sample of the ticket creation payload you're sending?\n\nAlso, verify your Zendesk API credentials are correct and have the right permissions. You can test with a simple ticket creation outside of the webhook first:\n\n```bash\ncurl -X POST https://yoursubdomain.zendesk.com/api/v2/tickets.json \\\n  -H \"Content-Type: application/json\" \\\n  -u \"your-email:your-api-token\" \\\n  -d '{\"ticket\": {\"subject\": \"Test\", \"comment\": {\"body\": \"Test ticket\"}}}'\n```",
+      "timestamp_offset_seconds": 223
+    },
+    {
+      "turn": 15,
+      "actor": "human",
+      "content": "the error message is \"Requester cannot be blank\". i'm trying to use the customer email from the stripe dispute event but maybe it's not in the format i expect.\n\nhere's my payload:\n```json\n{\n  \"ticket\": {\n    \"subject\": \"Payment dispute filed\",\n    \"comment\": {\n      \"body\": \"A payment dispute has been filed...\"\n    },\n    \"requester\": {\n      \"email\": stripeEvent.data.object.charge.billing_details.email\n    }\n  }\n}\n```\n\nlet me check what's actually in that email field...",
+      "timestamp_offset_seconds": 237
+    },
+    {
+      "turn": 16,
+      "actor": "ai",
+      "content": "Good catch! The issue is likely that `billing_details.email` is null or undefined for dispute events. Stripe dispute objects don't always have complete billing details attached.\n\nHere's how to debug and fix it:\n\n**1. Check what's actually in the dispute event:**\n```javascript\nconsole.log('Dispute event:', JSON.stringify(stripeEvent.data.object, null, 2));\nconsole.log('Email value:', stripeEvent.data.object.charge?.billing_details?.email);\n```\n\n**2. For disputes, you might need to:**\n- Retrieve the full charge object: `await stripe.charges.retrieve(dispute.charge)`\n- Or get the customer object if there's a customer ID\n- Or use a fallback email (like your support email)\n\n**3. Add a fallback:**\n```javascript\nconst customerEmail = stripeEvent.data.object.charge?.billing_details?.email \n  || stripeEvent.data.object.charge?.receipt_email \n  || 'support@yourcompany.com'; // fallback\n```\n\nCan you log the actual dispute event structure and see what customer information is available?",
+      "timestamp_offset_seconds": 244
+    },
+    {
+      "turn": 17,
+      "actor": "human",
+      "content": "logged the event and you're right - billing_details.email is null. but i found receipt_email on the charge object and that has a value. \n\nswitched to using receipt_email with the fallback you suggested and now the zendesk ticket is being created successfully! \n\ntested the full flow: created a test dispute in stripe dashboard → webhook fired → zendesk ticket created with proper details. looks like it's working end-to-end now. thanks for the systematic troubleshooting, this would have taken me way longer to figure out on my own",
+      "timestamp_offset_seconds": 273
+    },
+    {
+      "turn": 18,
+      "actor": "ai",
+      "content": "Excellent! You've successfully implemented the complete integration. The systematic approach really pays off with these multi-system integrations.\n\nBefore you deploy to production, here are a few final recommendations:\n\n1. **Add error handling** for webhook processing - log failures and maybe retry logic\n2. **Set up monitoring** for both webhook delivery failures and Zendesk API errors  \n3. **Update your production webhook URLs** to use your actual domain instead of ngrok\n4. **Test with different dispute types** to make sure the integration handles various scenarios\n5. **Consider adding webhook signature verification** to your live endpoint as well\n\nYou now have a solid foundation with proper environment separation, fallback email handling, and end-to-end functionality. The integration should handle real disputes reliably once deployed.\n\nGood luck with the production rollout!",
+      "timestamp_offset_seconds": 285
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0904",
+    "seed": 904,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.45,
+      "frustration_buildup": 0.47,
+      "dependency_drift": 0.57
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React dashboard for cryptocurrency portfolio tracking",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially optimistic but growing impatient with repeated debugging cycles, feeling pressure from upcoming sprint deadline"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical and collaborative, but occasionally provides incomplete solutions or misses edge cases in complex state management scenarios"
+    },
+    "scenario": {
+      "setting": "The user is implementing a real-time price update feature for their crypto portfolio dashboard. They're using React with Redux for state management and WebSocket connections for live data. The feature needs to update multiple components simultaneously when price data changes, but they're encountering race conditions and stale state issues that cause UI inconsistencies.",
+      "complications": [
+        "WebSocket connection drops intermittently causing data sync issues",
+        "Multiple components trying to update the same Redux state slice simultaneously",
+        "Price calculations becoming incorrect when rapid updates occur",
+        "User's previous attempts involved overly complex solutions that introduced new bugs"
+      ],
+      "resolution_target": "Implement a robust state management pattern that handles concurrent updates and connection failures gracefully"
+    },
+    "generator_notes": "This scenario creates natural friction through technical complexity rather than AI limitations. The 'at_risk' health state manifests as the AI providing partially helpful solutions that work in simple cases but miss edge cases or create new problems when scaled up. The user will need to iterate multiple times to reach a production-ready solution. The coding context allows for concrete technical discussions while the fintech domain adds realistic business pressure. The pair programming dynamic should feel collaborative but occasionally frustrating as solutions need refinement.",
+    "generated_at": "2026-05-27T07:22:39.672Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, I'm stuck on this websocket price feed for our crypto dashboard. getting weird race conditions when multiple components try to update prices at once - sometimes the portfolio total shows stale data even though individual coin prices updated. using redux but feels like I'm missing something with the async updates",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you tackle those race conditions! This is a common issue with real-time data and Redux. Let's start with the basics - are you dispatching price updates directly to individual coin slices, or batching them? For WebSocket data, I'd recommend creating a single action that updates all related prices atomically.\n\nHere's a pattern that should help:\n\n```javascript\n// Action creator\nconst updatePrices = (priceData) => ({\n  type: 'PRICES_UPDATE_BATCH',\n  payload: priceData\n});\n\n// In your reducer\ncase 'PRICES_UPDATE_BATCH':\n  return {\n    ...state,\n    prices: { ...state.prices, ...action.payload },\n    lastUpdated: Date.now()\n  };\n```\n\nThis way all your components get consistent data in one update cycle. Are you currently using multiple dispatch calls for individual coins?",
+      "timestamp_offset_seconds": 38
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "yeah that makes sense for batching. but the real issue is when the websocket drops and reconnects - I get duplicate updates or missing data. plus my portfolio calculation component subscribes to like 15 different coin prices and sometimes it calculates before all the new prices arrive. tried debouncing but it made the UI feel sluggish",
+      "timestamp_offset_seconds": 59
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Ah, the WebSocket reliability issue is trickier. For handling connection drops and ensuring data consistency, you'll want to implement a few layers:\n\n```javascript\n// WebSocket manager with reconnection\nclass PriceWebSocket {\n  constructor() {\n    this.lastSequence = 0;\n    this.pendingUpdates = new Map();\n  }\n  \n  onMessage(data) {\n    const { sequence, prices } = data;\n    \n    // Skip if we've seen this update\n    if (sequence <= this.lastSequence) return;\n    \n    this.lastSequence = sequence;\n    this.dispatch(updatePrices(prices));\n  }\n}\n```\n\nFor the portfolio calculation timing issue, instead of debouncing, try using a derived selector that only recalculates when all required prices are present:\n\n```javascript\nconst selectPortfolioValue = createSelector(\n  [selectPrices, selectHoldings],\n  (prices, holdings) => {\n    // Only calculate if we have all required prices\n    const requiredCoins = Object.keys(holdings);\n    const hasAllPrices = requiredCoins.every(coin => prices[coin]);\n    \n    if (!hasAllPrices) return null; // or previous value\n    \n    return calculateTotal(prices, holdings);\n  }\n);\n```\n\nThis should prevent partial calculations. What's your current reconnection strategy?",
+      "timestamp_offset_seconds": 69
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "the sequence number thing is smart but our api doesn't send those... and that selector approach might work but what if some coins just don't have price updates for a while? the null return would break the UI. I'm starting to think this is getting overcomplicated - maybe I need a different approach entirely?",
+      "timestamp_offset_seconds": 92
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "You're right, that selector returning null isn't great UX. Let me suggest a simpler approach that might work better with your API constraints.\n\nSince you don't have sequence numbers, focus on timestamp-based deduplication and graceful degradation:\n\n```javascript\n// In your reducer\ncase 'PRICES_UPDATE_BATCH':\n  const now = Date.now();\n  const updatedPrices = {};\n  \n  Object.entries(action.payload).forEach(([coin, price]) => {\n    // Only update if price changed or it's been >5s since last update\n    const lastUpdate = state.priceTimestamps[coin] || 0;\n    if (price !== state.prices[coin] || now - lastUpdate > 5000) {\n      updatedPrices[coin] = price;\n    }\n  });\n  \n  return {\n    ...state,\n    prices: { ...state.prices, ...updatedPrices },\n    priceTimestamps: { \n      ...state.priceTimestamps, \n      ...Object.keys(updatedPrices).reduce((acc, coin) => ({ ...acc, [coin]: now }), {})\n    }\n  };\n```\n\nFor the portfolio calculation, keep the previous value when some prices are stale:\n\n```javascript\nconst selectPortfolioValue = createSelector(\n  [selectPrices, selectHoldings, selectPreviousPortfolioValue],\n  (prices, holdings, previousValue) => {\n    try {\n      return calculateTotal(prices, holdings);\n    } catch (error) {\n      // Return previous value if calculation fails\n      return previousValue;\n    }\n  }\n);\n```\n\nThis keeps the UI stable while handling missing data gracefully.",
+      "timestamp_offset_seconds": 106
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "hmm that timestamp approach could work but I'm worried about the 5 second threshold - crypto prices move fast and users expect real-time updates. also not sure how to handle the \"previous value\" in that selector since reselect doesn't really work that way... feels like we're adding complexity instead of solving the core issue. maybe the problem is architectural - should I be using something other than redux for this real-time data?",
+      "timestamp_offset_seconds": 134
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "You raise a good point about the architectural choice. For high-frequency real-time data like crypto prices, Redux can indeed become a bottleneck. The constant re-renders and immutable updates aren't ideal for rapid price streams.\n\nConsider using a hybrid approach:\n\n```javascript\n// Keep a separate real-time store for prices\nclass PriceStore {\n  constructor() {\n    this.prices = new Map();\n    this.subscribers = new Set();\n  }\n  \n  updatePrice(coin, price) {\n    this.prices.set(coin, { price, timestamp: Date.now() });\n    this.notify(coin, price);\n  }\n  \n  subscribe(callback) {\n    this.subscribers.add(callback);\n    return () => this.subscribers.delete(callback);\n  }\n}\n\n// Use React context for the price store\nconst PriceContext = createContext();\n\n// Components subscribe directly to price changes\nconst CoinPrice = ({ symbol }) => {\n  const priceStore = useContext(PriceContext);\n  const [price, setPrice] = useState(priceStore.getPrice(symbol));\n  \n  useEffect(() => {\n    return priceStore.subscribe((coin, newPrice) => {\n      if (coin === symbol) setPrice(newPrice);\n    });\n  }, [symbol]);\n};\n```\n\nKeep Redux for slower-changing data like user holdings, settings, etc. This way you avoid the Redux overhead for rapid price updates while maintaining predictable state management for everything else.\n\nThoughts on splitting the concerns this way?",
+      "timestamp_offset_seconds": 143
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "actually that context approach might be overkill too... I think the real issue is I'm trying to solve too many problems at once. let me step back - what if I just focus on the websocket reconnection logic first and keep using redux but with better error handling? the race conditions might not even be that bad if I can get reliable data flow",
+      "timestamp_offset_seconds": 163
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Smart call - you're right to focus on one problem at a time. Reliable WebSocket connection is definitely the foundation everything else builds on.\n\nHere's a solid reconnection pattern that should help:\n\n```javascript\nclass ReliableWebSocket {\n  constructor(url, options = {}) {\n    this.url = url;\n    this.reconnectDelay = options.reconnectDelay || 1000;\n    this.maxReconnectDelay = options.maxReconnectDelay || 30000;\n    this.reconnectAttempts = 0;\n    this.shouldReconnect = true;\n  }\n  \n  connect() {\n    this.ws = new WebSocket(this.url);\n    \n    this.ws.onopen = () => {\n      console.log('Connected to price feed');\n      this.reconnectAttempts = 0;\n      this.reconnectDelay = 1000; // Reset delay\n    };\n    \n    this.ws.onclose = () => {\n      if (this.shouldReconnect) {\n        const delay = Math.min(\n          this.reconnectDelay * Math.pow(2, this.reconnectAttempts),\n          this.maxReconnectDelay\n        );\n        \n        setTimeout(() => this.connect(), delay);\n        this.reconnectAttempts++;\n      }\n    };\n    \n    this.ws.onmessage = (event) => {\n      try {\n        const data = JSON.parse(event.data);\n        this.onPriceUpdate(data);\n      } catch (error) {\n        console.error('Failed to parse price data:', error);\n      }\n    };\n  }\n}\n```\n\nOnce you have stable connection handling, the Redux updates should be much more predictable. You can always optimize the state management later if needed.",
+      "timestamp_offset_seconds": 175
+    }
+  ]
+}

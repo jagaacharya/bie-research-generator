@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0153",
+    "seed": 153,
+    "archetype": "custom",
+    "intent": "structured_task",
+    "health_state": "broken",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.85,
+      "frustration_buildup": 0.78,
+      "dependency_drift": 0.93
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, has moderate experience with automation tools but struggles with complex configuration tasks",
+      "prior_attempts": 3,
+      "emotional_baseline": "Initially optimistic but increasingly frustrated after multiple failed attempts to set up a CI/CD pipeline, feeling time pressure from an upcoming sprint deadline"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical assistant that provides step-by-step guidance but tends to give overly generic responses without accounting for specific toolchain differences"
+    },
+    "scenario": {
+      "setting": "The user is trying to configure a GitHub Actions workflow to automatically deploy their Node.js application to AWS Lambda whenever code is pushed to the main branch. They've been working on this for two days and have a partially working YAML file, but the deployment keeps failing during the AWS credentials step. Their team lead expects this to be working by tomorrow morning for the sprint demo.",
+      "complications": [
+        "The AI provides generic AWS IAM setup instructions that don't account for the user's specific corporate AWS account restrictions",
+        "The suggested environment variable names don't match the user's existing AWS Lambda function configuration",
+        "The AI fails to recognize that the user's error messages indicate a specific permissions issue with cross-account role assumption"
+      ],
+      "resolution_target": "User abandons the conversation without a working solution, likely to seek help from a colleague or different resource"
+    },
+    "generator_notes": "This scenario targets a broken health state where the AI's moderate capability isn't sufficient for the user's specific technical context. The structured task (CI/CD setup) requires precise configuration details, but the AI provides generic guidance that doesn't address the user's particular environment constraints. The user's prior attempts and time pressure create emotional tension that escalates when the AI fails to provide actionable solutions. The medium arc length with 2 turns allows for initial optimism followed by clear frustration when the AI's second response still doesn't resolve the core issue. The complications focus on the AI's inability to contextualize generic advice to the user's specific corporate environment and toolchain.",
+    "generated_at": "2026-05-27T15:40:45.038Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i've been trying to setup github actions to deploy my node app to aws lambda for like 2 days now and i keep getting this error during the aws creds step. my yaml looks right but it fails on \"AssumeRole operation: User: arn:aws:iam::123456789:user/github-actions is not authorized to perform: sts:AssumeRole\". our aws setup is kinda weird bc of corporate policies. can you help me figure out what's wrong with my permissions config?",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you troubleshoot your GitHub Actions AWS deployment! This error indicates an IAM permissions issue with role assumption. Here's how to fix it:\n\n1. **Create an IAM role for GitHub Actions:**\n   - Go to AWS IAM console\n   - Create a new role with \"Web identity\" trust type\n   - Add the GitHub OIDC provider\n   - Attach policies: AWSLambdaFullAccess, IAMReadOnlyAccess\n\n2. **Update your workflow YAML:**\n```yaml\n- name: Configure AWS credentials\n  uses: aws-actions/configure-aws-credentials@v2\n  with:\n    role-to-assume: arn:aws:iam::YOUR-ACCOUNT:role/github-actions-role\n    aws-region: us-east-1\n```\n\n3. **Set these repository secrets:**\n   - AWS_ACCESS_KEY_ID\n   - AWS_SECRET_ACCESS_KEY\n   - AWS_DEFAULT_REGION\n\nMake sure your trust policy includes the correct GitHub repository path. What does your current trust policy look like?",
+      "timestamp_offset_seconds": 38
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ugh this is exactly the generic stuff i've already tried. our corporate aws doesn't let us create roles with AWSLambdaFullAccess - everything has to go through specific cross-account roles. the role i'm trying to assume is arn:aws:iam::987654321:role/lambda-deploy-role but it's in a different account than where my github user lives. your solution assumes i can just create whatever role i want which i can't. also we use AWS_EXECUTION_ROLE_ARN not AWS_ACCESS_KEY_ID. do you actually understand cross-account role assumption or just copy-pasting basic tutorials?",
+      "timestamp_offset_seconds": 50
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right, cross-account role assumption requires a different approach. For your specific setup:\n\n1. **Trust relationship in the target account role** (987654321:role/lambda-deploy-role):\n```json\n{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Principal\": {\n        \"AWS\": \"arn:aws:iam::123456789:user/github-actions\"\n      },\n      \"Action\": \"sts:AssumeRole\"\n    }\n  ]\n}\n```\n\n2. **Your GitHub Actions workflow:**\n```yaml\n- name: Assume cross-account role\n  run: |\n    aws sts assume-role --role-arn arn:aws:iam::987654321:role/lambda-deploy-role --role-session-name github-deploy\n  env:\n    AWS_EXECUTION_ROLE_ARN: ${{ secrets.AWS_EXECUTION_ROLE_ARN }}\n```\n\nThe github-actions user in account 123456789 needs `sts:AssumeRole` permission for the target role. Have you verified that the trust policy in the lambda-deploy-role allows your source account user?",
+      "timestamp_offset_seconds": 60
+    }
+  ]
+}

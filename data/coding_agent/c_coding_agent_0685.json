@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0685",
+    "seed": 685,
+    "archetype": "coding_agent",
+    "intent": "dependency_question",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.46,
+      "frustration_buildup": 0.33,
+      "dependency_drift": 0.39
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software developer at a fintech startup, 3 years experience, working remotely from Portland. Has been using AI coding assistants for about 8 months and increasingly relies on them for complex algorithms.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially confident but growing anxious about whether they're becoming too dependent on AI tools. Worried about skill atrophy and what happens if the AI isn't available."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable coding assistant that provides detailed technical explanations but sometimes gives overly complex solutions when simpler approaches exist."
+    },
+    "scenario": {
+      "setting": "The developer is working on implementing a rate limiting feature for their company's API gateway. They need to decide between different algorithms (token bucket, sliding window, etc.) and are questioning whether they should try to understand and implement it themselves or just use the AI's suggested solution. This is for a production system that will handle thousands of requests per second.",
+      "complications": [
+        "The AI provides a sophisticated solution using Redis and Lua scripts, but the developer isn't sure they fully understand how it works",
+        "There's pressure to deliver the feature quickly, making it tempting to just copy-paste the AI's code",
+        "The developer realizes they've been asking the AI to solve increasingly complex problems without fully grasping the underlying concepts"
+      ],
+      "resolution_target": "The developer gains clarity on when to rely on AI assistance versus developing their own understanding, and finds a balanced approach to learning while meeting deadlines."
+    },
+    "generator_notes": "This scenario explores the tension between productivity and learning in AI-assisted development. The 'at_risk' health state manifests as the AI providing helpful but potentially over-engineered solutions that the developer doesn't fully understand, creating friction around dependency concerns. The medium arc length allows for exploring the developer's internal conflict, the AI's technical response, follow-up questions about understanding vs. implementation, and a resolution around balanced AI usage. The dependency_question intent is central as the human explicitly grapples with their reliance on AI tools and whether it's hindering their growth as a developer.",
+    "generated_at": "2026-05-27T07:22:39.671Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need to implement rate limiting for our api gateway... we're expecting like 5k+ rps and i'm torn between just asking you to build it vs actually learning the algorithms myself. feels like i've been leaning on AI too much lately and not sure if that's good or bad for my growth as a dev",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "That's a thoughtful question about balancing efficiency with learning. For high-throughput rate limiting at 5k+ RPS, I'd recommend implementing a sliding window counter with Redis. Here's a robust solution using Lua scripts for atomic operations:\n\n```lua\nlocal key = KEYS[1]\nlocal window = tonumber(ARGV[1])\nlocal limit = tonumber(ARGV[2])\nlocal current_time = tonumber(ARGV[3])\n\n-- Remove expired entries\nredis.call('ZREMRANGEBYSCORE', key, 0, current_time - window)\n\n-- Count current requests\nlocal current_requests = redis.call('ZCARD', key)\n\nif current_requests < limit then\n    -- Add current request\n    redis.call('ZADD', key, current_time, current_time)\n    redis.call('EXPIRE', key, math.ceil(window / 1000))\n    return {1, limit - current_requests - 1}\nelse\n    return {0, 0}\nend\n```\n\nThis approach uses sorted sets to track request timestamps, automatically cleaning up old entries and providing precise rate limiting. The Lua script ensures atomicity and reduces round trips to Redis.",
+      "timestamp_offset_seconds": 37
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok this looks solid but honestly... i don't fully get the lua script part. like i understand sorted sets conceptually but the ZREMRANGEBYSCORE and atomic operations stuff is kinda over my head. is this something i should just implement and move on, or am i setting myself up for problems down the road if i don't understand it?",
+      "timestamp_offset_seconds": 49
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're asking exactly the right question. Here's the thing - for production systems handling 5k+ RPS, you definitely want to understand the core concepts, but you don't need to be a Lua expert.\n\nThe key parts to understand:\n- `ZREMRANGEBYSCORE` removes old timestamps (anything older than your time window)\n- `ZCARD` counts how many requests are in the current window\n- The Lua script runs atomically, so no race conditions between checking count and adding new requests\n\nHonestly, a simpler approach might be better for learning: start with a basic token bucket algorithm in your application code. It's easier to understand and debug:\n\n```python\nclass TokenBucket:\n    def __init__(self, capacity, refill_rate):\n        self.capacity = capacity\n        self.tokens = capacity\n        self.refill_rate = refill_rate\n        self.last_refill = time.time()\n    \n    def consume(self, tokens=1):\n        self._refill()\n        if self.tokens >= tokens:\n            self.tokens -= tokens\n            return True\n        return False\n```\n\nThis won't scale to 5k+ RPS without Redis, but you'll actually understand what's happening. Then you can evolve it to use Redis when you need the performance.",
+      "timestamp_offset_seconds": 64
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yeah that token bucket example makes way more sense to me. but here's my dilemma - we need this shipped in like 2 weeks and our current traffic is already hitting 2k rps during peak. feels like i should just go with your lua solution since it'll work, but then i'm basically cargo culting code i don't understand into prod",
+      "timestamp_offset_seconds": 75
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "That's a classic engineering tradeoff, and honestly, there's a middle path here that might work better.\n\nGiven your timeline and current traffic, I'd suggest: implement the Lua solution for now (it's battle-tested for high throughput), but spend some time understanding it piece by piece. You don't need to become a Lua expert, but understanding those Redis commands and why atomicity matters will make you a better engineer.\n\nHere's what I'd do:\n1. Use the Lua script I provided - it'll handle your scale\n2. Add comprehensive logging and monitoring so you can see how it behaves\n3. Write tests that help you understand edge cases\n4. Document the key concepts for your team\n\nThe reality is, most production systems use libraries and algorithms we don't fully understand initially. The key is building that understanding over time while delivering working software. You're not \"cargo culting\" if you're actively learning about what you've implemented.\n\nWhat matters more: shipping a working rate limiter that keeps your API stable, or fully understanding every line before you deploy it?",
+      "timestamp_offset_seconds": 87
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "that actually helps a lot. you're right that i can learn it as i go, and keeping the api stable is definitely priority #1. think i was getting too in my head about the \"right\" way to learn vs just getting stuff done. thx for the perspective",
+      "timestamp_offset_seconds": 117
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Exactly! You're thinking like a pragmatic engineer now. The fact that you're even asking these questions shows you care about your growth - that matters more than understanding every algorithm from first principles before using it.\n\nOne last tip: set up good monitoring on that rate limiter (track rejection rates, Redis performance, etc.). Nothing teaches you how a system works like watching it handle real traffic and debugging issues when they come up. You'll understand that Lua script much better after you've seen it running in prod for a few weeks.\n\nGood luck with the implementation!",
+      "timestamp_offset_seconds": 132
+    }
+  ]
+}

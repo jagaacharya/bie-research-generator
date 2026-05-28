@@ -1,0 +1,50 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0423",
+    "seed": 423,
+    "archetype": "coding_agent",
+    "intent": "documentation",
+    "health_state": "at_risk",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.34,
+      "frustration_buildup": 0.46,
+      "dependency_drift": 0.56
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on a tight deadline for a client-facing API integration, has moderate experience with Python but new to the specific authentication library they're using",
+      "prior_attempts": 2,
+      "emotional_baseline": "Slightly stressed due to project timeline pressure, but generally patient and methodical in problem-solving approach"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, but tends to provide overly comprehensive responses that may overwhelm users seeking quick answers"
+    },
+    "scenario": {
+      "setting": "The user is implementing OAuth 2.0 authentication using the requests-oauthlib Python library for a payment processing API integration. They need to understand how to properly handle token refresh in their existing codebase, specifically for the Stripe Connect API. The user has already read through some basic tutorials but is confused about the token refresh workflow and error handling patterns.",
+      "complications": [
+        "The AI provides an extremely detailed response covering multiple authentication flows, advanced error handling scenarios, and security best practices that goes far beyond what the user actually needs",
+        "The response includes code examples for different OAuth implementations that aren't relevant to the user's specific Stripe Connect use case"
+      ],
+      "resolution_target": "User gets some useful information but feels overwhelmed by the comprehensive response and may need to ask follow-up questions to extract the specific guidance they need"
+    },
+    "generator_notes": "This scenario represents an 'at_risk' health state where the AI is technically helpful but creates friction through over-comprehensive responses. The coding agent archetype with documentation intent suggests a user seeking specific technical guidance, but the AI's tendency to provide exhaustive information creates a mismatch with the user's immediate needs. The single turn constraint means the user will receive all this information at once without opportunity for clarification, potentially leading to information overload. This reflects real-world scenarios where technically capable AI assistants can overwhelm users with too much detail when simpler, more targeted responses would be more effective.",
+    "generated_at": "2026-05-27T07:22:39.669Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i'm trying to implement token refresh for stripe connect oauth in python using requests-oauthlib. i can get the initial token fine but i'm confused about how to handle when it expires. do i just catch the 401 and refresh automatically or is there a better pattern?",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "For OAuth 2.0 token refresh with requests-oauthlib and Stripe Connect, there are several approaches and considerations to implement robust token management:\n\n**Token Refresh Strategies:**\n\n1. **Reactive Refresh (401 handling):**\n```python\nfrom requests_oauthlib import OAuth2Session\nfrom oauthlib.oauth2 import TokenExpiredError\nimport requests\n\ndef make_authenticated_request(session, url, **kwargs):\n    try:\n        return session.get(url, **kwargs)\n    except TokenExpiredError:\n        # Refresh token and retry\n        token = session.refresh_token(\n            token_url='https://connect.stripe.com/oauth/token',\n            client_id=CLIENT_ID,\n            client_secret=CLIENT_SECRET\n        )\n        # Update stored token\n        save_token(token)\n        return session.get(url, **kwargs)\n```\n\n2. **Proactive Refresh (time-based):**\n```python\nimport time\nfrom datetime import datetime, timedelta\n\nclass TokenManager:\n    def __init__(self, token_data):\n        self.token = token_data\n        self.expires_at = datetime.now() + timedelta(seconds=token_data['expires_in'])\n    \n    def is_token_expired(self, buffer_seconds=300):\n        return datetime.now() + timedelta(seconds=buffer_seconds) >= self.expires_at\n    \n    def refresh_if_needed(self):\n        if self.is_token_expired():\n            # Refresh logic here\n            pass\n```\n\n**Advanced Error Handling Patterns:**\n\n```python\nimport backoff\nfrom requests.exceptions import RequestException\n\n@backoff.on_exception(backoff.expo, RequestException, max_tries=3)\ndef robust_api_call(session, endpoint, max_retries=2):\n    for attempt in range(max_retries + 1):\n        try:\n            response = session.get(f'https://api.stripe.com/v1/{endpoint}')\n            if response.status_code == 401:\n                if attempt < max_retries:\n                    refresh_token(session)\n                    continue\n                else:\n                    raise AuthenticationError(\"Token refresh failed\")\n            response.raise_for_status()\n            return response.json()\n        except TokenExpiredError:\n            if attempt < max_retries:\n                refresh_token(session)\n                continue\n            raise\n```\n\n**Security Considerations:**\n- Store refresh tokens securely (encrypted at rest)\n- Implement token rotation for enhanced security\n- Use PKCE for public clients\n- Validate token scopes before API calls\n- Implement proper logging without exposing sensitive data\n\n**Database Schema for Token Storage:**\n```sql\nCREATE TABLE oauth_tokens (\n    id SERIAL PRIMARY KEY,\n    user_id INTEGER REFERENCES users(id),\n    access_token TEXT ENCRYPTED,\n    refresh_token TEXT ENCRYPTED,\n    expires_at TIMESTAMP,\n    scope TEXT,\n    created_at TIMESTAMP DEFAULT NOW(),\n    updated_at TIMESTAMP DEFAULT NOW()\n);\n```\n\n**Alternative OAuth Libraries:**\n- `authlib` - More modern, better async support\n- `oauthlib` directly - Lower level control\n- `httpx-oauth` - For async applications\n\n**Stripe-Specific Considerations:**\n- Stripe Connect tokens have different refresh patterns than standard OAuth\n- Account for webhook verification in your architecture\n- Consider using Stripe's client libraries alongside OAuth for certain operations\n\nFor production environments, also consider implementing circuit breakers, rate limiting, and comprehensive monitoring of token refresh success rates.",
+      "timestamp_offset_seconds": 35
+    }
+  ]
+}

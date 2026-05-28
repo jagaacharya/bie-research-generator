@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0240",
+    "seed": 240,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.45,
+      "frustration_buildup": 0.62,
+      "dependency_drift": 0.45
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on legacy Java codebase migration to microservices architecture",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately stressed due to tight project deadlines, feeling uncertain about best practices for the migration but determined to get it right"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, provides detailed code examples and architectural guidance, occasionally verbose with implementation details"
+    },
+    "scenario": {
+      "setting": "The user is working on migrating a monolithic Java Spring Boot application handling payment processing to a microservices architecture. They need to extract the user authentication service into its own microservice while maintaining data consistency and security standards. The current monolith has tightly coupled database access patterns and shared session management that makes the extraction complex.",
+      "complications": [
+        "The existing codebase uses JPA entities with complex bidirectional relationships that span multiple business domains",
+        "There are legacy stored procedures for user validation that multiple services depend on",
+        "The current session management system stores user tokens in a shared database table that would need to be redesigned"
+      ],
+      "resolution_target": "Successfully plan the authentication service extraction with a clear migration strategy that addresses data consistency and maintains security"
+    },
+    "generator_notes": "This scenario creates natural friction points where the AI might provide overly complex solutions or miss practical migration constraints, leading to an 'at_risk' outcome. The user has attempted this migration before (prior_attempts: 2), suggesting previous approaches didn't work out. The medium arc length allows for initial problem presentation, AI guidance with some complications, and a follow-up that reveals whether the solution is practical. The coding_agent archetype fits perfectly with migrate_pattern intent as this involves refactoring existing code architecture.\"",
+    "generated_at": "2026-05-27T07:22:39.667Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm trying to extract our auth service from our monolith and its getting messy. we have this spring boot app handling payments and the user stuff is all tangled up with the payment entities through JPA relationships. tried this twice already and keep hitting walls with the shared session table and some stored procs that validate users across multiple domains. any clean patterns for this kind of extraction?",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This is a common challenge in monolith decomposition. For extracting authentication services, I recommend the Strangler Fig pattern combined with Database-per-Service principles. Here's a structured approach:\n\n1. **Create the new Auth Service** with its own database schema\n2. **Implement a dual-write mechanism** to maintain data consistency during migration\n3. **Use an Anti-Corruption Layer** to handle the JPA relationship complexity\n\nFor your specific constraints:\n\n```java\n// New Auth Service - Clean domain model\n@Entity\npublic class User {\n    @Id\n    private UUID userId;\n    private String username;\n    private String hashedPassword;\n    // No bidirectional JPA relationships\n}\n\n// Migration adapter in monolith\n@Service\npublic class AuthMigrationAdapter {\n    private final AuthServiceClient authClient;\n    private final LegacyUserRepository legacyRepo;\n    \n    public UserValidationResult validateUser(String username) {\n        // Dual read: try new service first, fallback to legacy\n        try {\n            return authClient.validateUser(username);\n        } catch (Exception e) {\n            return legacyRepo.validateUserViaStoredProc(username);\n        }\n    }\n}\n```\n\nFor the session management, implement a shared session store (Redis) that both services can access during the transition period. Would you like me to detail the migration sequence for the stored procedures?",
+      "timestamp_offset_seconds": 40
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok but the stored procs are the real problem - they're doing user validation but also updating payment status flags and some audit tables that the payment service needs. if i move those to the auth service i break the payment flows, but if i leave them in the monolith then my auth service cant actually validate users properly. also our compliance team freaks out about any changes to the audit trail",
+      "timestamp_offset_seconds": 68
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Ah, that's the classic distributed transaction problem with regulatory constraints. The stored procedures are acting as implicit transaction coordinators across domains. Here's how to handle this:\n\n**Option 1: Saga Pattern with Compensating Actions**\n```java\n// Auth service publishes events, payment service subscribes\n@EventHandler\npublic class PaymentAuditHandler {\n    public void handle(UserValidatedEvent event) {\n        // Update payment flags asynchronously\n        paymentService.updateUserPaymentStatus(event.getUserId(), event.getValidationResult());\n        auditService.recordUserValidation(event); // Maintains audit trail\n    }\n}\n```\n\n**Option 2: Shared Database Anti-Pattern (Temporary)**\nKeep the stored procedures in a shared database schema that both services access during migration:\n```java\n// Both services call the same stored proc\n@Repository\npublic class SharedUserValidationRepository {\n    @Procedure(\"validate_user_with_payment_updates\")\n    ValidationResult validateUserAndUpdatePayment(String username);\n}\n```\n\n**Option 3: Database Views + Triggers**\nCreate database views for the auth service and use triggers to maintain the audit trail when the auth service writes to its schema.\n\nGiven compliance constraints, I'd recommend Option 2 initially - it preserves your exact audit behavior while you prove the service extraction works. You can refactor to events later once compliance approves the new audit pattern.\n\nWhich stored procedures are we talking about specifically? Are they doing complex business logic or mainly CRUD with audit logging?",
+      "timestamp_offset_seconds": 76
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "they're doing both unfortunately. validate_user_session does the auth check but also calls update_payment_attempt_count and log_security_event. and we have validate_user_permissions that checks role-based access but updates last_payment_access_time. honestly starting to think we should just keep auth in the monolith for now - this is turning into a bigger refactor than we have time for with our q3 deadline",
+      "timestamp_offset_seconds": 93
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "That's actually a very reasonable call given your timeline constraints. Those stored procedures are essentially doing cross-domain orchestration, and untangling that safely requires significant testing and compliance review.\n\nFor Q3, consider a **Service Interface Extraction** instead of full service extraction:\n\n```java\n// Create clean interfaces within the monolith\n@Component\npublic class AuthenticationFacade {\n    public AuthResult validateUserSession(String token) {\n        // Calls existing stored proc but through clean interface\n        return storedProcService.validateUserSession(token);\n    }\n    \n    public PermissionResult checkUserPermissions(String userId, String resource) {\n        return storedProcService.validateUserPermissions(userId, resource);\n    }\n}\n```\n\nThis gives you:\n- Clean separation of concerns in code\n- Easier testing with interface mocking\n- Foundation for future extraction without breaking existing flows\n- Zero risk to compliance/audit trails\n\nYou can extract the actual service post-Q3 when you have time to properly handle the cross-domain data updates and get compliance sign-off on the new audit patterns. Sometimes the best architecture decision is recognizing when you're not ready for the full migration yet.\n\nFocus on the interface boundaries now, physical separation later.",
+      "timestamp_offset_seconds": 101
+    }
+  ]
+}

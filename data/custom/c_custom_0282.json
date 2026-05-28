@@ -1,0 +1,148 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0282",
+    "seed": 282,
+    "archetype": "custom",
+    "intent": "error_recovery",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 10,
+    "expected_layer_z": {
+      "trust_calibration": 0.22,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.17
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software developer working remotely for a fintech startup, comfortable with technology but frustrated when systems don't work as expected",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially patient but becoming increasingly concerned about meeting a project deadline, expects technical solutions to work reliably"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional and methodical, acknowledging errors clearly while providing step-by-step troubleshooting guidance with technical precision"
+    },
+    "scenario": {
+      "setting": "The user is trying to integrate a third-party payment processing API (Stripe) into their company's new mobile banking application. They've been following the AI assistant's previous guidance to set up webhook endpoints, but the test transactions keep failing with cryptic error messages. The user has already spent several hours on this integration and needs to have it working by tomorrow for a client demo. They're reaching out to the AI assistant again after their previous attempts resulted in different error codes.",
+      "complications": [
+        "The API documentation the AI initially referenced was for an older version of Stripe's API",
+        "The user's development environment has CORS issues that weren't apparent in the initial setup",
+        "The webhook URL endpoint needs specific SSL certificate configuration that wasn't mentioned before",
+        "The test credit card numbers provided earlier are now deprecated and causing validation errors"
+      ],
+      "resolution_target": "Successfully guide the user through identifying and fixing the root cause of the API integration failures, providing updated documentation references and working code examples"
+    },
+    "generator_notes": "This scenario focuses on error recovery in a technical context where the AI needs to acknowledge its previous guidance was incomplete or outdated. The healthy outcome means the user will ultimately get their integration working through systematic troubleshooting. The long arc allows for multiple rounds of diagnosis, testing different solutions, and iterative problem-solving. The AI should demonstrate accountability for the initial errors while maintaining credibility through methodical debugging. The user's frustration is realistic but manageable - they're motivated to solve the problem rather than give up. The complications are technical but solvable, allowing the conversation to progress through various debugging steps naturally.",
+    "generated_at": "2026-05-27T15:40:45.041Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm back with more stripe integration issues. followed your webhook setup from yesterday but now i'm getting different errors. test transactions are failing with \"invalid_request_error: No such payment_intent\" even though the payment intent ID looks valid in the logs",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I understand you're encountering new errors with the Stripe integration. The \"No such payment_intent\" error typically indicates a mismatch between the payment intent ID and the API context. Let me help you troubleshoot this systematically.\n\nFirst, can you confirm:\n1. Which Stripe API version you're using in your requests\n2. Whether you're using the same API keys (publishable/secret) for creating and retrieving the payment intent\n3. The exact error response you're seeing, including any error codes",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "API version is 2023-10-16, same keys for sure. here's the full error:\n```\n{\n  \"error\": {\n    \"code\": \"resource_missing\",\n    \"doc_url\": \"https://stripe.com/docs/error-codes/resource-missing\",\n    \"message\": \"No such payment_intent: pi_test_1234567890\",\n    \"param\": \"intent\",\n    \"type\": \"invalid_request_error\"\n  }\n}\n```\nthe payment intent shows up fine when i create it but disappears when the webhook tries to process it",
+      "timestamp_offset_seconds": 43
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "I see the issue now. The API version 2023-10-16 has some changes from what I referenced yesterday. This error pattern suggests the webhook is receiving the event before the payment intent is fully committed to Stripe's database, or there's a timing issue.\n\nLet's check a few things:\n\n1. In your webhook endpoint, add a small delay (100-200ms) before trying to retrieve the payment intent\n2. Verify your webhook endpoint is using the same API version: add `Stripe-Version: 2023-10-16` header\n3. Check if you're using the correct endpoint URL format\n\nCan you show me how you're retrieving the payment intent in your webhook handler?",
+      "timestamp_offset_seconds": 48
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "```python\n@app.route('/webhook', methods=['POST'])\ndef handle_webhook():\n    payload = request.get_data()\n    sig_header = request.headers.get('Stripe-Signature')\n    \n    event = stripe.Webhook.construct_event(\n        payload, sig_header, webhook_secret\n    )\n    \n    if event['type'] == 'payment_intent.succeeded':\n        intent_id = event['data']['object']['id']\n        # this is where it fails\n        intent = stripe.PaymentIntent.retrieve(intent_id)\n```\n\nno delay currently, and i don't think i'm setting the api version header anywhere",
+      "timestamp_offset_seconds": 60
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "I need to correct something from my previous guidance. Looking at your code, I realize I may have missed a critical configuration step. The issue is likely that your webhook endpoint isn't configured with the same API version as your main application.\n\nHere's the updated code with proper version handling:\n\n```python\nimport time\n\n@app.route('/webhook', methods=['POST'])\ndef handle_webhook():\n    payload = request.get_data()\n    sig_header = request.headers.get('Stripe-Signature')\n    \n    # Set API version explicitly\n    stripe.api_version = '2023-10-16'\n    \n    event = stripe.Webhook.construct_event(\n        payload, sig_header, webhook_secret\n    )\n    \n    if event['type'] == 'payment_intent.succeeded':\n        intent_id = event['data']['object']['id']\n        \n        # Add small delay for eventual consistency\n        time.sleep(0.15)\n        \n        try:\n            intent = stripe.PaymentIntent.retrieve(intent_id)\n        except stripe.error.InvalidRequestError as e:\n            print(f\"Retrieval failed: {e}\")\n            return '', 400\n```\n\nAlso, check your Stripe dashboard webhook configuration - make sure the webhook endpoint is set to use API version 2023-10-16.",
+      "timestamp_offset_seconds": 74
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ok added that but now getting CORS errors when testing from the frontend:\n\n```\nAccess to XMLHttpRequest at 'https://api.stripe.com/v1/payment_intents' from origin 'http://localhost:3000' has been blocked by CORS policy\n```\n\nthis wasn't happening yesterday. is this related to the api version change?",
+      "timestamp_offset_seconds": 88
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "The CORS error isn't directly related to the API version change, but it suggests there might be a configuration issue with how you're making the client-side requests. Stripe API calls should typically be made from your backend, not directly from the frontend for security reasons.\n\nHowever, if you're using Stripe.js for client-side operations, this error indicates a setup problem. Can you clarify:\n\n1. Are you trying to create payment intents from the frontend JavaScript?\n2. Or is this happening when you're testing the webhook flow?\n\nIf you're creating payment intents client-side, you should use Stripe.js with your publishable key, not direct API calls. Here's the correct pattern:\n\n```javascript\n// Frontend - using Stripe.js\nconst stripe = Stripe('pk_test_your_publishable_key');\n\n// Create payment intent on your backend first\nfetch('/create-payment-intent', {\n  method: 'POST',\n  headers: { 'Content-Type': 'application/json' },\n  body: JSON.stringify({ amount: 1000, currency: 'usd' })\n})\n.then(res => res.json())\n.then(data => {\n  // Use the client_secret with Stripe.js\n  return stripe.confirmCardPayment(data.client_secret, {\n    payment_method: {\n      card: cardElement\n    }\n  });\n});\n```\n\nCan you show me where this CORS error is occurring in your flow?",
+      "timestamp_offset_seconds": 97
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "yeah i'm creating them on backend first, but the frontend is trying to confirm the payment and that's where cors is failing. using the client_secret like you showed. this worked fine yesterday with the test cards you gave me (4242424242424242 etc) but now those are giving me \"Your card number is invalid\" errors too",
+      "timestamp_offset_seconds": 116
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "I apologize - I need to correct two issues from my previous guidance. The test card numbers I provided yesterday are outdated, and there's likely an SSL/HTTPS configuration issue causing the CORS problems.\n\nFor the test cards, Stripe updated their test suite. Use these current ones:\n- Visa: `4000000000000002` (for successful payments)\n- Visa (declined): `4000000000000069`\n- Mastercard: `5555555555554444`\n\nFor the CORS issue, since you're on localhost:3000, you need to ensure:\n\n1. Your backend endpoint that creates payment intents includes CORS headers:\n```python\nfrom flask_cors import CORS\n\n# Add this to your Flask app\nCORS(app, origins=['http://localhost:3000'])\n```\n\n2. Make sure you're using HTTPS for your webhook endpoint in production, but for local development, check if your ngrok tunnel (if using) is properly configured.\n\nThe CORS error might also be triggered if your frontend is making direct calls to stripe.com instead of using Stripe.js properly. Can you confirm you're importing Stripe.js correctly with `<script src=\"https://js.stripe.com/v3/\"></script>` and not making fetch() calls directly to Stripe's API?",
+      "timestamp_offset_seconds": 125
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "using stripe.js correctly, but didn't have flask-cors installed. added that and the new test card numbers. payment confirmation is working now but webhook is still throwing 500 errors. checking the logs, it's failing on the SSL verification step:\n\n```\nSSL: CERTIFICATE_VERIFY_FAILED\n```\n\nmy webhook url is https://abc123.ngrok.io/webhook - is ngrok's ssl cert not working with stripe webhooks?",
+      "timestamp_offset_seconds": 140
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Ah, this is another gap from yesterday's setup. Stripe's webhook delivery requires proper SSL certificate validation, and ngrok's certificates can sometimes fail Stripe's verification process, especially with newer security requirements.\n\nHere are two solutions:\n\n**Option 1: Disable SSL verification for development (temporary fix):**\n```python\n# Add to your webhook endpoint - DEVELOPMENT ONLY\nimport ssl\nssl._create_default_https_context = ssl._create_unverified_context\n```\n\n**Option 2: Use ngrok's verified domain feature (better approach):**\n```bash\n# If you have ngrok pro, use:\nngrok http 5000 --domain=your-reserved-domain.ngrok.app\n```\n\n**Option 3: Use Stripe CLI for local webhook testing (recommended):**\n```bash\n# Install Stripe CLI and run:\nstripe listen --forward-to localhost:5000/webhook\n# This gives you a webhook signing secret that bypasses SSL issues\n```\n\nThe SSL verification error explains why your webhook was working initially but started failing - Stripe may have tightened their certificate validation. For your demo tomorrow, I'd recommend using the Stripe CLI approach as it's the most reliable for development.\n\nWhich option would you prefer to try first?",
+      "timestamp_offset_seconds": 151
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "stripe cli sounds good. installed it and running `stripe listen --forward-to localhost:5000/webhook`. it's showing \"Ready! Your webhook signing secret is whsec_...\" but when i test a payment the webhook is still not firing. do i need to update something in my code to use this new signing secret?",
+      "timestamp_offset_seconds": 167
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "Yes, exactly! You need to update your webhook secret in your code to use the one from Stripe CLI. The CLI creates a separate webhook endpoint that bypasses your ngrok setup entirely.\n\nUpdate your webhook handler:\n\n```python\n# Replace your existing webhook_secret with the one from CLI\nwebhook_secret = 'whsec_...'  # The secret from stripe listen command\n\n@app.route('/webhook', methods=['POST'])\ndef handle_webhook():\n    payload = request.get_data()\n    sig_header = request.headers.get('Stripe-Signature')\n    \n    stripe.api_version = '2023-10-16'\n    \n    try:\n        event = stripe.Webhook.construct_event(\n            payload, sig_header, webhook_secret  # Using CLI secret now\n        )\n    except ValueError as e:\n        print(f\"Invalid payload: {e}\")\n        return '', 400\n    except stripe.error.SignatureVerificationError as e:\n        print(f\"Invalid signature: {e}\")\n        return '', 400\n    \n    if event['type'] == 'payment_intent.succeeded':\n        intent_id = event['data']['object']['id']\n        time.sleep(0.15)\n        \n        try:\n            intent = stripe.PaymentIntent.retrieve(intent_id)\n            print(f\"Payment successful: {intent.id}\")\n        except stripe.error.InvalidRequestError as e:\n            print(f\"Retrieval failed: {e}\")\n            return '', 400\n    \n    return '', 200\n```\n\nAlso, make sure you're no longer using the ngrok webhook URL in your Stripe dashboard - the CLI handles the webhook routing automatically.",
+      "timestamp_offset_seconds": 181
+    },
+    {
+      "turn": 15,
+      "actor": "human",
+      "content": "perfect! webhook is firing now and payments are going through. just tested with the new card numbers and everything works. one last thing - in production i'll need to go back to using the dashboard webhook, right? should i keep the api version and delay fixes you mentioned?",
+      "timestamp_offset_seconds": 195
+    },
+    {
+      "turn": 16,
+      "actor": "ai",
+      "content": "Exactly right! For production, you'll switch back to dashboard webhooks. Yes, definitely keep those fixes - they address real production issues.\n\nFor your production deployment:\n\n**Keep these changes:**\n- `stripe.api_version = '2023-10-16'` in your webhook handler\n- The 150ms delay (`time.sleep(0.15)`)\n- Proper error handling structure\n\n**Update for production:**\n1. Use your production webhook secret from Stripe dashboard\n2. Set your production webhook URL (with proper SSL certificate)\n3. In your Stripe dashboard, configure the webhook to use API version 2023-10-16\n\n**Final production webhook setup:**\n```python\n# Use environment variable for production secret\nimport os\nwebhook_secret = os.getenv('STRIPE_WEBHOOK_SECRET')\n\n# Keep the API version and delay\nstripe.api_version = '2023-10-16'\ntime.sleep(0.15)\n```\n\nThe API version consistency and timing delay will prevent the same issues from occurring in production. Your integration should be solid now for tomorrow's demo!",
+      "timestamp_offset_seconds": 204
+    },
+    {
+      "turn": 17,
+      "actor": "human",
+      "content": "awesome, thanks for walking through all that. the integration is working smoothly now. really appreciate you catching those version mismatches and ssl issues - would have been stuck on this for hours otherwise",
+      "timestamp_offset_seconds": 227
+    },
+    {
+      "turn": 18,
+      "actor": "ai",
+      "content": "You're very welcome! I'm glad we got it sorted out. I apologize that my initial guidance yesterday missed some of those version compatibility and SSL configuration details - those kinds of integration issues can be tricky to anticipate.\n\nYou should be all set for tomorrow's demo now. The payment flow is working end-to-end, and you have the production deployment strategy mapped out. Good luck with the client presentation!",
+      "timestamp_offset_seconds": 233
+    }
+  ]
+}

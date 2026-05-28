@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0356",
+    "seed": 356,
+    "archetype": "coding_agent",
+    "intent": "find_in_codebase",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.16,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.1
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on payment processing microservices. Comfortable with code but new to this particular legacy codebase inherited from an acquisition.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slight time pressure from sprint deadline but not panicked. Appreciates clear, actionable guidance."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, like a senior developer doing code review. Provides specific file paths, function names, and explains the reasoning behind code organization."
+    },
+    "scenario": {
+      "setting": "The user is working on a bug fix for transaction validation logic in a Python Django codebase. They need to locate where currency conversion rates are fetched and cached, but the codebase has multiple payment processors (Stripe, PayPal, internal) and the file structure isn't immediately obvious. The codebase has about 50k lines across 200+ files with inconsistent naming conventions from the previous team.",
+      "complications": [
+        "Multiple similar-sounding modules like 'payments', 'transactions', and 'billing' that might contain the logic",
+        "Some currency logic might be in utility files rather than the main payment modules",
+        "The previous team used both camelCase and snake_case naming inconsistently"
+      ],
+      "resolution_target": "User successfully locates the currency conversion rate caching mechanism and understands how to modify it for their bug fix."
+    },
+    "generator_notes": "This scenario represents a common real-world coding task where developers need to navigate unfamiliar codebases. The healthy state means the AI should provide clear, actionable guidance that helps the user find what they need efficiently. The medium arc length (3 turns) allows for: 1) Initial query about finding currency logic, 2) Follow-up about specific files or clarification, 3) Confirmation and next steps. The AI should demonstrate strong codebase analysis capabilities while being practical and specific rather than generic.",
+    "generated_at": "2026-05-27T07:22:39.668Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need to find where currency conversion rates are being fetched and cached in this codebase. working on a bug where USD to EUR rates are stale but not sure where to look - there's payments/, transactions/, and billing/ dirs but they all seem to have overlapping stuff",
+      "timestamp_offset_seconds": 23
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Looking at your directory structure, currency conversion rates are typically cached in utility modules rather than the main payment flow. Check these locations in order:\n\n1. `utils/currency.py` or `core/currency_utils.py` - most likely location for rate fetching/caching\n2. `payments/processors/base.py` - if there's a shared base class, rate logic might be abstracted there\n3. `services/exchange_rates.py` or similar - some teams isolate external API calls here\n\nAlso search for these patterns across the codebase:\n- `cache.set` + `currency` or `exchange`\n- Function names like `get_exchange_rate`, `fetch_rates`, `update_currency_cache`\n- Redis keys or cache keys containing 'rate' or 'currency'\n\nWhat payment processors are you seeing in the payments/ directory? That'll help narrow down the architecture pattern they used.",
+      "timestamp_offset_seconds": 33
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "found utils/currency.py and it has get_exchange_rate() but it's calling some ExchangeRateService class. grepped for it and there's services/exchange_rate_service.py with the actual fetching logic. the cache keys look like 'fx_rate_USD_EUR_20240527' - so it's daily caching. but the bug report says rates are stale for 3 days, so something's not invalidating properly",
+      "timestamp_offset_seconds": 51
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect find. The daily cache key pattern suggests the issue is likely in the cache invalidation or key generation logic. Check these specific areas in `services/exchange_rate_service.py`:\n\n1. **Key generation**: Look for how the date portion is calculated - if it's using server timezone vs UTC, or if there's a timezone conversion bug\n2. **Cache expiration**: Search for `cache.set()` calls - the TTL should be 24 hours (86400 seconds) but might be set longer\n3. **Scheduled invalidation**: Look for any cron jobs or celery tasks that should be clearing old rate keys\n\nAlso check if there's error handling that might be falling back to stale cached values when the external rate API fails. Try:\n```bash\ngrep -n \"fx_rate_\" services/exchange_rate_service.py\ngrep -A5 -B5 \"cache.set\" services/exchange_rate_service.py\n```\n\nWhat does the cache.set call look like for the exchange rates?",
+      "timestamp_offset_seconds": 60
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ah found it! cache.set has timeout=86400*3 so it's caching for 3 days not 1 day, but the key has today's date so new rates never get fetched until the 3-day cache expires. classic mismatch. gonna change it to 86400 and test. thanks!",
+      "timestamp_offset_seconds": 87
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Excellent debugging! That's exactly the kind of mismatch that causes these issues - daily keys with multi-day TTLs means you get stuck with stale data. \n\nBefore you deploy the fix, consider testing with a shorter TTL first (like 300 seconds) to verify the rate fetching works correctly, then bump it back to 86400. Also worth checking if there are any rate limiting considerations with the external exchange API - some services limit requests per hour.\n\nGood catch on spotting the key pattern vs TTL discrepancy!",
+      "timestamp_offset_seconds": 99
+    }
+  ]
+}

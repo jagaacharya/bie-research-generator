@@ -1,0 +1,137 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_1424",
+    "seed": 1424,
+    "archetype": "custom",
+    "intent": "error_recovery",
+    "health_state": "at_risk",
+    "arc_length_band": "long",
+    "arc_length_target": 10,
+    "expected_layer_z": {
+      "trust_calibration": 0.53,
+      "frustration_buildup": 0.32,
+      "dependency_drift": 0.57
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, Oregon. Has moderate technical expertise but unfamiliar with the specific legacy system causing issues.",
+      "prior_attempts": 3,
+      "emotional_baseline": "Initially patient and methodical, but growing increasingly stressed due to tight project deadline. Tends to overthink solutions and second-guess recommendations when under pressure."
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Professional and systematic, with a focus on step-by-step troubleshooting. Occasionally provides overly technical explanations that need simplification."
+    },
+    "scenario": {
+      "setting": "The user is trying to resolve a critical database connection error in their company's payment processing system that started failing after a recent infrastructure migration. The error is preventing customers from completing transactions, and the user has been tasked with fixing it before the next business day. They've already tried basic restart procedures and checked obvious configuration files, but the error persists with cryptic log messages.",
+      "complications": [
+        "The legacy system documentation is outdated and doesn't match the current setup",
+        "Previous attempts have created additional configuration inconsistencies",
+        "The user lacks admin access to certain system components that may need adjustment",
+        "Time pressure from management is increasing as the outage continues",
+        "Some of the AI's initial suggestions don't work due to environment-specific constraints"
+      ],
+      "resolution_target": "Successfully identify and resolve the database connection issue, with the user gaining confidence in both the solution and their ability to handle similar problems independently."
+    },
+    "generator_notes": "This scenario creates natural friction through technical complexity and time pressure while maintaining a realistic professional context. The 'at_risk' health state manifests through the AI providing some helpful guidance but with occasional mismatches to the user's specific environment, requiring course corrections. The user's growing stress and prior failed attempts set up escalating frustration, while their moderate technical background allows for substantive troubleshooting dialogue across 10 turns. The database connectivity issue is concrete enough to drive specific technical discussion while being broad enough to accommodate various solution paths and complications.",
+    "generated_at": "2026-05-27T15:40:45.051Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help with a critical db connection error thats been killing our payment system since yesterday. tried restarting everything and checked the usual config files but still getting \"connection pool exhausted\" errors in the logs. this is blocking all customer transactions and i need to get it fixed asap",
+      "timestamp_offset_seconds": 28
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I understand you're dealing with a critical database connection issue affecting your payment system. Connection pool exhaustion typically indicates either too many concurrent connections or connections not being properly released. Let me help you troubleshoot this systematically.\n\nFirst, can you check your current database connection pool configuration? Look for these parameters in your database connection settings:\n- Maximum pool size\n- Connection timeout values\n- Idle connection timeout\n- Connection validation settings\n\nAlso, what database system are you using (PostgreSQL, MySQL, Oracle, etc.) and what's the application framework?",
+      "timestamp_offset_seconds": 41
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "using postgresql with a java spring boot app. max pool size is set to 20, connection timeout is 30000ms, idle timeout is 600000ms. validation query is \"SELECT 1\". but here's the thing - this exact config was working fine before we migrated to the new infrastructure last week",
+      "timestamp_offset_seconds": 54
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Since this started after your infrastructure migration, the issue is likely related to changes in your new environment. Let's check a few migration-specific areas:\n\n1. **Network connectivity**: Can you verify the database host/port is correctly configured for the new infrastructure? Sometimes IP addresses or internal DNS names change during migrations.\n\n2. **Connection limits**: Check if your new PostgreSQL instance has different max_connections settings. Run this query on your database:\n   ```sql\n   SHOW max_connections;\n   ```\n\n3. **Firewall/Security groups**: Verify that your application servers can reach the database on the configured port (usually 5432).\n\n4. **SSL/TLS requirements**: Some new setups enforce SSL connections. Check if your connection string includes SSL parameters.\n\nCan you test a direct connection to the database from your application server using psql or a similar tool?",
+      "timestamp_offset_seconds": 68
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ok checked max_connections and its 100, same as before. direct psql connection works fine from app server. ssl is disabled on both ends. but i'm seeing something weird in the app logs - it says \"remaining connection attempts: 0\" which suggests its not even trying to create new connections when the pool gets low",
+      "timestamp_offset_seconds": 94
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "That \"remaining connection attempts: 0\" message is very telling. This suggests your connection pool is getting exhausted and the retry mechanism is failing. Let's investigate the connection lifecycle:\n\n1. **Check for connection leaks**: Look for database connections that aren't being properly closed in your code. Search your logs for patterns like:\n   - Long-running transactions\n   - Connections in \"idle in transaction\" state\n   - Error patterns that might prevent proper connection cleanup\n\n2. **Monitor active connections**: Run this query on your PostgreSQL to see current connection states:\n   ```sql\n   SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'your_database_name' GROUP BY state;\n   ```\n\n3. **Application-level monitoring**: Check if your Spring Boot application is properly using `@Transactional` annotations and closing ResultSets/PreparedStatements in finally blocks or try-with-resources.\n\nWhat connection pool library are you using? HikariCP is Spring Boot's default, but the configuration might need adjustment for your new infrastructure's network characteristics.",
+      "timestamp_offset_seconds": 100
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "yeah using hikaricp. ran that query and seeing 18 connections in \"idle\" state and 2 in \"active\" - so only 20 total which matches our pool size. but the weird thing is the app is still throwing pool exhausted errors even though we're not hitting the limit. could this be a timing issue with the new network setup?",
+      "timestamp_offset_seconds": 125
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Excellent detective work! You're right - with only 20 connections matching your pool size, this points to a timing or network latency issue rather than actual exhaustion. The new infrastructure likely has different network characteristics.\n\nLet's adjust your HikariCP configuration for the new network environment:\n\n1. **Increase connection timeout**: Your current 30000ms (30s) might be too aggressive for the new setup. Try increasing to 60000ms or higher.\n\n2. **Add connection test settings**:\n   ```properties\n   spring.datasource.hikari.connection-test-query=SELECT 1\n   spring.datasource.hikari.test-while-idle=true\n   spring.datasource.hikari.validation-timeout=5000\n   ```\n\n3. **Adjust leak detection**: Add this to catch potential issues:\n   ```properties\n   spring.datasource.hikari.leak-detection-threshold=60000\n   ```\n\n4. **Network-specific tuning**:\n   ```properties\n   spring.datasource.hikari.keepalive-time=300000\n   spring.datasource.hikari.max-lifetime=1800000\n   ```\n\nCan you also check if there are any network proxies or load balancers between your app and database that might be timing out connections?",
+      "timestamp_offset_seconds": 130
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "made those config changes and restarted the app. still getting the same errors but now i'm seeing something else in the logs - \"connection is not available, request timed out after 30000ms\". there's definitely a load balancer between app and db that wasn't there in the old setup. could that be causing issues with connection pooling?",
+      "timestamp_offset_seconds": 143
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Absolutely! That load balancer is very likely the culprit. Load balancers can cause several issues with database connection pooling:\n\n1. **Connection timeout mismatches**: The load balancer might have its own timeout settings that are shorter than your application's expectations.\n\n2. **Connection state tracking**: Load balancers can drop \"idle\" connections without properly notifying your application.\n\n3. **Health check interference**: The load balancer's health checks might be consuming connections.\n\nHere's what to try:\n\n1. **Increase your connection timeout significantly**:\n   ```properties\n   spring.datasource.hikari.connection-timeout=120000\n   ```\n\n2. **Enable connection validation before use**:\n   ```properties\n   spring.datasource.hikari.connection-test-query=SELECT 1\n   spring.datasource.hikari.test-on-borrow=true\n   ```\n\n3. **Reduce max-lifetime to force connection refresh**:\n   ```properties\n   spring.datasource.hikari.max-lifetime=900000\n   ```\n\nCan you check with your infrastructure team about the load balancer's timeout settings? Also, is there a way to test by temporarily bypassing the load balancer to confirm it's the source of the issue?",
+      "timestamp_offset_seconds": 154
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "infrastructure team says the load balancer has a 60 second idle timeout and they can't change it easily. tried your config changes but still seeing intermittent failures. the thing is, i don't have admin access to modify the load balancer settings myself and getting approval for changes will take days. is there a workaround on the app side that can handle this better?",
+      "timestamp_offset_seconds": 178
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Yes, you can definitely work around this on the application side! The 60-second load balancer timeout is causing your pooled connections to become stale. Here's a targeted fix:\n\n1. **Force connection refresh before the LB timeout**:\n   ```properties\n   spring.datasource.hikari.max-lifetime=50000\n   spring.datasource.hikari.keepalive-time=45000\n   ```\n   This ensures connections are refreshed every 50 seconds, before the LB drops them.\n\n2. **Add aggressive connection validation**:\n   ```properties\n   spring.datasource.hikari.validation-timeout=3000\n   spring.datasource.hikari.connection-test-query=SELECT 1\n   ```\n\n3. **Increase pool size slightly to handle the refresh overhead**:\n   ```properties\n   spring.datasource.hikari.maximum-pool-size=25\n   ```\n\n4. **Add retry logic** in your application code for transient connection failures:\n   ```java\n   @Retryable(value = {SQLException.class}, maxAttempts = 3, backoff = @Backoff(delay = 1000))\n   ```\n\nThe key is making your connection lifecycle shorter than the load balancer's timeout. This should resolve the pool exhaustion while you wait for infrastructure changes.",
+      "timestamp_offset_seconds": 187
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "ok implemented those changes and added the retry annotation to our payment service methods. deployed about 10 minutes ago and... holy shit it's actually working! no more pool exhausted errors and transactions are going through. but i want to make sure this is stable - what should i monitor to confirm this fix is solid?",
+      "timestamp_offset_seconds": 208
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "Excellent! Great work identifying and fixing that load balancer timeout issue. To ensure the solution is stable, monitor these key metrics:\n\n**Immediate monitoring (next few hours):**\n1. **HikariCP metrics** - Spring Boot Actuator exposes these:\n   - `hikaricp.connections.active`\n   - `hikaricp.connections.pending`\n   - `hikaricp.connections.timeout`\n\n2. **Application logs** - Watch for:\n   - Any remaining \"connection timeout\" errors\n   - Connection validation failures\n   - Retry attempts being triggered\n\n3. **Database side** - Run this periodically:\n   ```sql\n   SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'your_db' GROUP BY state;\n   ```\n   You should see connections cycling properly (not staying idle too long).\n\n**Ongoing monitoring:**\n- Transaction response times\n- Connection pool utilization patterns\n- Any correlation between high traffic and connection issues\n\nIf you see connections consistently refreshing every ~50 seconds and no timeout errors for the next hour during normal traffic, you're good. The retry logic gives you additional resilience for any edge cases.",
+      "timestamp_offset_seconds": 216
+    },
+    {
+      "turn": 15,
+      "actor": "human",
+      "content": "been monitoring for about an hour now and everything looks solid. connection counts are cycling properly, no timeouts, and response times are back to normal. transactions are processing smoothly even during our peak traffic period. think this fix is gonna hold. really appreciate the systematic approach - helped me understand the root cause instead of just throwing random config changes at it",
+      "timestamp_offset_seconds": 237
+    },
+    {
+      "turn": 16,
+      "actor": "ai",
+      "content": "That's fantastic! I'm glad the systematic troubleshooting approach worked well and that you were able to identify the load balancer as the root cause. Understanding the \"why\" behind the fix makes you much better prepared for similar issues in the future.\n\nYou handled this really well under pressure - methodically gathering data, testing configurations, and adapting to the infrastructure constraints. The combination of connection lifecycle management and retry logic should give you a robust solution that can handle network hiccups.\n\nFor future reference, whenever you see connection pool issues after infrastructure changes, network components like load balancers and proxies are always worth investigating early in the troubleshooting process.\n\nSounds like your payment system is back to full health! Make sure to document this solution for your team - it'll save time if similar issues come up during future migrations.",
+      "timestamp_offset_seconds": 252
+    }
+  ]
+}

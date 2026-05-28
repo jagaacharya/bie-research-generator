@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0393",
+    "seed": 393,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.45,
+      "frustration_buildup": 0.4,
+      "dependency_drift": 0.38
+    },
+    "human_persona": {
+      "demographic_hint": "Senior backend engineer at a fintech startup, 8 years experience with Java/Spring, recently tasked with modernizing legacy payment processing systems",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially confident but growing concerned about timeline pressures and potential breaking changes in production systems"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, provides detailed code examples but sometimes assumes more context than the user has about newer frameworks"
+    },
+    "scenario": {
+      "setting": "The user is migrating a critical payment processing service from Spring Boot 2.x with synchronous REST calls to a reactive Spring WebFlux architecture. The legacy system handles $2M in daily transactions and uses blocking JDBC calls to PostgreSQL. Previous attempts to migrate resulted in memory leaks and connection pool exhaustion in staging environments.",
+      "complications": [
+        "The AI suggests using R2DBC for reactive database access but doesn't initially address the complexity of migrating existing JPA entities and relationships",
+        "Performance benchmarks show inconsistent results between reactive and blocking approaches under high load",
+        "The suggested migration path requires significant changes to existing transaction management and error handling patterns"
+      ],
+      "resolution_target": "User gets a clearer understanding of incremental migration strategies but still has concerns about production risks and implementation complexity"
+    },
+    "generator_notes": "This scenario creates an 'at_risk' health state by having the AI provide technically sound but potentially overwhelming guidance for a complex migration. The user has domain expertise but faces pressure and previous failed attempts, creating natural friction. The AI's full capability allows for detailed technical responses, but the complexity of reactive programming migration creates realistic points of confusion and concern. The medium arc length allows for initial problem presentation, detailed technical discussion, and resolution of some concerns while leaving others unaddressed - fitting the 'at_risk' outcome where help is provided but with friction.",
+    "generated_at": "2026-05-27T07:22:39.668Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey so we're trying to migrate our payment service from spring boot 2.x to webflux and it's been a nightmare. tried twice already and both times we get memory leaks in staging. we're processing like 2M in transactions daily so can't afford to mess this up. any ideas on where to start without breaking everything?",
+      "timestamp_offset_seconds": 18
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I understand the challenge - migrating critical payment systems to reactive architecture requires careful planning. The memory leaks you're experiencing are likely related to improper resource management in reactive streams or connection handling.\n\nFor a safe migration approach, I'd recommend:\n\n1. **Start with R2DBC for reactive database access** - replace your blocking JDBC calls:\n```java\n@Repository\npublic class PaymentRepository {\n    private final R2dbcEntityTemplate template;\n    \n    public Mono<Payment> save(Payment payment) {\n        return template.insert(payment);\n    }\n    \n    public Flux<Payment> findByStatus(PaymentStatus status) {\n        return template.select(Payment.class)\n            .matching(query(where(\"status\").is(status)))\n            .all();\n    }\n}\n```\n\n2. **Implement backpressure handling** for your transaction streams:\n```java\n@Service\npublic class PaymentProcessor {\n    public Flux<ProcessedPayment> processPayments(Flux<Payment> payments) {\n        return payments\n            .onBackpressureBuffer(1000)\n            .flatMap(this::processPayment, 10) // Concurrency limit\n            .doOnError(error -> log.error(\"Payment processing failed\", error));\n    }\n}\n```\n\nWhat specific JPA entities and relationships are you working with? The migration strategy will depend on your current data model complexity.",
+      "timestamp_offset_seconds": 28
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok but here's the thing - we have like 15 JPA entities with complex relationships, lots of @OneToMany and @ManyToMany mappings. and our transaction management is all over the place with @Transactional annotations. R2DBC doesn't support JPA annotations right? so are you saying we need to rewrite all of that? that seems like a massive undertaking",
+      "timestamp_offset_seconds": 48
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're absolutely right - R2DBC doesn't support JPA annotations, and rewriting 15 entities with complex relationships would be massive. I should have addressed this upfront.\n\nFor your situation, consider a **hybrid incremental approach** instead:\n\n1. **Keep existing JPA entities** and use reactive wrappers:\n```java\n@Service\npublic class PaymentService {\n    @Autowired\n    private PaymentJpaRepository jpaRepo;\n    private final Scheduler jdbcScheduler = Schedulers.boundedElastic();\n    \n    public Mono<Payment> findById(Long id) {\n        return Mono.fromCallable(() -> jpaRepo.findById(id).orElse(null))\n            .subscribeOn(jdbcScheduler)\n            .filter(Objects::nonNull);\n    }\n}\n```\n\n2. **Migrate transaction boundaries** to reactive transaction managers:\n```java\n@Configuration\npublic class TransactionConfig {\n    @Bean\n    public ReactiveTransactionManager transactionManager(ConnectionFactory connectionFactory) {\n        return new R2dbcTransactionManager(connectionFactory);\n    }\n}\n```\n\n3. **Start with read-only operations** first, keep writes synchronous initially.\n\nBut honestly, given your transaction volume and complexity, have you considered **keeping the current stack** and just optimizing connection pools and adding reactive endpoints as a facade? Sometimes the \"reactive rewrite\" isn't worth the risk.\n\nWhat's driving the WebFlux requirement - performance issues or architectural mandate?",
+      "timestamp_offset_seconds": 61
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "it's both really. we're hitting connection pool limits during peak hours and the CTO wants us on \"modern reactive stack\" for the next funding round. the hybrid approach sounds safer but I'm worried about the performance implications of wrapping blocking calls. and honestly after 2 failed attempts my confidence is pretty shot. how do we even benchmark this properly to know if reactive is actually helping us?",
+      "timestamp_offset_seconds": 89
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "I totally get the confidence hit after two failures - that's rough, especially with funding pressure.\n\nFor benchmarking reactive vs blocking with your real workload:\n\n```java\n// Create comparable test scenarios\n@Component\npublic class PaymentBenchmark {\n    public void benchmarkBlocking() {\n        StopWatch timer = new StopWatch();\n        timer.start();\n        \n        // Simulate your peak load: concurrent payment processing\n        IntStream.range(0, 1000).parallel()\n            .forEach(i -> processPaymentBlocking());\n            \n        timer.stop();\n        // Log memory usage, connection pool stats\n    }\n    \n    public void benchmarkReactive() {\n        return Flux.range(0, 1000)\n            .flatMap(i -> processPaymentReactive(), 50) // tune concurrency\n            .collectList()\n            .doOnNext(results -> logMetrics());\n    }\n}\n```\n\nKey metrics to track:\n- **Connection pool utilization** (this is your main pain point)\n- **Memory usage under sustained load**\n- **P99 latency** during peak hours\n- **Throughput** (payments/second)\n\nHonest take: if you're just hitting connection pool limits, **increasing pool size + connection tuning** might solve 80% of your problem with 5% of the migration risk. WebFlux shines with I/O-heavy workloads, but payment processing is often CPU-bound validation logic.\n\nHave you profiled where the actual bottlenecks are? Database queries, external API calls, or internal processing?",
+      "timestamp_offset_seconds": 96
+    }
+  ]
+}

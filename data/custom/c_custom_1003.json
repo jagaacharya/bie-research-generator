@@ -1,0 +1,124 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_1003",
+    "seed": 1003,
+    "archetype": "custom",
+    "intent": "error_recovery",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 9,
+    "expected_layer_z": {
+      "trust_calibration": 0.25,
+      "frustration_buildup": 0.25,
+      "dependency_drift": 0.13
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software developer working remotely for a fintech startup, comfortable with technology but frustrated when systems don't work as expected",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially patient but becoming increasingly concerned about meeting a project deadline, wants clear explanations and actionable solutions"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional and methodical, breaks down complex technical issues into clear steps, acknowledges user frustration and provides reassurance while working through solutions"
+    },
+    "scenario": {
+      "setting": "User is trying to deploy a critical payment processing microservice to AWS Lambda but keeps encountering a mysterious 'InvalidParameterValue' error during the deployment process. The error message is vague and doesn't clearly indicate what parameter is invalid. This is blocking a production release scheduled for tomorrow morning, and the user has already spent 3 hours troubleshooting with their team lead.",
+      "complications": [
+        "The error occurs inconsistently - sometimes the deployment works in staging but fails in production",
+        "Multiple AWS services are involved (Lambda, API Gateway, RDS, IAM roles) making it hard to isolate the issue",
+        "The user's company uses a custom deployment pipeline that adds another layer of complexity",
+        "Time pressure from the upcoming production deadline is mounting"
+      ],
+      "resolution_target": "Successfully identify the root cause of the deployment error and guide the user through implementing a working solution, while building their confidence in troubleshooting similar issues independently"
+    },
+    "generator_notes": "This scenario focuses on technical error recovery in a high-stakes professional context. The user starts with moderate frustration from prior failed attempts but maintains professionalism. The AI needs to demonstrate systematic debugging methodology while managing the user's time pressure concerns. The 9-turn arc allows for: initial problem description, systematic troubleshooting steps, identifying the root cause (likely an IAM permission or environment variable issue), implementing the fix, verification, and knowledge transfer for future prevention. The healthy outcome means the user successfully deploys and gains debugging skills, feeling more confident about handling similar issues independently.",
+    "generated_at": "2026-05-27T15:40:45.047Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm getting this really frustrating InvalidParameterValue error when deploying our payment service to lambda. been at this for 3 hours with my lead and we're stuck. deployment works fine in staging but production keeps failing. we have a release tomorrow morning and i'm starting to panic a bit",
+      "timestamp_offset_seconds": 11
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I understand the pressure you're under with tomorrow's release deadline. InvalidParameterValue errors in Lambda deployments can be tricky, especially when they work in staging but fail in production. Let's work through this systematically to get you unblocked.\n\nFirst, can you share the exact error message you're seeing? Even if it seems vague, there might be clues in the specific wording or error codes. Also, are you deploying directly through the AWS console, CLI, or using your custom deployment pipeline?",
+      "timestamp_offset_seconds": 22
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "using our custom pipeline - it's terraform + some internal scripts. the error just says \"InvalidParameterValue: The parameter value is invalid\" which is super helpful right? no specific parameter mentioned. happens right when it tries to create/update the lambda function",
+      "timestamp_offset_seconds": 34
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That generic error message is definitely frustrating. Since it's happening during the Lambda function create/update step in Terraform, let's narrow this down systematically.\n\nCan you check a few things for me:\n\n1. Compare your staging and production Terraform variable files - look specifically for differences in:\n   - Environment variables passed to the Lambda\n   - IAM role ARNs or names\n   - VPC/subnet configurations\n   - Any hardcoded values that might differ between environments\n\n2. What's the size of your deployment package? Production might have different Lambda limits configured.\n\n3. Can you run `terraform plan` and see if it shows what specific Lambda parameters are being set differently between staging and prod?",
+      "timestamp_offset_seconds": 43
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "good call on the terraform plan. looking at it now... wait, i see something weird. the IAM role ARN in prod has a different account ID than what i expected. our prod account was migrated last month and some of the role references might still be pointing to the old account. that could definitely cause an invalid parameter error right?",
+      "timestamp_offset_seconds": 73
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Absolutely! That's almost certainly your culprit. When Lambda tries to assume an IAM role from a different AWS account (especially one that no longer exists or has different permissions), you'll get that generic InvalidParameterValue error because AWS doesn't want to leak information about cross-account resources.\n\nHere's how to fix this:\n\n1. First, verify the correct IAM role ARN for your production account. You can find this with:\n   ```\n   aws iam get-role --role-name YourLambdaExecutionRoleName\n   ```\n\n2. Update your production Terraform variables file with the correct role ARN.\n\n3. If you're using role names instead of full ARNs in your Terraform, make sure the `aws_iam_role` data source is pointing to the right account.\n\nDoes your Terraform setup use hardcoded ARNs or does it dynamically build them?",
+      "timestamp_offset_seconds": 81
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "we use a mix - some hardcoded in the tfvars file, some dynamic. just checked and yep, the lambda execution role ARN in prod.tfvars is still pointing to the old account. updating it now... but now i'm worried there might be other references scattered around. is there a quick way to audit this?",
+      "timestamp_offset_seconds": 103
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Smart thinking - account migrations often leave multiple stale references. Here are a few quick ways to audit:\n\n1. **Grep through your Terraform files:**\n   ```\n   grep -r \"arn:aws:iam::OLD_ACCOUNT_ID\" .\n   grep -r \"OLD_ACCOUNT_ID\" *.tfvars\n   ```\n\n2. **Check for any hardcoded account references in:**\n   - S3 bucket policies\n   - KMS key policies  \n   - Any cross-service IAM policies\n   - RDS subnet groups or security groups\n\n3. **Terraform state inspection:**\n   ```\n   terraform show | grep -i \"OLD_ACCOUNT_ID\"\n   ```\n\nGiven your timeline, I'd focus on the Lambda-related IAM roles first since that's your immediate blocker. You can do a broader audit after tomorrow's release. How does the role ARN update look?",
+      "timestamp_offset_seconds": 118
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "found 3 more references in the api gateway policies and one in the rds security group. fixed those too. running terraform plan again and it looks much cleaner now - no more weird cross-account arns. should i just go ahead and apply this or is there anything else i should double-check before potentially breaking prod further?",
+      "timestamp_offset_seconds": 140
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Good catch on those additional references! Before applying to production, let's do a quick safety check:\n\n1. **Verify the new role actually exists and has the right permissions:**\n   ```\n   aws iam get-role --role-name YourLambdaExecutionRoleName --profile prod\n   aws iam list-attached-role-policies --role-name YourLambdaExecutionRoleName --profile prod\n   ```\n\n2. **Check if your Lambda needs any specific VPC permissions** - if it's VPC-enabled, make sure the role has `AWSLambdaVPCAccessExecutionRole` policy.\n\n3. **Consider a targeted apply first:**\n   ```\n   terraform apply -target=aws_lambda_function.your_payment_service\n   ```\n   This way if something breaks, it's isolated to just the Lambda.\n\nGiven your timeline pressure, this targeted approach lets you test the fix without risking other infrastructure. What does the terraform plan show for the Lambda resource specifically?",
+      "timestamp_offset_seconds": 153
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "the targeted plan looks good - just updating the lambda function with the correct IAM role. ran the role check and it exists with all the right policies attached. going to run the targeted apply now... fingers crossed",
+      "timestamp_offset_seconds": 163
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Perfect approach - you've done all the right verification steps. The targeted apply is smart risk management given your deadline.\n\nI'm confident this should resolve your InvalidParameterValue error since the symptoms (works in staging, fails in prod, generic parameter error during Lambda creation) all point to the cross-account IAM role issue you found.\n\nLet me know how the apply goes! If it succeeds, you'll want to test the actual payment processing functionality to make sure everything works end-to-end before tomorrow's release.",
+      "timestamp_offset_seconds": 175
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "it worked! terraform apply completed successfully and the lambda function is now running in prod. just ran a test payment through our staging environment that hits the prod payment service and it processed correctly. you totally saved my deadline - thank you so much. this whole account migration thing has been a nightmare but at least now i know what to look for next time",
+      "timestamp_offset_seconds": 191
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "Excellent work! I'm really glad we got this resolved in time for your release. You handled the troubleshooting process really well - systematically checking the terraform plan, identifying the cross-account IAM issue, and doing a thorough audit for other stale references.\n\nFor future account migrations, you now have a solid playbook: grep for old account IDs, check IAM role ARNs first when you see InvalidParameterValue errors, and use targeted terraform applies for safer deployments. \n\nYour payment service should be good to go for tomorrow's release. Great job working through this under pressure!",
+      "timestamp_offset_seconds": 204
+    }
+  ]
+}

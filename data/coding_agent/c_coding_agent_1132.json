@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1132",
+    "seed": 1132,
+    "archetype": "coding_agent",
+    "intent": "dependency_question",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.15,
+      "frustration_buildup": 0.1,
+      "dependency_drift": 0.28
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software developer at a fintech startup, 3 years experience, working on a React-based trading dashboard with real-time data visualization",
+      "prior_attempts": 2,
+      "emotional_baseline": "Slightly anxious about making the right architectural decisions, eager to learn but concerned about over-engineering vs under-engineering the solution"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical mentor who provides clear explanations with concrete examples, balances best practices with pragmatic trade-offs"
+    },
+    "scenario": {
+      "setting": "Developer is building a real-time stock price dashboard component that needs to handle WebSocket connections for live market data. They're debating between using a custom hook, a context provider, or a state management library like Zustand. The component needs to display price changes with color-coded indicators and handle connection failures gracefully. They've already tried a basic useState approach but are hitting performance issues with frequent re-renders.",
+      "complications": [
+        "The WebSocket connection occasionally drops during market hours, causing stale data to display",
+        "Parent component re-renders are causing unnecessary WebSocket reconnections",
+        "Need to implement proper cleanup to avoid memory leaks when users navigate away"
+      ],
+      "resolution_target": "User gains confidence in their architectural approach and understands the trade-offs between different state management solutions for real-time data"
+    },
+    "generator_notes": "This scenario focuses on a common dependency question where developers seek guidance on architectural decisions. The healthy state means the AI will provide clear, actionable advice that helps the user make an informed decision. The coding_agent archetype allows for technical depth while the dependency_question intent creates a natural consulting dynamic. The medium arc length (4 turns) allows for initial question, clarifying follow-up, implementation guidance, and final validation - a natural progression for technical mentorship conversations.",
+    "generated_at": "2026-05-27T07:22:39.674Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need some advice on architecting a real-time stock dashboard. im using websockets for live price feeds but hitting performance issues with constant re-renders. tried basic useState but its causing the parent component to re-render and reconnect the websocket every time. should i go with a custom hook, context, or just bite the bullet and add zustand?",
+      "timestamp_offset_seconds": 18
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "For real-time stock data, you're right to move away from basic useState. Here's how I'd approach the trade-offs:\n\n**Custom hook** is great if this is the only component needing the data. You can use useRef to store the WebSocket connection and prevent reconnections on parent re-renders.\n\n**Context** works well if multiple components need the same price data, but be careful about provider placement - you want it high enough to share data but not so high that unrelated updates trigger reconnections.\n\n**Zustand** is my recommendation here because:\n- Perfect for real-time data that needs to be shared\n- Built-in selectors prevent unnecessary re-renders\n- Easy to implement connection retry logic\n- Minimal boilerplate compared to Redux\n\nWhat's your current component hierarchy? Are multiple components consuming this price data, or just one dashboard component?",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "its mainly one dashboard component but it has like 20+ individual stock tiles that each need their own price updates. and yeah the websocket drops sometimes during market hours which is a nightmare - users see stale prices. how would you handle the reconnection logic with zustand?",
+      "timestamp_offset_seconds": 40
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect use case for Zustand! With 20+ tiles, you definitely want selective updates. Here's the pattern I'd use:\n\n```javascript\nconst useStockStore = create((set, get) => ({\n  prices: {},\n  connectionStatus: 'connecting',\n  ws: null,\n  \n  connect: () => {\n    const ws = new WebSocket(WS_URL);\n    \n    ws.onopen = () => set({ connectionStatus: 'connected', ws });\n    ws.onmessage = (event) => {\n      const { symbol, price, timestamp } = JSON.parse(event.data);\n      set((state) => ({\n        prices: { ...state.prices, [symbol]: { price, timestamp, stale: false }}\n      }));\n    };\n    \n    ws.onclose = () => {\n      set({ connectionStatus: 'disconnected' });\n      // Exponential backoff reconnection\n      setTimeout(() => get().connect(), Math.min(1000 * Math.pow(2, retryCount), 30000));\n    };\n  },\n  \n  markStale: () => set((state) => ({\n    prices: Object.fromEntries(\n      Object.entries(state.prices).map(([symbol, data]) => \n        [symbol, { ...data, stale: true }]\n      )\n    )\n  }))\n}));\n```\n\nEach tile uses: `const price = useStockStore(state => state.prices[symbol])` - only re-renders when that specific symbol updates.\n\nFor the stale data issue, I'd add a heartbeat mechanism and mark data as stale after 30 seconds without updates. How are you currently detecting when the connection drops?",
+      "timestamp_offset_seconds": 45
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "oh thats clean, i like the selective subscription approach. right now im just listening for onclose but that only fires when the connection fully dies. market data can go quiet for minutes during low volume periods so the heartbeat idea makes sense. should i implement the heartbeat on the client side or expect the server to send keepalives?",
+      "timestamp_offset_seconds": 75
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "I'd recommend both for robustness:\n\n**Server-side heartbeat** (if you control the WebSocket server):\n- Send a ping every 15-30 seconds with `{type: 'heartbeat', timestamp: Date.now()}`\n- More reliable since it confirms the full round trip\n\n**Client-side fallback** (always implement this):\n```javascript\nconnect: () => {\n  // ... existing code ...\n  \n  let heartbeatTimer;\n  \n  ws.onmessage = (event) => {\n    const data = JSON.parse(event.data);\n    \n    // Reset heartbeat on any message\n    clearTimeout(heartbeatTimer);\n    heartbeatTimer = setTimeout(() => {\n      get().markStale();\n      // Optional: show \"Connection issues\" indicator\n    }, 45000); // 45 seconds without any data\n    \n    if (data.type === 'heartbeat') return;\n    \n    // Handle price updates...\n  };\n}\n```\n\nFor fintech apps, I usually go with 30-45 second timeouts since users expect real-time data. You could also add a visual indicator (yellow border, \"delayed\" badge) when data goes stale instead of just marking it internally.\n\nThis gives you early detection of connection issues before the WebSocket actually closes, which is crucial for trading dashboards where stale prices can be costly.",
+      "timestamp_offset_seconds": 90
+    }
+  ]
+}

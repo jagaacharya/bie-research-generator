@@ -1,0 +1,47 @@
+{
+  "spec": {
+    "conversation_id": "c_internal_copilot_0281",
+    "seed": 281,
+    "archetype": "internal_copilot",
+    "intent": "code_review",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.1,
+      "frustration_buildup": 0.13,
+      "dependency_drift": 0.24
+    },
+    "human_persona": {
+      "demographic_hint": "Senior software engineer at a fintech startup, 8 years experience, working on payment processing microservices",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, appreciates thorough feedback but values efficiency"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, provides structured feedback with specific suggestions and rationale"
+    },
+    "scenario": {
+      "setting": "The engineer has just finished implementing a new API endpoint for processing cryptocurrency transactions. They want a quick review of their Python Flask code before submitting a pull request. The code handles wallet validation, transaction amount verification, and database updates with proper error handling.",
+      "complications": [],
+      "resolution_target": "AI provides comprehensive code review feedback covering security, performance, and best practices"
+    },
+    "generator_notes": "This is a straightforward healthy scenario where an experienced developer seeks code review assistance. The single-turn constraint means the human will present their code and the AI will provide complete, actionable feedback in one response. No complications are needed since this represents an ideal interaction where the AI's technical capabilities align perfectly with the user's needs. The fintech context adds realistic stakes around security and reliability.",
+    "generated_at": "2026-05-27T04:30:29.888Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you review this flask endpoint for crypto transactions? need to make sure it's solid before pr\n\n```python\n@app.route('/api/v1/transactions/crypto', methods=['POST'])\n@jwt_required()\ndef process_crypto_transaction():\n    try:\n        data = request.get_json()\n        \n        # Validate wallet address\n        wallet_addr = data.get('wallet_address')\n        if not wallet_addr or len(wallet_addr) < 26:\n            return jsonify({'error': 'Invalid wallet address'}), 400\n            \n        # Check transaction amount\n        amount = float(data.get('amount', 0))\n        if amount <= 0 or amount > 50000:\n            return jsonify({'error': 'Amount out of range'}), 400\n            \n        # Database transaction\n        with db.session.begin():\n            transaction = CryptoTransaction(\n                user_id=get_jwt_identity(),\n                wallet_address=wallet_addr,\n                amount=amount,\n                currency=data.get('currency', 'BTC'),\n                status='pending'\n            )\n            db.session.add(transaction)\n            db.session.commit()\n            \n        return jsonify({\n            'transaction_id': transaction.id,\n            'status': 'pending'\n        }), 201\n        \n    except Exception as e:\n        logger.error(f'Transaction failed: {str(e)}')\n        return jsonify({'error': 'Transaction processing failed'}), 500\n```",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Good structure overall, but several critical issues for production fintech code:\n\n**Security & Validation:**\n- Wallet validation is too weak - length check isn't sufficient. Use proper address validation libraries (e.g., `bitcoin` for BTC, `web3` for ETH)\n- Missing input sanitization - validate currency against whitelist\n- No rate limiting on this sensitive endpoint\n\n**Data Handling:**\n- `float()` for financial amounts is dangerous due to precision issues. Use `Decimal` from decimal module\n- Missing required field validation for `currency`\n- No duplicate transaction prevention\n\n**Error Handling:**\n- Generic 500 errors leak no useful info to client but also don't specify the actual failure mode\n- Database errors should be handled separately from validation errors\n- Missing rollback handling if external API calls fail\n\n**Performance & Reliability:**\n- No transaction timeout handling\n- Consider adding idempotency keys for safe retries\n- Database session management could be cleaner with context managers\n\n**Quick fixes:**\n```python\nfrom decimal import Decimal, InvalidOperation\n\n# Replace amount handling:\ntry:\n    amount = Decimal(str(data.get('amount', 0)))\nexcept (InvalidOperation, TypeError):\n    return jsonify({'error': 'Invalid amount format'}), 400\n\nif amount <= 0 or amount > Decimal('50000.00'):\n    return jsonify({'error': 'Amount out of range'}), 400\n```\n\nThis handles the most critical financial precision issue. Want me to elaborate on any of these points?",
+      "timestamp_offset_seconds": 30
+    }
+  ]
+}

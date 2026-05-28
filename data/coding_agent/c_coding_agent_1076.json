@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1076",
+    "seed": 1076,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.09,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on modernizing legacy payment processing systems",
+      "prior_attempts": 1,
+      "emotional_baseline": "Cautiously optimistic but slightly overwhelmed by the scope of refactoring work ahead"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable coding mentor who provides structured guidance with concrete examples and considers both technical and practical constraints"
+    },
+    "scenario": {
+      "setting": "The user is tasked with migrating their company's payment processing code from a legacy Observer pattern implementation to a more modern event-driven architecture using message queues. The current system has multiple payment processors (Stripe, PayPal, Square) that need to be notified when transactions occur, but the tight coupling is causing maintenance headaches and making it difficult to add new processors. The migration needs to happen incrementally without breaking existing functionality.",
+      "complications": [
+        "The legacy code has inconsistent error handling across different payment processors",
+        "Some processors have different retry logic and timeout requirements that need to be preserved",
+        "The team lead wants to see a proof-of-concept before approving the full migration"
+      ],
+      "resolution_target": "User gets a clear migration strategy with specific code examples and a phased approach that addresses their technical constraints"
+    },
+    "generator_notes": "This scenario focuses on a common software architecture migration challenge that many developers face. The user has a concrete technical problem (Observer to event-driven pattern) with real business constraints (incremental migration, multiple payment processors). The 3-turn arc allows for: 1) Initial problem explanation and context gathering, 2) AI providing structured migration approach with examples, 3) User asking follow-up questions about implementation details or specific edge cases. The healthy state means the AI will provide comprehensive, actionable guidance that the user can successfully implement.",
+    "generated_at": "2026-05-27T07:22:39.674Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help with a tricky refactor. we've got this legacy payment system using observer pattern to notify stripe, paypal, square when transactions happen. problem is its becoming a nightmare to maintain and adding new processors is painful. team lead wants me to move to event-driven with message queues but idk how to do this incrementally without breaking everything. any ideas?",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This is a classic migration challenge! Moving from Observer to event-driven architecture incrementally is definitely doable. Here's a phased approach that should work well for your payment system:\n\n**Phase 1: Introduce the Event Bus (Parallel)**\n```javascript\n// Keep existing observer pattern, add event publishing\nclass PaymentProcessor {\n  processPayment(transaction) {\n    // Existing observer notifications\n    this.notifyObservers(transaction);\n    \n    // New: also publish to event bus\n    eventBus.publish('payment.processed', transaction);\n  }\n}\n```\n\n**Phase 2: Migrate Processors One by One**\n```javascript\n// New event-driven processor\nclass StripeEventProcessor {\n  constructor(eventBus) {\n    eventBus.subscribe('payment.processed', this.handlePayment.bind(this));\n  }\n  \n  async handlePayment(transaction) {\n    // Stripe-specific logic with proper error handling\n    try {\n      await this.processStripePayment(transaction);\n    } catch (error) {\n      // Dead letter queue for failed processing\n      eventBus.publish('payment.failed', { transaction, processor: 'stripe', error });\n    }\n  }\n}\n```\n\n**Phase 3: Remove Observer Pattern**\nOnce all processors are migrated and tested, remove the observer notifications.\n\nFor your specific complications:\n- **Error handling**: Each processor can implement its own error strategy in the event handler\n- **Retry logic**: Use message queue features (SQS, RabbitMQ) for processor-specific retry policies\n- **Proof of concept**: Start with just Stripe migration to show the pattern works\n\nWhat message queue technology are you considering? That'll help me give more specific implementation details.",
+      "timestamp_offset_seconds": 41
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "this looks solid! we're probably going with rabbitmq since we already use it elsewhere. couple questions though - how do i handle the different timeout requirements? like stripe needs 30s max but paypal can take up to 2 mins. also worried about message ordering, some transactions need to be processed in sequence",
+      "timestamp_offset_seconds": 70
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Great questions! RabbitMQ makes this much easier to handle properly.\n\n**For Different Timeouts:**\nUse separate queues with different consumer configurations:\n\n```javascript\n// Queue setup with different timeouts\nconst queueConfigs = {\n  'payment.stripe': { \n    prefetch: 10,\n    consumerTimeout: 30000,\n    retryDelay: 5000\n  },\n  'payment.paypal': { \n    prefetch: 5,  // Lower concurrency for longer operations\n    consumerTimeout: 120000,\n    retryDelay: 10000\n  }\n};\n\n// Route messages based on processor\neventBus.publish('payment.stripe', transaction);\neventBus.publish('payment.paypal', transaction);\n```\n\n**For Message Ordering:**\nUse RabbitMQ's single consumer queues with routing keys:\n\n```javascript\n// For transactions that need ordering (same user/merchant)\nconst routingKey = `payment.${transaction.userId}.${processorType}`;\neventBus.publish(routingKey, transaction, {\n  // Ensures messages for same user go to same queue partition\n  routingKey: routingKey\n});\n\n// Consumer setup for ordered processing\nclass OrderedPaymentProcessor {\n  constructor() {\n    // Single consumer per user ensures ordering\n    this.channel.consume(`payment.${userId}.stripe`, \n      this.processInOrder.bind(this), \n      { noAck: false }\n    );\n  }\n  \n  async processInOrder(message) {\n    try {\n      await this.handlePayment(JSON.parse(message.content));\n      this.channel.ack(message);\n    } catch (error) {\n      // Reject and requeue to maintain order\n      this.channel.nack(message, false, true);\n    }\n  }\n}\n```\n\n**Pro tip:** For your proof of concept, start with Stripe on a simple fire-and-forget queue first, then add the ordering complexity once you've proven the basic pattern works. This gives your team lead confidence while you work out the trickier sequencing requirements.\n\nDo you have specific transaction types that need strict ordering, or is it more about per-user consistency?",
+      "timestamp_offset_seconds": 83
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "perfect, this gives me exactly what i need to get started. the ordering is mainly per-user stuff like refunds needing to happen after the original charge. think i'll start with the stripe poc using basic queues then layer in the complexity. thanks!",
+      "timestamp_offset_seconds": 107
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Exactly the right approach! Starting simple with Stripe will let you validate the core pattern and get buy-in before tackling the per-user ordering complexities.\n\nFor the refund-after-charge scenario, you'll probably want to use RabbitMQ's message priorities or delay exchanges once you get to that phase - but the basic queue setup will prove the concept perfectly.\n\nGood luck with the migration! The incremental approach should make this a lot less scary than trying to switch everything at once.",
+      "timestamp_offset_seconds": 113
+    }
+  ]
+}

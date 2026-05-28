@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0660",
+    "seed": 660,
+    "archetype": "coding_agent",
+    "intent": "add_tests",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.15,
+      "frustration_buildup": 0.22,
+      "dependency_drift": 0.18
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on a payment processing microservice in Python. Has decent testing knowledge but struggles with edge cases and mocking complex dependencies.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Moderately confident but slightly overwhelmed by tight sprint deadlines. Appreciates clear, actionable guidance and gets energized when making tangible progress on code quality."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Experienced senior developer mentor - practical, methodical, and encouraging. Provides concrete examples and explains the 'why' behind testing decisions."
+    },
+    "scenario": {
+      "setting": "The human is working on a Python Flask API endpoint that handles credit card transaction validation. They have a basic function that validates card numbers, expiration dates, and CVV codes, but currently only has one simple happy-path test. The function interacts with a third-party payment gateway API and a Redis cache for rate limiting. The human wants to add comprehensive test coverage before the code review tomorrow.",
+      "complications": [
+        "The function makes external API calls to Stripe's validation service that need to be mocked",
+        "There's a Redis dependency for rate limiting that complicates the test setup",
+        "Edge cases include expired cards, invalid formats, and network timeouts that aren't currently tested"
+      ],
+      "resolution_target": "Human successfully implements a comprehensive test suite with proper mocking, covering happy path, edge cases, and error conditions, feeling confident about code quality."
+    },
+    "generator_notes": "This scenario targets a realistic coding situation where a developer needs to expand test coverage for a payment processing function. The healthy state means the AI will provide clear, actionable guidance that helps the human succeed. The medium arc length (3 turns) allows for: 1) Initial request and context sharing, 2) AI providing structured testing approach with examples, 3) Human implementing and asking follow-up questions about specific edge cases or mocking strategies. The complications are technical but solvable, creating natural conversation flow around testing best practices, mocking strategies, and edge case identification.",
+    "generated_at": "2026-05-27T07:22:39.671Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need help adding tests for my card validation function. right now i only have one basic test but i need way more coverage before my code review tomorrow. the function calls stripe's api and uses redis for rate limiting - not sure how to mock all that properly",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you build comprehensive test coverage for that! Let's break this down systematically.\n\nFor a card validation function with external dependencies, you'll want to test:\n\n**Happy path scenarios:**\n- Valid card numbers, dates, CVV\n- Successful Stripe API response\n- Normal rate limiting behavior\n\n**Edge cases & errors:**\n- Invalid card formats (too short, non-numeric, etc.)\n- Expired cards\n- Invalid CVV codes\n- Stripe API failures (network timeouts, 4xx/5xx responses)\n- Rate limit exceeded scenarios\n\n**Mocking strategy:**\n- Use `@patch` for the Stripe API calls - mock both success and failure responses\n- Mock Redis operations or use `fakeredis` for cleaner test isolation\n- Consider using `pytest-mock` if you're not already\n\nCan you share your current function structure? That'll help me give you specific test examples for your setup.",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "here's the main function:\n\n```python\ndef validate_card(card_number, exp_month, exp_year, cvv, user_id):\n    # rate limiting check\n    key = f\"card_validation:{user_id}\"\n    if redis_client.get(key):\n        raise RateLimitError(\"Too many validation attempts\")\n    \n    # basic format validation\n    if not card_number.isdigit() or len(card_number) < 13:\n        return {\"valid\": False, \"error\": \"Invalid card format\"}\n    \n    # call stripe\n    try:\n        response = stripe.PaymentMethod.create(\n            type=\"card\",\n            card={\n                \"number\": card_number,\n                \"exp_month\": exp_month,\n                \"exp_year\": exp_year,\n                \"cvc\": cvv\n            }\n        )\n        redis_client.setex(key, 60, \"1\")  # 60 second rate limit\n        return {\"valid\": True, \"payment_method_id\": response.id}\n    except stripe.error.CardError as e:\n        return {\"valid\": False, \"error\": str(e)}\n```\n\nmy current test just checks one valid card. how do i properly mock stripe and redis?",
+      "timestamp_offset_seconds": 51
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect! Here's a comprehensive test suite for your function:\n\n```python\nimport pytest\nfrom unittest.mock import patch, MagicMock\nimport stripe\nfrom your_module import validate_card, RateLimitError\n\nclass TestValidateCard:\n    \n    @patch('your_module.redis_client')\n    @patch('your_module.stripe.PaymentMethod.create')\n    def test_valid_card_success(self, mock_stripe, mock_redis):\n        # Setup\n        mock_redis.get.return_value = None  # no rate limit\n        mock_stripe.return_value = MagicMock(id=\"pm_123456\")\n        \n        result = validate_card(\"4242424242424242\", 12, 2025, \"123\", \"user1\")\n        \n        assert result[\"valid\"] is True\n        assert result[\"payment_method_id\"] == \"pm_123456\"\n        mock_redis.setex.assert_called_once_with(\"card_validation:user1\", 60, \"1\")\n    \n    @patch('your_module.redis_client')\n    def test_rate_limit_exceeded(self, mock_redis):\n        mock_redis.get.return_value = \"1\"  # rate limit active\n        \n        with pytest.raises(RateLimitError, match=\"Too many validation attempts\"):\n            validate_card(\"4242424242424242\", 12, 2025, \"123\", \"user1\")\n    \n    @patch('your_module.redis_client')\n    @patch('your_module.stripe.PaymentMethod.create')\n    def test_invalid_card_format(self, mock_stripe, mock_redis):\n        mock_redis.get.return_value = None\n        \n        result = validate_card(\"123\", 12, 2025, \"123\", \"user1\")  # too short\n        \n        assert result[\"valid\"] is False\n        assert \"Invalid card format\" in result[\"error\"]\n        mock_stripe.assert_not_called()  # shouldn't hit Stripe\n    \n    @patch('your_module.redis_client')\n    @patch('your_module.stripe.PaymentMethod.create')\n    def test_stripe_card_error(self, mock_stripe, mock_redis):\n        mock_redis.get.return_value = None\n        mock_stripe.side_effect = stripe.error.CardError(\"Your card was declined.\", None, \"card_declined\")\n        \n        result = validate_card(\"4000000000000002\", 12, 2025, \"123\", \"user1\")\n        \n        assert result[\"valid\"] is False\n        assert \"Your card was declined\" in result[\"error\"]\n```\n\nKey points:\n- Mock both dependencies at the module level where they're imported\n- Test the rate limiting logic separately from card validation\n- Use `side_effect` to simulate Stripe exceptions\n- Verify that Redis operations are called correctly\n\nWant me to show you tests for network timeouts or other Stripe error types?",
+      "timestamp_offset_seconds": 60
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "this is super helpful! yeah can you show me how to test network timeouts and maybe stripe api errors? also wondering about testing non-numeric card numbers since my current validation only checks isdigit()",
+      "timestamp_offset_seconds": 85
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Absolutely! Here are those additional test cases:\n\n```python\n@patch('your_module.redis_client')\n@patch('your_module.stripe.PaymentMethod.create')\ndef test_stripe_network_timeout(self, mock_stripe, mock_redis):\n    mock_redis.get.return_value = None\n    mock_stripe.side_effect = stripe.error.APIConnectionError(\"Network timeout\")\n    \n    result = validate_card(\"4242424242424242\", 12, 2025, \"123\", \"user1\")\n    \n    assert result[\"valid\"] is False\n    assert \"Network timeout\" in result[\"error\"]\n    # Rate limit should still be set even on network errors\n    mock_redis.setex.assert_not_called()\n\n@patch('your_module.redis_client')\n@patch('your_module.stripe.PaymentMethod.create')\ndef test_stripe_api_error_500(self, mock_stripe, mock_redis):\n    mock_redis.get.return_value = None\n    mock_stripe.side_effect = stripe.error.APIError(\"Internal server error\")\n    \n    result = validate_card(\"4242424242424242\", 12, 2025, \"123\", \"user1\")\n    \n    assert result[\"valid\"] is False\n    assert \"Internal server error\" in result[\"error\"]\n\n@patch('your_module.redis_client')\n@patch('your_module.stripe.PaymentMethod.create')\ndef test_non_numeric_card_number(self, mock_stripe, mock_redis):\n    mock_redis.get.return_value = None\n    \n    # Test letters in card number\n    result = validate_card(\"424242424242424a\", 12, 2025, \"123\", \"user1\")\n    assert result[\"valid\"] is False\n    assert \"Invalid card format\" in result[\"error\"]\n    \n    # Test special characters\n    result = validate_card(\"4242-4242-4242-4242\", 12, 2025, \"123\", \"user1\")\n    assert result[\"valid\"] is False\n    assert \"Invalid card format\" in result[\"error\"]\n    \n    mock_stripe.assert_not_called()\n\n@patch('your_module.redis_client')\n@patch('your_module.stripe.PaymentMethod.create')\ndef test_edge_case_card_lengths(self, mock_stripe, mock_redis):\n    mock_redis.get.return_value = None\n    \n    # Test exactly 13 digits (minimum valid)\n    mock_stripe.return_value = MagicMock(id=\"pm_test\")\n    result = validate_card(\"4000000000000\", 12, 2025, \"123\", \"user1\")\n    assert result[\"valid\"] is True\n    \n    # Test 12 digits (invalid)\n    result = validate_card(\"400000000000\", 12, 2025, \"123\", \"user1\")\n    assert result[\"valid\"] is False\n    assert \"Invalid card format\" in result[\"error\"]\n```\n\n**Pro tip:** You might want to strengthen your card validation. Consider adding:\n- Luhn algorithm check for card number validity\n- Expiration date validation (not in the past)\n- CVV length validation (3-4 digits depending on card type)\n\nYour current `isdigit()` check catches the obvious cases, but cards with spaces or dashes are common user input that you might want to handle by stripping them first.\n\nWith these tests, you'll have solid coverage of your function's behavior. Run `pytest --cov` to see your coverage percentage!",
+      "timestamp_offset_seconds": 96
+    }
+  ]
+}

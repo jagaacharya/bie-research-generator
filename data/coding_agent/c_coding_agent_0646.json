@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0646",
+    "seed": 646,
+    "archetype": "coding_agent",
+    "intent": "explain_code",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.45,
+      "frustration_buildup": 0.37,
+      "dependency_drift": 0.54
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working remotely from Portland. Recently switched from frontend to backend development and feeling overwhelmed by unfamiliar codebases.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately stressed and slightly defensive about knowledge gaps. Tends to ask follow-up questions but gets impatient when explanations are too theoretical or don't directly solve the immediate problem."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, but tends to give overly detailed explanations without checking if the user needs that level of depth. Sometimes assumes more background knowledge than the user has."
+    },
+    "scenario": {
+      "setting": "The user is debugging a Python Flask API endpoint that handles cryptocurrency transaction validation. They've inherited this code from a colleague who left the company, and there's a critical bug causing transaction failures in production. The code uses complex nested decorators and custom middleware that the user hasn't encountered before. They need to understand how a specific function works so they can identify why it's rejecting valid transactions.",
+      "complications": [
+        "The code uses several custom decorators that aren't well documented",
+        "There are multiple layers of validation logic that interact in non-obvious ways",
+        "The user is under time pressure to fix this before the next business day"
+      ],
+      "resolution_target": "User understands the core logic flow well enough to identify the bug, but may still need additional help with the actual fix implementation."
+    },
+    "generator_notes": "This scenario creates natural friction for an 'at_risk' health state - the AI will likely provide thorough technical explanations that may be more detailed than needed for the immediate debugging task. The user's stress and time pressure, combined with their knowledge gaps, sets up potential for frustration if the AI doesn't calibrate its explanations appropriately. The medium arc length allows for one initial explanation and one follow-up where the mismatch in communication style can become apparent. The coding context is realistic and specific enough to feel authentic while avoiding any sensitive technical details.",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you help me understand this python function? i inherited some flask code and theres a bug in prod but i cant figure out what this decorator chain is doing. the function is called validate_transaction and it has like 3 decorators stacked on top - @auth_required, @rate_limit, and @transaction_validator. transactions are getting rejected when they should pass validation",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'd be happy to help you understand the decorator chain. This is a common pattern in Flask applications for composing multiple layers of functionality.\n\nThe decorator execution order is important here - they execute from bottom to top (inside-out). So your function signature probably looks like:\n\n```python\n@auth_required\n@rate_limit  \n@transaction_validator\ndef validate_transaction():\n    # your function logic\n```\n\nThis means:\n1. `@transaction_validator` executes first, likely performing initial transaction data validation\n2. `@rate_limit` executes second, checking if the request rate is within limits\n3. `@auth_required` executes last, verifying user authentication\n\nEach decorator can modify the request, add context, or short-circuit the execution chain by returning early. The bug could be in any of these layers - perhaps the transaction_validator is using outdated validation rules, or the rate_limit is incorrectly flagging valid requests.\n\nTo debug effectively, I'd recommend adding logging to each decorator to see which one is causing the rejection. You can also temporarily remove decorators one by one to isolate the problematic layer. Can you share the specific error messages you're seeing or the decorator implementations?",
+      "timestamp_offset_seconds": 37
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok but i need to know what transaction_validator actually does - the error logs just say \"transaction validation failed\" which is useless. i dont have time to add logging everywhere, this needs to be fixed by tomorrow morning. can you just tell me what validation logic typically happens in that kind of decorator?",
+      "timestamp_offset_seconds": 66
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Without seeing the actual `@transaction_validator` implementation, I can outline common validation patterns, but cryptocurrency transaction validators can vary significantly based on your specific requirements.\n\nTypical validation logic might include:\n- **Amount validation**: Checking if transaction amounts are positive, within limits, or match expected formats\n- **Address validation**: Verifying wallet addresses follow correct format/checksum rules  \n- **Balance verification**: Ensuring sender has sufficient funds\n- **Signature validation**: Cryptographic verification of transaction signatures\n- **Duplicate detection**: Checking against recent transactions to prevent replay attacks\n- **Business rule enforcement**: Custom rules like minimum/maximum transaction amounts, restricted addresses, etc.\n\nHowever, since you're seeing \"transaction validation failed\" without specifics, the issue could be:\n- A hardcoded validation rule that's too strict\n- Environmental differences (test vs prod data formats)\n- Missing configuration values the validator expects\n- Changes in external API responses if it validates against blockchain data\n\nTo quickly identify the issue: look for any conditional statements in the decorator that return `False` or raise exceptions. Check if there are any configuration constants or environment variables it references. The bug is likely in one specific validation check that's failing for otherwise valid transactions.",
+      "timestamp_offset_seconds": 76
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ugh this is still too generic. look i found the decorator code - it checks transaction['amount'] > MIN_AMOUNT and transaction['currency'] in SUPPORTED_CURRENCIES. the issue is happening with EUR transactions but USD works fine. MIN_AMOUNT is 0.01 and the amounts are like 50.00 so thats not it. what could make EUR fail the currency check?",
+      "timestamp_offset_seconds": 106
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Ah, now we're getting somewhere! If EUR transactions are failing the `transaction['currency'] in SUPPORTED_CURRENCIES` check but USD works, the issue is likely:\n\n1. **SUPPORTED_CURRENCIES doesn't include 'EUR'** - Check where this constant is defined. It might be hardcoded as `['USD']` or missing EUR from the list.\n\n2. **Case sensitivity mismatch** - Your transactions might have `'eur'` (lowercase) but SUPPORTED_CURRENCIES expects `'EUR'` (uppercase), or vice versa.\n\n3. **Currency format inconsistency** - EUR transactions might be coming in as `'EUR'` but SUPPORTED_CURRENCIES expects `'EURO'` or some other format.\n\nQuick fix: Find where `SUPPORTED_CURRENCIES` is defined (likely in a config file, constants.py, or environment variables) and check if EUR is missing from the list. That's probably your bug right there.\n\nIf you can't find it easily, grep for `SUPPORTED_CURRENCIES` in your codebase - it's probably a simple list that needs EUR added to it.",
+      "timestamp_offset_seconds": 116
+    }
+  ]
+}

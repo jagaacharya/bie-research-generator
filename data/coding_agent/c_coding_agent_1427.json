@@ -1,0 +1,50 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1427",
+    "seed": 1427,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.12,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience with Python and Django, currently working on modernizing legacy payment processing systems",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to sprint deadline but confident in technical abilities"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with clear explanations, provides concrete code examples and considers edge cases, maintains professional but approachable tone"
+    },
+    "scenario": {
+      "setting": "Developer is refactoring a legacy Python codebase that uses outdated synchronous database queries with raw SQL strings. They need to migrate to an async ORM pattern using SQLAlchemy 2.0 with proper async/await syntax. The current code handles payment transaction validation and needs to maintain the same business logic while improving performance and maintainability.",
+      "complications": [
+        "Legacy code mixes business logic with database access in complex nested functions",
+        "Existing unit tests rely on synchronous mocking patterns that won't work with async code"
+      ],
+      "resolution_target": "Receive a clear migration strategy with concrete code examples showing how to transform the synchronous pattern to async ORM"
+    },
+    "generator_notes": "This scenario represents a common real-world migration challenge that senior developers face when modernizing legacy systems. The single-turn constraint means the AI needs to provide a comprehensive but concise response covering the key transformation steps, code examples, and testing considerations. The healthy outcome ensures the developer gets actionable guidance that addresses both the technical migration and the testing challenges, setting them up for successful implementation.",
+    "generated_at": "2026-05-27T07:22:39.676Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "I'm refactoring some legacy payment validation code from sync to async SQLAlchemy 2.0. Currently have nested functions doing raw SQL for transaction checks - like `cursor.execute(\"SELECT * FROM transactions WHERE status = 'pending' AND amount > %s\", (threshold,))` mixed with business logic. Need to move to proper async ORM but keep the same validation rules. Also my existing unit tests mock the cursor.execute calls so those will break. What's the cleanest migration approach here?",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Here's a clean migration strategy for your payment validation code:\n\n**1. Separate concerns first** - Extract business logic from database access:\n\n```python\n# Before: Mixed concerns\ndef validate_payment_sync(amount, user_id):\n    cursor.execute(\"SELECT * FROM transactions WHERE user_id = %s AND status = 'pending'\", (user_id,))\n    pending_txns = cursor.fetchall()\n    if len(pending_txns) > 3:  # Business rule\n        return False\n    # More validation logic mixed in...\n\n# After: Separated\nclass PaymentValidator:\n    def __init__(self, transaction_repo):\n        self.repo = transaction_repo\n    \n    async def validate_payment(self, amount, user_id):\n        pending_txns = await self.repo.get_pending_by_user(user_id)\n        return self._apply_business_rules(pending_txns, amount)\n    \n    def _apply_business_rules(self, transactions, amount):\n        if len(transactions) > 3:\n            return False\n        # Pure business logic here\n```\n\n**2. Create async repository layer:**\n\n```python\nfrom sqlalchemy.ext.asyncio import AsyncSession\nfrom sqlalchemy import select\n\nclass TransactionRepository:\n    def __init__(self, session: AsyncSession):\n        self.session = session\n    \n    async def get_pending_by_user(self, user_id: int):\n        stmt = select(Transaction).where(\n            Transaction.user_id == user_id,\n            Transaction.status == 'pending'\n        )\n        result = await self.session.execute(stmt)\n        return result.scalars().all()\n```\n\n**3. Update tests to mock the repository instead:**\n\n```python\n# Instead of mocking cursor.execute\n@pytest.mark.asyncio\nasync def test_payment_validation():\n    mock_repo = Mock(spec=TransactionRepository)\n    mock_repo.get_pending_by_user.return_value = [Mock(), Mock()]  # 2 pending\n    \n    validator = PaymentValidator(mock_repo)\n    result = await validator.validate_payment(100, user_id=123)\n    \n    assert result is True\n    mock_repo.get_pending_by_user.assert_called_once_with(123)\n```\n\nThis approach lets you migrate incrementally - start with the repository pattern, then swap in async implementations while keeping your business logic and tests intact. The separation also makes the code much more testable and maintainable.",
+      "timestamp_offset_seconds": 29
+    }
+  ]
+}

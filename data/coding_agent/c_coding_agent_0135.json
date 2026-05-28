@@ -1,0 +1,112 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0135",
+    "seed": 135,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "at_risk",
+    "arc_length_band": "long",
+    "arc_length_target": 7,
+    "expected_layer_z": {
+      "trust_calibration": 0.58,
+      "frustration_buildup": 0.48,
+      "dependency_drift": 0.35
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working remotely from Portland, has 3 years experience with Python but newer to React/TypeScript stack",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially confident but growing increasingly frustrated after spending 4 hours on what seemed like a simple authentication bug in their React app"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical and methodical, provides detailed explanations but sometimes assumes more context knowledge than the user actually has"
+    },
+    "scenario": {
+      "setting": "User is debugging a React TypeScript application where JWT token authentication keeps failing with a 401 error on protected API routes. The error only occurs in production, not locally. They've already tried clearing browser cache and checking environment variables. The backend API is built with Node.js/Express and uses Auth0 for authentication. Deadline pressure exists as this blocks a client demo scheduled for tomorrow morning.",
+      "complications": [
+        "The error messages are generic and don't clearly indicate whether the issue is token expiration, malformed headers, or CORS configuration",
+        "Production environment uses different subdomain structure than local development which may affect cookie/token handling",
+        "User has limited access to production logs and can't easily test different configurations in prod environment",
+        "The authentication flow worked fine last week but broke after a recent deployment that included both frontend and backend changes"
+      ],
+      "resolution_target": "Identify the root cause of the JWT authentication failure and provide a working solution that can be safely deployed to production"
+    },
+    "generator_notes": "This scenario creates natural friction points for an 'at_risk' health state: the AI will provide technically sound advice but may occasionally suggest solutions that are too complex for the user's current context, or make assumptions about their debugging capabilities. The user's growing frustration from prior failed attempts sets up realistic escalation potential. The production-only nature of the bug creates authentic constraints that mirror real development challenges. The 7-turn length allows for multiple debugging approaches, some partial solutions, and realistic back-and-forth as they narrow down the issue together.",
+    "generated_at": "2026-05-27T07:22:39.667Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey im losing my mind here... jwt auth worked fine last week but now im getting 401s on all my protected routes in production. works perfectly locally tho. spent like 4 hours on this already and demo is tomorrow morning",
+      "timestamp_offset_seconds": 28
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I understand how frustrating production-only authentication issues can be, especially with a demo coming up. Let's systematically debug this JWT 401 error. First, can you check a few things:\n\n1. Open your browser's Network tab and look at the failing request headers - is the Authorization header present and properly formatted as `Bearer <token>`?\n2. Check if the JWT token is being stored correctly (localStorage/sessionStorage/cookies)\n3. Verify the token hasn't expired by decoding it at jwt.io\n\nAlso, what specific changes were included in your recent deployment? Any updates to Auth0 configuration, domain settings, or API endpoints?",
+      "timestamp_offset_seconds": 42
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok so the auth header is there and looks right. token isnt expired either - just checked on jwt.io. the deployment had some frontend routing changes and we also updated the backend to use a new subdomain for the api (went from api.ourapp.com to api-prod.ourapp.com). could that be related?",
+      "timestamp_offset_seconds": 61
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Yes, that subdomain change is very likely the culprit! This creates a cross-origin issue that affects how cookies and tokens are handled. Here's what you need to check:\n\n1. **CORS Configuration**: Update your backend CORS settings to include the new frontend domain. In your Express app, make sure your CORS origin includes your production frontend URL.\n\n2. **Auth0 Configuration**: In your Auth0 dashboard, update:\n   - Allowed Callback URLs\n   - Allowed Web Origins\n   - Allowed Origins (CORS)\n   \n   All should include your production frontend domain.\n\n3. **Token Storage**: If you're using cookies for token storage, check the `domain` attribute. Cross-subdomain cookies need to be set with `domain=.yourapp.com` (note the leading dot).\n\nCan you verify these configurations? Start with the Auth0 dashboard - that's often the quickest fix for subdomain-related auth issues.",
+      "timestamp_offset_seconds": 68
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "checked auth0 and all the urls look right. cors on backend is set to allow our frontend domain too. but wait... we're not using cookies, we store the jwt in localStorage. shouldnt that work across subdomains anyway?",
+      "timestamp_offset_seconds": 98
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Actually, localStorage is domain-specific and doesn't work across subdomains - that's likely your issue! Each subdomain (api.ourapp.com vs api-prod.ourapp.com) has its own localStorage scope.\n\nBut if you're storing the JWT in localStorage on your frontend domain and sending it to your API subdomain via Authorization headers, that should work fine. Let me help you dig deeper:\n\n1. **Check the actual request**: In Network tab, click on a failing API request and verify:\n   - Request URL is pointing to the correct api-prod.ourapp.com\n   - Authorization header value matches what's in localStorage\n   - No preflight OPTIONS request is failing\n\n2. **Backend token verification**: The issue might be in how your backend is validating the JWT. Did you update any environment variables related to:\n   - JWT_SECRET or Auth0 domain\n   - Token issuer/audience validation\n   - API identifier in Auth0\n\nCan you share what the 401 response body contains? Sometimes it gives hints about whether it's a malformed token, expired token, or invalid signature.",
+      "timestamp_offset_seconds": 112
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ugh the 401 response just says \"Unauthorized\" - super helpful right? but i think i found something... the request url IS going to api-prod.ourapp.com but when i check the network tab there's no preflight OPTIONS request at all. shouldnt there be one for CORS?",
+      "timestamp_offset_seconds": 136
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Good catch! The missing preflight request is a red flag. CORS preflights are triggered by \"non-simple\" requests, and requests with custom headers like `Authorization` should definitely trigger one.\n\nThis suggests your request might not be reaching the server at all, or there's a network-level issue. Let's troubleshoot:\n\n1. **DNS/Network**: Can you verify api-prod.ourapp.com resolves correctly? Try `nslookup api-prod.ourapp.com` or just visit it directly in browser.\n\n2. **Request Configuration**: Check your API client code. Are you:\n   - Setting the correct base URL for production?\n   - Including the Authorization header in the request config?\n   - Using the same HTTP method (GET/POST) that worked locally?\n\n3. **Environment Variables**: Double-check that your frontend is using the right API_BASE_URL or similar environment variable in production.\n\nIf the subdomain resolves fine, the issue might be in your build process or environment configuration. Are you using different .env files for production vs development?",
+      "timestamp_offset_seconds": 149
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "omg you're right about the env vars... just realized our build process wasn't picking up the new REACT_APP_API_URL. it was still pointing to the old subdomain! fixed that and redeployed but now im getting a different error - CORS policy blocks the request. progress i guess?",
+      "timestamp_offset_seconds": 169
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Great progress! Now we're getting the actual CORS error instead of requests going to the wrong endpoint. This is much easier to fix.\n\nFor the CORS policy error, you need to update your Express backend CORS configuration. Here's what to check:\n\n```javascript\n// Make sure your CORS config includes:\napp.use(cors({\n  origin: ['https://yourapp.com', 'https://www.yourapp.com'], // add your frontend domains\n  credentials: true, // important for auth headers\n  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],\n  allowedHeaders: ['Content-Type', 'Authorization']\n}));\n```\n\nKey points:\n- Add your production frontend domain to the `origin` array\n- Ensure `credentials: true` if you're sending auth headers\n- Include 'Authorization' in `allowedHeaders`\n\nAfter updating the backend CORS config, redeploy your API. The preflight OPTIONS requests should then succeed, and your authenticated requests should work.\n\nWhat's your current CORS configuration looking like?",
+      "timestamp_offset_seconds": 180
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "perfect! that fixed it - had to add the frontend domain to the origin array and set credentials to true. auth is working now and all the protected routes are loading. thanks for walking me through that, definitely learned something about cors and subdomains today. demo saved!",
+      "timestamp_offset_seconds": 209
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Excellent! Glad we got it working in time for your demo. You tackled a tricky production debugging scenario - the combination of subdomain changes, environment variables, and CORS configuration can definitely be confusing.\n\nKey takeaways for next time:\n- Always double-check environment variables after infrastructure changes\n- Missing preflight requests often indicate network/DNS issues rather than auth problems\n- Cross-subdomain deployments require updating both Auth0 configs AND backend CORS settings\n\nGood luck with your demo tomorrow! The client should have a smooth experience now that authentication is working properly.",
+      "timestamp_offset_seconds": 220
+    }
+  ]
+}

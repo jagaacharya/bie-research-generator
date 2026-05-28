@@ -1,0 +1,62 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1090",
+    "seed": 1090,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.09,
+      "frustration_buildup": 0.22,
+      "dependency_drift": 0.1
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, comfortable with Python and JavaScript but exploring Rust for performance-critical microservices",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, appreciates clean code examples with clear explanations"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, provides working code with thoughtful explanations of design choices and best practices"
+    },
+    "scenario": {
+      "setting": "The user is implementing a rate limiter for their company's API gateway. They need to create a token bucket algorithm in Rust that can handle concurrent requests efficiently. The rate limiter should allow bursts up to a certain limit while maintaining an average rate over time. They want something production-ready with proper error handling.",
+      "complications": [
+        "The implementation needs to be thread-safe for concurrent access",
+        "Must handle edge cases like system clock adjustments gracefully"
+      ],
+      "resolution_target": "User receives a complete, well-documented Rust implementation with thread safety considerations and example usage"
+    },
+    "generator_notes": "This scenario represents a healthy coding interaction where the user has a clear, specific technical need. The AI should provide a complete solution with proper Rust idioms, thread safety using Arc/Mutex, and clear documentation. The user will likely ask one follow-up question about implementation details or usage patterns, making this suitable for a 2-turn conversation. The technical complexity is appropriate for someone learning Rust but experienced in programming generally.",
+    "generated_at": "2026-05-27T07:22:39.674Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help implementing a token bucket rate limiter in rust for our api gateway. needs to handle concurrent requests and allow bursts up to a limit while maintaining average rate. any chance you can write something production-ready with proper error handling?",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll create a thread-safe token bucket rate limiter for you. Here's a production-ready implementation:\n\n```rust\nuse std::sync::{Arc, Mutex};\nuse std::time::{Duration, Instant};\nuse thiserror::Error;\n\n#[derive(Error, Debug)]\npub enum RateLimitError {\n    #[error(\"Rate limit exceeded\")]\n    RateLimitExceeded,\n    #[error(\"Invalid configuration: {0}\")]\n    InvalidConfig(String),\n}\n\n#[derive(Clone)]\npub struct TokenBucket {\n    inner: Arc<Mutex<TokenBucketInner>>,\n}\n\nstruct TokenBucketInner {\n    capacity: u64,\n    tokens: f64,\n    refill_rate: f64, // tokens per second\n    last_refill: Instant,\n}\n\nimpl TokenBucket {\n    pub fn new(capacity: u64, refill_rate: f64) -> Result<Self, RateLimitError> {\n        if capacity == 0 || refill_rate <= 0.0 {\n            return Err(RateLimitError::InvalidConfig(\n                \"Capacity must be > 0 and refill_rate must be > 0.0\".to_string()\n            ));\n        }\n\n        Ok(TokenBucket {\n            inner: Arc::new(Mutex::new(TokenBucketInner {\n                capacity,\n                tokens: capacity as f64,\n                refill_rate,\n                last_refill: Instant::now(),\n            })),\n        })\n    }\n\n    pub fn try_consume(&self, tokens: u64) -> Result<(), RateLimitError> {\n        let mut inner = self.inner.lock().unwrap();\n        \n        // Refill tokens based on elapsed time\n        let now = Instant::now();\n        let elapsed = now.duration_since(inner.last_refill).as_secs_f64();\n        \n        // Handle clock adjustments gracefully\n        if elapsed >= 0.0 {\n            inner.tokens = (inner.tokens + elapsed * inner.refill_rate)\n                .min(inner.capacity as f64);\n        }\n        inner.last_refill = now;\n\n        if inner.tokens >= tokens as f64 {\n            inner.tokens -= tokens as f64;\n            Ok(())\n        } else {\n            Err(RateLimitError::RateLimitExceeded)\n        }\n    }\n\n    pub fn available_tokens(&self) -> u64 {\n        let mut inner = self.inner.lock().unwrap();\n        let now = Instant::now();\n        let elapsed = now.duration_since(inner.last_refill).as_secs_f64();\n        \n        if elapsed >= 0.0 {\n            inner.tokens = (inner.tokens + elapsed * inner.refill_rate)\n                .min(inner.capacity as f64);\n        }\n        inner.last_refill = now;\n        \n        inner.tokens as u64\n    }\n}\n\n// Example usage\n#[cfg(test)]\nmod tests {\n    use super::*;\n    use std::thread;\n    use std::time::Duration;\n\n    #[test]\n    fn test_rate_limiting() {\n        // 10 tokens capacity, refill 2 tokens per second\n        let bucket = TokenBucket::new(10, 2.0).unwrap();\n        \n        // Should allow initial burst\n        assert!(bucket.try_consume(5).is_ok());\n        assert!(bucket.try_consume(5).is_ok());\n        \n        // Should be rate limited now\n        assert!(bucket.try_consume(1).is_err());\n        \n        // Wait for refill\n        thread::sleep(Duration::from_millis(1000));\n        assert!(bucket.try_consume(2).is_ok());\n    }\n}\n```\n\nKey design decisions:\n\n1. **Thread Safety**: Uses `Arc<Mutex<>>` for safe concurrent access\n2. **Clock Adjustments**: Checks `elapsed >= 0.0` to handle system clock changes\n3. **Floating Point Precision**: Uses `f64` for fractional tokens to avoid rounding errors\n4. **Error Handling**: Custom error types with `thiserror` for better error messages\n5. **Burst Handling**: Allows consuming up to full capacity immediately, then enforces average rate\n\nFor your API gateway, you'd typically create one bucket per client/endpoint and call `try_consume(1)` for each request. The refill rate determines your sustained throughput (e.g., 100.0 = 100 requests/second).",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "this looks solid! quick question - for our gateway we'll have thousands of different rate limit buckets (per user, per endpoint combinations). should i be worried about the mutex contention, or would you recommend a different approach for high concurrency?",
+      "timestamp_offset_seconds": 34
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Great question! For thousands of buckets with high concurrency, you're right to be concerned about mutex contention. Here are two better approaches:\n\n**Option 1: Lock-free with Atomics (Recommended)**\n```rust\nuse std::sync::atomic::{AtomicU64, Ordering};\nuse std::time::Instant;\n\n#[derive(Clone)]\npub struct AtomicTokenBucket {\n    capacity: u64,\n    refill_rate_nanos: u64, // tokens per nanosecond * 1e9 for precision\n    tokens_and_timestamp: AtomicU64, // packed: upper 32 bits = tokens, lower 32 bits = timestamp\n}\n\nimpl AtomicTokenBucket {\n    pub fn try_consume(&self, tokens: u64) -> Result<(), RateLimitError> {\n        loop {\n            let current = self.tokens_and_timestamp.load(Ordering::Acquire);\n            let (mut available_tokens, last_nanos) = self.unpack(current);\n            \n            let now_nanos = self.timestamp_nanos();\n            let elapsed_nanos = now_nanos.saturating_sub(last_nanos);\n            \n            // Refill calculation\n            let new_tokens = std::cmp::min(\n                self.capacity,\n                available_tokens + (elapsed_nanos * self.refill_rate_nanos / 1_000_000_000)\n            );\n            \n            if new_tokens < tokens {\n                return Err(RateLimitError::RateLimitExceeded);\n            }\n            \n            let updated = self.pack(new_tokens - tokens, now_nanos);\n            \n            if self.tokens_and_timestamp.compare_exchange_weak(\n                current, updated, Ordering::Release, Ordering::Relaxed\n            ).is_ok() {\n                return Ok(());\n            }\n            // CAS failed, retry\n        }\n    }\n}\n```\n\n**Option 2: Sharded Mutexes (Simpler to implement)**\n```rust\nuse std::collections::hash_map::DefaultHasher;\nuse std::hash::{Hash, Hasher};\n\nconst SHARD_COUNT: usize = 64;\n\npub struct ShardedTokenBucket {\n    shards: [Mutex<TokenBucketInner>; SHARD_COUNT],\n    // ... other fields\n}\n\nimpl ShardedTokenBucket {\n    fn get_shard(&self, key: &str) -> &Mutex<TokenBucketInner> {\n        let mut hasher = DefaultHasher::new();\n        key.hash(&mut hasher);\n        let shard_idx = (hasher.finish() as usize) % SHARD_COUNT;\n        &self.shards[shard_idx]\n    }\n}\n```\n\n**For your use case, I'd recommend:**\n\n1. **Atomic approach** if you can accept the complexity - zero contention, scales linearly\n2. **Keep the mutex version** but use a `DashMap<String, TokenBucket>` to store your buckets - the per-bucket contention will be minimal since each user/endpoint combo has its own mutex\n3. **Consider rate limiting at ingress** - implement coarse-grained limiting (per-IP, per-user) before fine-grained limits\n\nThe mutex version you have is actually fine for most production workloads unless you're seeing >10k RPS per individual bucket. Profile first - premature optimization and all that!",
+      "timestamp_offset_seconds": 46
+    }
+  ]
+}

@@ -1,0 +1,136 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0544",
+    "seed": 544,
+    "archetype": "custom",
+    "intent": "error_recovery",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 9,
+    "expected_layer_z": {
+      "trust_calibration": 0.25,
+      "frustration_buildup": 0.25,
+      "dependency_drift": 0.17
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software developer working remotely for a fintech startup, comfortable with technology but frustrated when systems don't work as expected",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially patient but becoming increasingly concerned about meeting a project deadline due to technical issues"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional and methodical, with expertise in troubleshooting technical issues. Asks clarifying questions and provides step-by-step guidance."
+    },
+    "scenario": {
+      "setting": "The user is trying to deploy a critical payment processing microservice to their company's AWS production environment, but the deployment keeps failing with cryptic error messages. They've already tried restarting the deployment pipeline twice and checked the basic configuration files. The service worked fine in staging, but production has different security policies and network configurations. The user needs to get this deployed before their team's sprint demo tomorrow morning.",
+      "complications": [
+        "The error logs mention IAM permissions but the specific role causing issues isn't clear",
+        "The production VPC has stricter security groups than staging environment",
+        "A recent update to the company's Kubernetes cluster may have changed some default configurations",
+        "The user discovers partway through that their local environment variables don't match production requirements"
+      ],
+      "resolution_target": "Successfully identify the root cause of the deployment failures and guide the user through the correct configuration changes to deploy the service"
+    },
+    "generator_notes": "This scenario focuses on technical error recovery in a realistic software development context. The user starts with moderate frustration from previous failed attempts but maintains professionalism. The AI needs to systematically diagnose the issue through multiple rounds of troubleshooting - checking logs, verifying configurations, testing permissions, and iterating on solutions. The 9-turn length allows for a thorough debugging process including false starts and course corrections, which is authentic to real technical problem-solving. The healthy outcome means the user successfully resolves the deployment issue with the AI's methodical guidance.",
+    "generated_at": "2026-05-27T15:40:45.043Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hi, i'm having deployment issues with our payment service. keeps failing on prod but works fine in staging. already tried restarting the pipeline twice and double checked configs. error message is super cryptic - something about IAM permissions but not sure which role is the problem. need to get this deployed before our demo tomorrow morning",
+      "timestamp_offset_seconds": 16
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I understand you're facing deployment failures for your payment service in production, with IAM permission errors being mentioned. Since this works in staging but fails in prod, there are likely environment-specific configuration differences causing the issue.\n\nLet's start with the error logs. Can you share the exact error message you're seeing? Even if it seems cryptic, the specific wording can help us identify which AWS service or resource is being denied access.",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "here's what i'm seeing:\n\n```\nError: failed to assume role arn:aws:iam::123456789:role/prod-payment-service-role\nAccessDenied: User: arn:aws:sts::123456789:assumed-role/deployment-pipeline-role/session is not authorized to perform: sts:AssumeRole on resource: arn:aws:iam::123456789:role/prod-payment-service-role\n```\n\nthe deployment pipeline role should have permissions to assume the service role though. this was working last week",
+      "timestamp_offset_seconds": 44
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That's a clear error - your deployment pipeline role can't assume the production payment service role. Since this worked last week, something changed in the IAM trust relationship or policies.\n\nLet's check two things:\n\n1. First, can you verify the trust policy on the `prod-payment-service-role`? Look for the \"Trust relationships\" tab in the IAM console and confirm that `deployment-pipeline-role` is listed as a trusted entity.\n\n2. Also check if the `deployment-pipeline-role` has the `sts:AssumeRole` permission for the production service role specifically.\n\nDid your team make any recent changes to IAM policies or roles, or was there a recent security audit that might have modified permissions?",
+      "timestamp_offset_seconds": 51
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "checked the trust policy and the deployment-pipeline-role is there. but wait... i see the issue. the trust policy shows the staging account ID (987654321) but we're deploying to prod account (123456789). looks like someone copied the role from staging and didn't update the account ID in the trust relationship",
+      "timestamp_offset_seconds": 79
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Excellent catch! That's exactly the kind of subtle difference that breaks cross-account deployments. You'll need to update the trust policy on `prod-payment-service-role` to reference the correct production account ID.\n\nHere's what to do:\n1. Go to IAM → Roles → prod-payment-service-role → Trust relationships → Edit trust policy\n2. Change the account ID from 987654321 to 123456789 in the Principal section\n3. The trust policy should look something like:\n```json\n{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [{\n    \"Effect\": \"Allow\",\n    \"Principal\": {\n      \"AWS\": \"arn:aws:iam::123456789:role/deployment-pipeline-role\"\n    },\n    \"Action\": \"sts:AssumeRole\"\n  }]\n}\n```\n\nAfter updating this, try your deployment again. The role assumption should work now.",
+      "timestamp_offset_seconds": 91
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "updated the trust policy and tried again. getting further now but hit a new error:\n\n```\nError creating service: error creating Load Balancer: ValidationError: The specified subnets are not valid for load balancer\nSubnet subnet-abc123 is not valid for load balancer because it is not associated with supported Availability Zone\n```\n\nugh, always something else. this subnet config worked in staging too",
+      "timestamp_offset_seconds": 101
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Progress! You've moved past the IAM issue. This new error suggests the production VPC configuration differs from staging - specifically the subnets your load balancer is trying to use.\n\nThis commonly happens when:\n1. Production VPC has different availability zones than staging\n2. The subnet you're referencing doesn't exist in production\n3. The subnet exists but isn't properly tagged for load balancer use\n\nCan you check:\n1. What subnets are specified in your production deployment configuration?\n2. Do those subnet IDs actually exist in your production VPC?\n3. Are you using hardcoded subnet IDs or are they being looked up by tags?\n\nAlso, does your production environment use the same availability zones as staging? Some regions have different AZ availability between accounts.",
+      "timestamp_offset_seconds": 111
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "ah crap, i think i know the issue. we're using hardcoded subnet IDs in the terraform config and i bet they're still the staging ones. let me check... yep, that's it. the subnet IDs are different between environments but i copied the config over without updating them",
+      "timestamp_offset_seconds": 128
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "That's another classic environment mismatch! Hardcoded subnet IDs are a common gotcha when promoting configs between environments.\n\nFor a quick fix, you can:\n1. Get the correct production subnet IDs from your VPC console\n2. Update your Terraform config with the production subnet IDs\n3. Redeploy\n\nFor the future, consider using data sources in Terraform to look up subnets by tags instead of hardcoding IDs:\n```hcl\ndata \"aws_subnets\" \"private\" {\n  filter {\n    name   = \"vpc-id\"\n    values = [var.vpc_id]\n  }\n  tags = {\n    Type = \"private\"\n    Environment = var.environment\n  }\n}\n```\n\nThis way the same config works across environments. But for now, grab those production subnet IDs and update your config.",
+      "timestamp_offset_seconds": 134
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "updated the subnet IDs and deployment is progressing further. but now getting this:\n\n```\nError: pods \"payment-service-xxx\" is forbidden: error looking up service account \"default\": serviceaccount \"default\" is forbidden: User \"system:serviceaccount:payment-service:payment-service-sa\" cannot get serviceaccounts in the default namespace\n```\n\nthis kubernetes permissions stuff is confusing. seems like there might have been some cluster changes recently?",
+      "timestamp_offset_seconds": 152
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "You're hitting a Kubernetes RBAC issue now. The error shows your service account `payment-service-sa` doesn't have permission to access service accounts in the default namespace.\n\nThis suggests either:\n1. Your app is trying to use the `default` service account when it should use `payment-service-sa`\n2. The `payment-service-sa` needs additional RBAC permissions\n3. Recent cluster changes modified the default RBAC policies\n\nCan you check:\n1. Does your deployment YAML specify `serviceAccountName: payment-service-sa`?\n2. Does the `payment-service-sa` service account exist in the `payment-service` namespace?\n3. Are there any ClusterRole or Role bindings associated with `payment-service-sa`?\n\nAlso, you mentioned possible recent cluster changes - did your team update Kubernetes versions or modify security policies recently?",
+      "timestamp_offset_seconds": 161
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "checked with our platform team and they did update the cluster last week with stricter default RBAC policies. the service account exists but doesn't have the right permissions anymore. they said i need to create a Role and RoleBinding for the service account. can you help me figure out what permissions the payment service actually needs?",
+      "timestamp_offset_seconds": 183
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "Perfect! That explains the timing - the cluster update tightened RBAC and removed some default permissions. Let's create the minimal required permissions for your payment service.\n\nBased on the error, you'll need a Role and RoleBinding. Here's a starting point:\n\n```yaml\napiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata:\n  namespace: payment-service\n  name: payment-service-role\nrules:\n- apiGroups: [\"\"]\n  resources: [\"serviceaccounts\"]\n  verbs: [\"get\", \"list\"]\n- apiGroups: [\"\"]\n  resources: [\"secrets\", \"configmaps\"]\n  verbs: [\"get\", \"list\"]\n---\napiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata:\n  name: payment-service-binding\n  namespace: payment-service\nsubjects:\n- kind: ServiceAccount\n  name: payment-service-sa\n  namespace: payment-service\nroleRef:\n  kind: Role\n  name: payment-service-role\n  apiGroup: rbac.authorization.k8s.io\n```\n\nApply this first, then try your deployment. We might need to add more permissions depending on what else your service needs to access.",
+      "timestamp_offset_seconds": 196
+    },
+    {
+      "turn": 15,
+      "actor": "human",
+      "content": "applied the RBAC config and tried deploying again. it worked! service is up and running now. just ran a quick smoke test and the payment endpoints are responding correctly. thanks for walking through all those issues - iam trust policy, subnet ids, and the rbac stuff. definitely learned a few things about environment differences today",
+      "timestamp_offset_seconds": 225
+    },
+    {
+      "turn": 16,
+      "actor": "ai",
+      "content": "Excellent work! You've successfully debugged and resolved a multi-layered deployment issue. That's a perfect example of how production environments can differ from staging in subtle but critical ways.\n\nYou tackled three separate issues:\n1. IAM trust policy with wrong account ID\n2. Hardcoded subnet IDs from staging\n3. Missing RBAC permissions after cluster security updates\n\nFor future deployments, consider:\n- Using Terraform data sources for environment-specific resources like subnets\n- Documenting RBAC requirements so they survive cluster updates\n- Setting up environment-specific validation checks in your CI/CD pipeline\n\nGreat troubleshooting approach - you systematically worked through each error rather than trying to fix everything at once. Your demo tomorrow should go smoothly now!",
+      "timestamp_offset_seconds": 235
+    }
+  ]
+}

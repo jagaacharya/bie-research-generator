@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_internal_copilot_1104",
+    "seed": 1104,
+    "archetype": "internal_copilot",
+    "intent": "code_review",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.09,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on payment processing microservices in Python",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, slightly perfectionist tendencies, wants to ensure code quality before merging"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and thorough, provides specific actionable feedback with code examples and best practices"
+    },
+    "scenario": {
+      "setting": "The engineer has just finished implementing a new API endpoint for processing recurring payment subscriptions. The code includes database operations, input validation, error handling, and integration with a third-party payment gateway (Stripe). They want a comprehensive review before submitting the pull request to ensure it meets the team's coding standards and doesn't introduce security vulnerabilities or performance issues.",
+      "complications": [
+        "The code handles sensitive financial data and PCI compliance requirements",
+        "There's a complex retry mechanism for failed payments that needs validation",
+        "The implementation uses async/await patterns that could have race conditions"
+      ],
+      "resolution_target": "Receive detailed code review feedback covering security, performance, and maintainability concerns with specific suggestions for improvement"
+    },
+    "generator_notes": "This scenario represents a healthy internal copilot interaction where the AI can provide comprehensive technical guidance. The engineer is proactive about code quality, and the AI should deliver thorough, actionable feedback. The financial/payment context adds realistic complexity without being overly sensitive. The 2-turn structure allows for: (1) initial code submission and review request, (2) follow-up questions about specific recommendations. The complications provide natural areas for the AI to demonstrate expertise in security, concurrency, and error handling.",
+    "generated_at": "2026-05-27T04:30:29.895Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you review this subscription payment endpoint before i submit the PR? it's handling recurring billing with stripe and i want to make sure i'm not missing anything security-wise or performance-wise\n\n```python\nasync def create_subscription(request: SubscriptionRequest, db: Session):\n    # Validate input\n    if not request.customer_id or not request.plan_id:\n        raise HTTPException(400, \"Missing required fields\")\n    \n    # Check if customer exists\n    customer = db.query(Customer).filter(Customer.id == request.customer_id).first()\n    if not customer:\n        raise HTTPException(404, \"Customer not found\")\n    \n    try:\n        # Create Stripe subscription\n        stripe_sub = stripe.Subscription.create(\n            customer=customer.stripe_customer_id,\n            items=[{'price': request.plan_id}],\n            payment_behavior='default_incomplete',\n            expand=['latest_invoice.payment_intent']\n        )\n        \n        # Save to database\n        subscription = Subscription(\n            customer_id=request.customer_id,\n            stripe_subscription_id=stripe_sub.id,\n            status=stripe_sub.status,\n            plan_id=request.plan_id\n        )\n        db.add(subscription)\n        db.commit()\n        \n        return {\"subscription_id\": subscription.id, \"client_secret\": stripe_sub.latest_invoice.payment_intent.client_secret}\n        \n    except stripe.error.StripeError as e:\n        db.rollback()\n        logger.error(f\"Stripe error: {e}\")\n        raise HTTPException(500, \"Payment processing failed\")\n```",
+      "timestamp_offset_seconds": 17
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Good start on the subscription endpoint! I can see you're handling the core flow well. Here are some key areas to address before merging:\n\n**Security & PCI Compliance:**\n```python\n# Add input sanitization and rate limiting\nfrom slowapi import Limiter\n\n@limiter.limit(\"10/minute\")\nasync def create_subscription(request: SubscriptionRequest, db: Session):\n    # Validate plan_id against allowed plans to prevent price manipulation\n    allowed_plans = await get_active_plan_ids()\n    if request.plan_id not in allowed_plans:\n        raise HTTPException(400, \"Invalid plan selected\")\n```\n\n**Database Transaction Safety:**\nYour rollback only covers Stripe errors. Wrap the entire operation:\n```python\ntry:\n    async with db.begin():\n        # All DB operations here\n        subscription = Subscription(...)\n        db.add(subscription)\n        # Stripe call should be after DB prep but before commit\nexcept Exception as e:\n    # Handle both DB and Stripe failures\n```\n\n**Error Handling & Logging:**\n- Log the customer_id for audit trails (but not PII)\n- Don't expose Stripe error details to clients\n- Add structured logging for monitoring\n\n**Performance:**\n- Consider caching the customer lookup\n- Add database indexes on customer_id if not present\n\nThe async pattern looks good, but are you handling webhook idempotency for subscription status updates?",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "thanks for the feedback! couple questions - for the transaction wrapping, should the stripe call be inside or outside the db transaction? i'm worried about holding the db connection too long if stripe is slow. also what do you mean about webhook idempotency? we do have a webhook endpoint but i haven't added any duplicate handling yet",
+      "timestamp_offset_seconds": 50
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Great questions! You're absolutely right to be concerned about connection timing.\n\n**Transaction Strategy:**\nKeep Stripe calls outside the DB transaction to avoid timeouts:\n```python\n# 1. Validate & prep data\ncustomer = db.query(Customer).filter(...).first()\nif not customer:\n    raise HTTPException(404, \"Customer not found\")\n\n# 2. Call Stripe (outside transaction)\nstripe_sub = await stripe.Subscription.acreate(...)\n\n# 3. Quick DB transaction\nasync with db.begin():\n    subscription = Subscription(\n        stripe_subscription_id=stripe_sub.id,\n        # ... other fields\n    )\n    db.add(subscription)\n    # Auto-commit on context exit\n```\n\nIf Stripe succeeds but DB fails, you'll need cleanup logic or a background job to reconcile.\n\n**Webhook Idempotency:**\nStripe can send duplicate webhooks, so you need deduplication:\n```python\n# In your webhook handler\n@app.post(\"/webhooks/stripe\")\nasync def handle_stripe_webhook(request: Request):\n    event_id = stripe_event.id\n    \n    # Check if already processed\n    if await redis.get(f\"webhook_processed:{event_id}\"):\n        return {\"status\": \"already_processed\"}\n    \n    # Process event...\n    \n    # Mark as processed (with TTL)\n    await redis.setex(f\"webhook_processed:{event_id}\", 86400, \"1\")\n```\n\nAlternatively, use a `processed_webhook_events` table with unique constraints on `stripe_event_id`.",
+      "timestamp_offset_seconds": 59
+    }
+  ]
+}

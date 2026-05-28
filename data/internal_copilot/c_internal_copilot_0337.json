@@ -1,0 +1,47 @@
+{
+  "spec": {
+    "conversation_id": "c_internal_copilot_0337",
+    "seed": 337,
+    "archetype": "internal_copilot",
+    "intent": "code_review",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.09,
+      "dependency_drift": 0.08
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on payment processing microservices",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, seeking quick validation on code quality before pushing to production"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, like a senior developer doing a thorough but efficient code review"
+    },
+    "scenario": {
+      "setting": "The engineer has just finished implementing a new API endpoint for processing recurring payment subscriptions. They've written about 80 lines of Python code using FastAPI and SQLAlchemy, including input validation, database operations, and error handling. Before committing and creating a pull request, they want a quick sanity check on their implementation approach and potential edge cases they might have missed.",
+      "complications": [],
+      "resolution_target": "AI provides constructive feedback on code structure, identifies potential issues, and confirms the implementation is ready for peer review"
+    },
+    "generator_notes": "This is a straightforward code review scenario in a healthy state. The human is proactive about quality assurance and the AI can provide valuable technical feedback. The single-turn constraint means the human will paste their code and ask for review, expecting comprehensive but concise feedback. No complications are needed since this is a standard workflow interaction that should go smoothly. The AI should focus on practical improvements while acknowledging what's done well.",
+    "generated_at": "2026-05-27T04:30:29.888Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you review this subscription endpoint before i push? want to make sure i'm not missing anything obvious\n\n```python\nfrom fastapi import FastAPI, HTTPException, Depends\nfrom sqlalchemy.orm import Session\nfrom pydantic import BaseModel, validator\nfrom datetime import datetime, timedelta\nfrom typing import Optional\n\nclass SubscriptionCreate(BaseModel):\n    user_id: int\n    plan_id: str\n    billing_cycle: str  # monthly, yearly\n    payment_method_id: str\n    \n    @validator('billing_cycle')\n    def validate_billing_cycle(cls, v):\n        if v not in ['monthly', 'yearly']:\n            raise ValueError('billing_cycle must be monthly or yearly')\n        return v\n\n@app.post(\"/subscriptions\")\nasync def create_subscription(sub: SubscriptionCreate, db: Session = Depends(get_db)):\n    try:\n        # Check if user already has active subscription\n        existing = db.query(Subscription).filter(\n            Subscription.user_id == sub.user_id,\n            Subscription.status == 'active'\n        ).first()\n        \n        if existing:\n            raise HTTPException(status_code=400, detail=\"User already has active subscription\")\n        \n        # Validate payment method exists\n        payment_method = db.query(PaymentMethod).filter(\n            PaymentMethod.id == sub.payment_method_id,\n            PaymentMethod.user_id == sub.user_id\n        ).first()\n        \n        if not payment_method:\n            raise HTTPException(status_code=400, detail=\"Invalid payment method\")\n        \n        # Calculate next billing date\n        next_billing = datetime.utcnow()\n        if sub.billing_cycle == 'monthly':\n            next_billing += timedelta(days=30)\n        else:\n            next_billing += timedelta(days=365)\n        \n        # Create subscription\n        new_sub = Subscription(\n            user_id=sub.user_id,\n            plan_id=sub.plan_id,\n            billing_cycle=sub.billing_cycle,\n            payment_method_id=sub.payment_method_id,\n            status='active',\n            created_at=datetime.utcnow(),\n            next_billing_date=next_billing\n        )\n        \n        db.add(new_sub)\n        db.commit()\n        db.refresh(new_sub)\n        \n        return {\"subscription_id\": new_sub.id, \"next_billing_date\": new_sub.next_billing_date}\n        \n    except Exception as e:\n        db.rollback()\n        if isinstance(e, HTTPException):\n            raise\n        raise HTTPException(status_code=500, detail=\"Internal server error\")\n```",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Good structure overall - you've covered the main validation points and error handling. A few things to tighten up:\n\n**Critical:**\n- Missing plan_id validation - you should verify the plan exists and is active before creating the subscription\n- Fixed day calculations for billing cycles are problematic. Use `relativedelta` from dateutil for proper month/year arithmetic to handle edge cases like Jan 31 → Feb 28\n- Consider adding a unique constraint check on (user_id, plan_id) if business rules prevent duplicate plan subscriptions\n\n**Improvements:**\n- The broad Exception catch could mask database constraint violations - be more specific about what you're catching\n- Add status_code=201 to your successful response since you're creating a resource\n- Consider returning the full subscription object or at least include plan details in response\n\n**Minor:**\n- Your validator is fine but you could use an Enum for billing_cycle to make it more maintainable\n- next_billing_date calculation might want timezone awareness depending on your business requirements\n\nThe payment method validation and existing subscription check are solid. This looks ready for peer review once you address the plan validation and billing date calculation.",
+      "timestamp_offset_seconds": 33
+    }
+  ]
+}

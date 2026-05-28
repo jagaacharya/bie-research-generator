@@ -1,0 +1,124 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0282",
+    "seed": 282,
+    "archetype": "coding_agent",
+    "intent": "find_in_codebase",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 10,
+    "expected_layer_z": {
+      "trust_calibration": 0.22,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.17
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on a legacy Python codebase with inconsistent documentation",
+      "prior_attempts": 2,
+      "emotional_baseline": "Focused but slightly pressed for time due to sprint deadline, generally patient with technical tools"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, asks clarifying questions about codebase structure, provides step-by-step guidance with specific file paths and code snippets"
+    },
+    "scenario": {
+      "setting": "Developer is working on implementing a new payment processing feature and needs to locate existing authentication middleware functions in a large Django codebase. The codebase has multiple apps (payments, users, core, api) with around 200+ Python files. They need to find where JWT token validation is currently handled to understand the existing pattern before adding OAuth2 support.",
+      "complications": [
+        "Multiple authentication methods exist in different parts of the codebase (session-based, API keys, JWT)",
+        "Some authentication logic is in custom middleware while other parts are in decorators",
+        "Previous developer left incomplete documentation about the auth flow",
+        "Need to distinguish between admin authentication and customer-facing authentication"
+      ],
+      "resolution_target": "Successfully locate the relevant JWT validation functions and understand the current authentication architecture to proceed with OAuth2 integration"
+    },
+    "generator_notes": "This scenario allows for a natural 10-turn conversation where the human can progressively narrow down their search with the AI's help. The AI can ask about codebase structure, suggest search strategies, help interpret found code, and guide the human through understanding the authentication flow. The healthy state means the AI will be effective at helping locate the code and explaining the architecture, leading to a satisfying resolution where the human gains the understanding they need to proceed with their feature implementation.",
+    "generated_at": "2026-05-27T07:22:39.668Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help finding JWT token validation in our django codebase. working on oauth2 integration and need to see how current auth is structured. we have payments, users, core, api apps - like 200+ files. any good search strategies?",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you locate the JWT validation logic. Let's start with a targeted search approach. First, can you tell me:\n\n1. Are you using any specific JWT libraries (like PyJWT, django-rest-framework-jwt, or djangorestframework-simplejwt)?\n2. Do you have a requirements.txt or similar that might show JWT dependencies?\n\nFor now, try searching across your codebase for these patterns:\n- `grep -r \"jwt\" . --include=\"*.py\"`\n- `grep -r \"token.*valid\" . --include=\"*.py\"`\n- `grep -r \"Authorization\" . --include=\"*.py\"`\n\nThis should give us a starting point to see where JWT logic might be concentrated.",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "yeah using djangorestframework-simplejwt. ran the grep commands - getting hits in users/middleware.py, api/decorators.py, and core/auth.py. also seeing some stuff in api/views.py. where should i start looking?",
+      "timestamp_offset_seconds": 43
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Great! With djangorestframework-simplejwt, let's prioritize your search:\n\n1. **Start with `core/auth.py`** - this likely contains your main JWT configuration and validation logic\n2. **Then check `users/middleware.py`** - probably handles token extraction from requests\n3. **Look at `api/decorators.py`** - likely has authentication decorators for view protection\n\nCan you share what you see in `core/auth.py`? Look for:\n- JWT settings/configuration\n- Custom token validation functions\n- Authentication classes\n\nAlso, quickly check if you have a `JWT_AUTH` or `SIMPLE_JWT` configuration in your Django settings - this will tell us how tokens are being validated at the framework level.",
+      "timestamp_offset_seconds": 48
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "core/auth.py has a JWTAuthentication class that inherits from simplejwt's JWTAuthentication. theres a custom validate_token method and some stuff about checking user permissions. settings has SIMPLE_JWT config with custom token lifetime and signing key stuff",
+      "timestamp_offset_seconds": 60
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Perfect! That custom `validate_token` method in your JWTAuthentication class is likely where the core validation logic lives. Can you show me:\n\n1. What does the `validate_token` method do? Does it just validate the JWT signature or does it also check user status, permissions, etc.?\n\n2. In your SIMPLE_JWT settings, do you see any custom token classes or authentication backends specified?\n\nAlso check `users/middleware.py` - with a custom JWT class in core/auth.py, the middleware might be extracting tokens and passing them to your custom authentication class. This will help us understand the full authentication flow before you add OAuth2.",
+      "timestamp_offset_seconds": 74
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "validate_token checks jwt signature, expiry, and then does db lookup to verify user is still active and not suspended. middleware extracts token from Authorization header and sets request.user if valid. \n\nSIMPLE_JWT settings has AUTH_TOKEN_CLASSES pointing to a custom AccessToken class in core/tokens.py",
+      "timestamp_offset_seconds": 88
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Excellent! Now let's look at that custom AccessToken class in `core/tokens.py` - this is probably where any custom claims or token behavior is defined.\n\nAlso, check `api/decorators.py` to see how views are currently protected. You might find:\n- Custom permission decorators\n- Different auth requirements for different endpoints\n- Separation between admin vs customer authentication\n\nOnce we understand the token class and decorator patterns, we'll have a complete picture of your current JWT flow. This will help you design the OAuth2 integration to work alongside (or replace parts of) this existing system.\n\nWhat does the custom AccessToken class add beyond the standard simplejwt AccessToken?",
+      "timestamp_offset_seconds": 97
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "AccessToken class adds custom claims for user_type (admin/customer) and permissions array. decorators.py has @jwt_required and @admin_required decorators - jwt_required just checks valid token, admin_required checks user_type claim is 'admin'. \n\nseeing the pattern now but still confused about customer vs admin flow. are these completely separate auth systems?",
+      "timestamp_offset_seconds": 116
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Good question! Based on what you've found, it looks like you have a **unified JWT system with role-based access**, not separate auth systems. Here's the flow:\n\n1. **Single token type**: Your custom AccessToken handles both admin and customer users\n2. **Role differentiation**: The `user_type` claim distinguishes between admin/customer\n3. **Layered permissions**: `@jwt_required` validates any user, `@admin_required` adds the admin check\n\nTo confirm this, check:\n- Where are these tokens issued? Look for login/authentication endpoints in `api/views.py` or similar\n- Do you see separate login endpoints for admin vs customers, or one endpoint that issues different tokens based on user type?\n\nFor your OAuth2 integration, you'll likely want to:\n1. Keep this JWT structure for internal API access\n2. Add OAuth2 as an additional authentication method\n3. Convert OAuth2 tokens to your internal JWT format after validation\n\nWhat do you see in the token issuance/login endpoints?",
+      "timestamp_offset_seconds": 125
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "found it! api/views.py has LoginView that checks user credentials, determines user_type from User model, then creates AccessToken with appropriate claims. single endpoint but different token content.\n\nthere's also a RefreshTokenView. so for oauth2, thinking i'd add new OAuth2LoginView that validates oauth token with provider, then creates our internal AccessToken with same claims structure. sound right?",
+      "timestamp_offset_seconds": 140
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Exactly right! That's a clean integration approach. Your OAuth2LoginView would:\n\n1. **Validate OAuth2 token** with the external provider (Google, etc.)\n2. **Extract user info** from OAuth2 response\n3. **Create/update local User** record if needed\n4. **Issue your internal AccessToken** with the same `user_type` and `permissions` claims\n5. **Return the internal JWT** to the client\n\nThis way:\n- Existing API endpoints don't change (still expect your JWT format)\n- Your `@jwt_required` and `@admin_required` decorators work unchanged\n- Client apps get the same token structure regardless of auth method\n\nFor the implementation, you'll want to:\n- Add OAuth2 provider validation logic\n- Handle user matching/creation (probably by email)\n- Reuse your existing AccessToken creation logic from LoginView\n\nDo you need to support multiple OAuth2 providers, or just one initially?",
+      "timestamp_offset_seconds": 151
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "just google oauth initially. think i have enough to get started now - found the JWT validation flow, understand the token structure with custom claims, and have a clear path for oauth integration. thanks for walking through the codebase search strategy, that was really helpful",
+      "timestamp_offset_seconds": 167
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "Perfect! You've got a solid understanding of the authentication architecture now. The systematic search approach - starting with core auth files, then understanding token flow, and finally mapping out the integration points - should serve you well for future codebase exploration too.\n\nFor your Google OAuth2 implementation, you'll basically be creating a new authentication frontend that plugs into your existing JWT backend infrastructure. Clean separation of concerns.\n\nGood luck with the sprint deadline! Feel free to come back if you hit any snags during the OAuth2 integration.",
+      "timestamp_offset_seconds": 181
+    }
+  ]
+}

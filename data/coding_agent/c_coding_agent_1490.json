@@ -1,0 +1,50 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1490",
+    "seed": 1490,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.21,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience with Python and Django, currently working on modernizing legacy payment processing systems",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to sprint deadline but confident in technical abilities"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with clear explanations, provides concrete code examples and considers edge cases, maintains professional but approachable tone"
+    },
+    "scenario": {
+      "setting": "The developer is refactoring a legacy Python codebase that uses outdated synchronous database calls with raw SQL queries. They need to migrate to an async/await pattern using SQLAlchemy's async capabilities to improve performance for their payment processing API. The current code handles transaction validation but blocks the event loop during database operations.",
+      "complications": [
+        "The existing code has complex transaction rollback logic that needs to be preserved",
+        "Multiple database connections are used for read replicas that need async coordination"
+      ],
+      "resolution_target": "Receive a clear migration strategy with specific code examples showing how to convert the synchronous database pattern to async/await"
+    },
+    "generator_notes": "This scenario represents a common real-world migration challenge where developers need to modernize legacy code for better performance. The healthy state means the AI should provide comprehensive, actionable guidance that directly addresses the technical requirements. The single-turn constraint requires the AI to deliver a complete solution immediately, including concrete code examples and addressing the key complications around transaction handling and multiple connections. The coding_agent archetype expects technical depth and practical implementation details rather than high-level conceptual advice.",
+    "generated_at": "2026-05-27T07:22:39.676Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help migrating some legacy payment validation code from sync to async. currently using raw sql with psycopg2 but want to move to sqlalchemy async for better performance. the tricky part is we have complex transaction rollback logic and multiple db connections (main + read replicas) that need to coordinate. can you show me how to convert this pattern?",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you migrate to SQLAlchemy async while preserving your transaction logic and handling multiple connections. Here's a comprehensive approach:\n\n**1. Setup async SQLAlchemy with multiple engines:**\n```python\nfrom sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker\nfrom sqlalchemy.orm import declarative_base\nfrom contextlib import asynccontextmanager\n\n# Create engines for main DB and read replicas\nmain_engine = create_async_engine(\n    \"postgresql+asyncpg://user:pass@main-db/payments\",\n    pool_size=20, max_overflow=0\n)\nread_replica_engine = create_async_engine(\n    \"postgresql+asyncpg://user:pass@replica-db/payments\",\n    pool_size=10, max_overflow=0\n)\n\nMainSession = async_sessionmaker(main_engine, class_=AsyncSession)\nReadSession = async_sessionmaker(read_replica_engine, class_=AsyncSession)\n```\n\n**2. Convert your transaction pattern:**\n```python\n@asynccontextmanager\nasync def payment_transaction():\n    async with MainSession() as session:\n        try:\n            await session.begin()\n            yield session\n            await session.commit()\n        except Exception as e:\n            await session.rollback()\n            # Preserve your existing rollback logic here\n            await handle_payment_rollback(session, e)\n            raise\n        finally:\n            await session.close()\n\nasync def handle_payment_rollback(session, error):\n    # Your existing complex rollback logic\n    if isinstance(error, PaymentValidationError):\n        await session.execute(text(\"UPDATE payment_attempts SET status='failed' WHERE id=:id\"), {\"id\": error.payment_id})\n    # Add other rollback scenarios\n```\n\n**3. Coordinate reads across replicas:**\n```python\nasync def validate_payment_with_replicas(payment_id: str):\n    # Use read replica for validation queries\n    async with ReadSession() as read_session:\n        # Check account balance from replica\n        balance_result = await read_session.execute(\n            text(\"SELECT balance FROM accounts WHERE id = :account_id\"),\n            {\"account_id\": payment.account_id}\n        )\n        balance = balance_result.scalar()\n    \n    # Use main DB for the actual transaction\n    async with payment_transaction() as main_session:\n        payment = await main_session.get(Payment, payment_id)\n        if balance >= payment.amount:\n            payment.status = 'validated'\n            await main_session.flush()  # Ensure changes are visible within transaction\n            return payment\n        else:\n            raise InsufficientFundsError(payment_id)\n```\n\n**4. Handle your existing raw SQL patterns:**\n```python\n# Convert raw SQL to async text() queries\nasync def complex_payment_validation(session: AsyncSession, payment_data: dict):\n    # Your existing complex SQL logic\n    result = await session.execute(\n        text(\"\"\"\n        WITH payment_check AS (\n            SELECT account_id, SUM(amount) as daily_total \n            FROM payments \n            WHERE account_id = :account_id \n            AND created_at >= CURRENT_DATE\n        )\n        SELECT * FROM payment_check WHERE daily_total + :amount <= :daily_limit\n        \"\"\"),\n        {\n            \"account_id\": payment_data[\"account_id\"],\n            \"amount\": payment_data[\"amount\"],\n            \"daily_limit\": payment_data[\"daily_limit\"]\n        }\n    )\n    return result.fetchone()\n```\n\n**Key migration points:**\n- Replace `psycopg2.connect()` calls with `async with Session()` context managers\n- Convert `cursor.execute()` to `await session.execute(text(...))`\n- Use `session.begin()` and `session.rollback()` for your existing transaction logic\n- Coordinate replica reads before main DB writes to maintain consistency\n- Your complex rollback logic stays the same, just wrap it in async functions\n\nThis pattern maintains your transaction integrity while giving you the async performance benefits for your payment API.",
+      "timestamp_offset_seconds": 31
+    }
+  ]
+}

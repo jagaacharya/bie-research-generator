@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0416",
+    "seed": 416,
+    "archetype": "coding_agent",
+    "intent": "find_in_codebase",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.13,
+      "frustration_buildup": 0.08,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on payment processing microservices. Comfortable with Python and Go but newer to the legacy Java codebase they've inherited.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to an upcoming sprint deadline. Appreciates clear, actionable guidance."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Direct and technical, provides specific file paths and code snippets. Asks clarifying questions when needed to narrow down search scope."
+    },
+    "scenario": {
+      "setting": "The user is working on a bug fix for transaction validation logic in their company's payment processing system. They need to locate where currency conversion rates are being fetched and cached, as there's a suspected issue with stale exchange rates causing incorrect transaction amounts. The codebase is a multi-module Maven project with about 50,000 lines of Java code across payment-core, currency-service, and validation-engine modules.",
+      "complications": [
+        "The currency service was recently refactored and some method names may have changed",
+        "There are both REST API calls and database queries involved in rate fetching",
+        "Legacy code uses different naming conventions than newer modules"
+      ],
+      "resolution_target": "User successfully locates the currency rate caching mechanism and identifies the specific classes/methods responsible for rate retrieval and storage."
+    },
+    "generator_notes": "This scenario represents a realistic code navigation task that a developer would face when debugging financial software. The healthy state means the AI should be able to provide helpful search strategies, suggest relevant file patterns, and guide the user to the right code locations efficiently. The medium arc length allows for some back-and-forth to refine the search and handle the complications around refactored code and mixed architectural patterns. The user has made one prior attempt, suggesting they've already done some initial exploration but need more targeted assistance.",
+    "generated_at": "2026-05-27T07:22:39.669Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need help finding where we're caching currency exchange rates in our codebase. been looking for like an hour and can't track it down. we have a bug where rates seem stale and causing wrong transaction amounts. it's a maven project with payment-core, currency-service, and validation-engine modules",
+      "timestamp_offset_seconds": 21
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you locate the currency rate caching. Let's start with a targeted search approach. First, try searching for these patterns across your modules:\n\n```bash\ngrep -r \"exchange.*rate\" --include=\"*.java\" .\ngrep -r \"currency.*cache\" --include=\"*.java\" .\ngrep -r \"@Cacheable\" --include=\"*.java\" . | grep -i rate\n```\n\nAlso check for common cache-related annotations like `@CacheEvict` or `@CachePut` near rate-related code. Which module would you expect the caching logic to live in - currency-service or payment-core?",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ran those greps, found some stuff in currency-service but also payment-core. looks like there's a CurrencyRateService class and something called ExchangeRateCache. the currency-service was refactored recently so method names might be different now. should i focus on one module first?",
+      "timestamp_offset_seconds": 38
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Yes, start with currency-service since that's likely the primary location post-refactor. Look for these specific files and patterns:\n\n1. Find the ExchangeRateCache class: `find . -name \"*ExchangeRate*.java\" -o -name \"*RateCache*.java\"`\n2. Check CurrencyRateService: `find . -name \"*CurrencyRate*.java\"`\n3. Look for recent commits in currency-service: `git log --oneline --since=\"3 months ago\" currency-service/`\n\nOnce you locate ExchangeRateCache, check for:\n- Cache expiration settings (TTL values)\n- Methods like `getCachedRate()`, `refreshRates()`, or `evictStaleRates()`\n- Any scheduled jobs or background refresh logic\n\nWhat does the ExchangeRateCache class look like? Can you share the method signatures?",
+      "timestamp_offset_seconds": 53
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "found it! ExchangeRateCache in currency-service/src/main/java/com/company/currency/cache/ExchangeRateCache.java. has methods like fetchAndCacheRates(), getCachedExchangeRate(), and isRateExpired(). looks like the TTL is set to 4 hours but there's also a background refresh every 6 hours. that's probably the issue - stale window between expiry and refresh",
+      "timestamp_offset_seconds": 72
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Perfect! You've identified the root cause. That 2-hour gap between cache expiry (4h) and refresh (6h) is definitely causing stale rate issues. Here's what you should look for to fix it:\n\n1. Check the refresh scheduler configuration - likely in a `@Scheduled` annotation or application.properties\n2. Look for the background job class, probably named something like `ExchangeRateRefreshJob` or `CurrencyRateScheduler`\n3. The fix options are:\n   - Reduce refresh interval to 3 hours (before expiry)\n   - Increase TTL to 7 hours (after refresh)\n   - Add fallback logic to fetch fresh rates when cache is expired but refresh hasn't run\n\nYou'll also want to check if there's any error handling around the refresh job - if it fails, you'd get extended stale periods. Look for try-catch blocks in the refresh logic and any retry mechanisms.",
+      "timestamp_offset_seconds": 77
+    }
+  ]
+}

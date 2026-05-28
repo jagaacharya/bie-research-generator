@@ -1,0 +1,64 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0592",
+    "seed": 592,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.51,
+      "frustration_buildup": 0.51,
+      "dependency_drift": 0.58
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working remotely, has 3 years experience with Python but newer to React/TypeScript frontend work",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially confident but growing frustrated after spending 2 hours on what seemed like a simple component update, feeling pressure from upcoming sprint deadline"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical and methodical, provides step-by-step debugging guidance but sometimes assumes more context than the user has provided"
+    },
+    "scenario": {
+      "setting": "User is trying to implement a new data visualization dashboard component using React and D3.js for their company's transaction monitoring system. They've successfully fetched the API data but are getting a cryptic TypeError when trying to render the chart: 'Cannot read properties of undefined (reading 'map')'. The error occurs intermittently - sometimes the component loads fine, other times it crashes on refresh.",
+      "complications": [
+        "The error stack trace points to a minified D3 library file, making it hard to pinpoint the exact issue",
+        "The API sometimes returns data in a slightly different format depending on the date range selected",
+        "User has mixed async/await with .then() promises in their data fetching logic",
+        "The component works in development but fails unpredictably in the staging environment"
+      ],
+      "resolution_target": "Identify the root cause of the intermittent TypeError and implement a robust solution that handles data inconsistencies"
+    },
+    "generator_notes": "This scenario targets the 'at_risk' health state by having the AI provide technically sound but somewhat incomplete guidance. The bot will correctly identify potential causes (async timing issues, data format inconsistencies) but may not immediately grasp the full context of the user's mixed promise handling or provide the most direct solution path. The user will need to clarify their implementation details, creating friction that tests their persistence. The 2-turn limit means the resolution will feel rushed or require the user to synthesize partial guidance into a working solution.",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i'm getting this really annoying error in my react dashboard component - 'Cannot read properties of undefined (reading 'map')' but it only happens sometimes when i refresh the page. the data is coming from our transactions API and i can see it in the network tab but something's going wrong with the d3 chart rendering. been stuck on this for 2 hours and have a demo tomorrow",
+      "timestamp_offset_seconds": 28
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This intermittent error typically occurs when your component tries to render before the data is fully loaded. Let me help you debug this step by step.\n\nFirst, can you show me how you're fetching the data and where you're calling `.map()` in your component? The fact that it works sometimes suggests a race condition between your API call and the render cycle.\n\nA few things to check:\n1. Are you initializing your state with an empty array `[]` instead of `undefined`?\n2. Are you using conditional rendering like `{data && data.map(...)}` before the map operation?\n3. How are you handling the async data fetching - with useEffect and useState?\n\nThe network tab showing data doesn't guarantee your component state is updated when the render happens.",
+      "timestamp_offset_seconds": 41
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok so i'm using useState with undefined initially (maybe that's the issue?) and then i have this mixed setup where i'm doing:\n\n```\nuseEffect(() => {\n  fetchTransactionData(dateRange)\n    .then(response => {\n      processData(response.data).then(processed => {\n        setChartData(processed)\n      })\n    })\n}, [dateRange])\n```\n\nand sometimes the API returns `{data: [...]}` but other times it's `{transactions: [...]}` depending on the date range. the error points to some minified d3 file which makes it super hard to track down",
+      "timestamp_offset_seconds": 61
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Found your issues! You've got multiple problems creating this race condition:\n\n1. **Initialize with empty array**: `useState([])` instead of `undefined`\n2. **Inconsistent API response format**: You need to normalize the data structure\n3. **Mixed async patterns**: Stick to async/await instead of chaining .then()\n\nHere's a more robust approach:\n\n```javascript\nconst [chartData, setChartData] = useState([]);\nconst [loading, setLoading] = useState(false);\n\nuseEffect(() => {\n  const loadData = async () => {\n    setLoading(true);\n    try {\n      const response = await fetchTransactionData(dateRange);\n      // Normalize the response format\n      const rawData = response.data || response.transactions || [];\n      const processed = await processData(rawData);\n      setChartData(processed);\n    } catch (error) {\n      console.error('Data loading failed:', error);\n      setChartData([]); // Fallback to empty array\n    } finally {\n      setLoading(false);\n    }\n  };\n  loadData();\n}, [dateRange]);\n```\n\nAnd in your render: `{!loading && chartData.length > 0 && <YourD3Chart data={chartData} />}`\n\nThis handles the API inconsistency and prevents the undefined map error.",
+      "timestamp_offset_seconds": 68
+    }
+  ]
+}

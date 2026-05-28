@@ -1,0 +1,185 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0606",
+    "seed": 606,
+    "archetype": "custom",
+    "intent": "domain_specific_action",
+    "health_state": "at_risk",
+    "arc_length_band": "long",
+    "arc_length_target": 15,
+    "expected_layer_z": {
+      "trust_calibration": 0.59,
+      "frustration_buildup": 0.34,
+      "dependency_drift": 0.46
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, has moderate experience with APIs but new to cryptocurrency trading platforms",
+      "prior_attempts": 3,
+      "emotional_baseline": "Initially confident but growing increasingly frustrated after multiple failed attempts to integrate a complex trading API, feeling pressure from upcoming project deadline"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical support specialist with solid API knowledge but limited experience with this specific cryptocurrency exchange's newer features and edge cases"
+    },
+    "scenario": {
+      "setting": "User is trying to integrate the Kraken Pro API into their company's portfolio management dashboard. They need to implement real-time price feeds and automated trading functionality for institutional clients. The integration involves complex authentication, websocket connections, and handling rate limits. Previous attempts failed due to authentication errors and unexpected API responses during market volatility periods.",
+      "complications": [
+        "API documentation is outdated for the specific endpoint combination needed",
+        "Rate limiting behavior differs between sandbox and production environments",
+        "Authentication tokens expire inconsistently during high-volume trading periods",
+        "Websocket connections drop during market volatility without clear error codes",
+        "The AI assistant lacks access to the latest API changelog and known issues"
+      ],
+      "resolution_target": "User successfully implements a working API integration with proper error handling, but requires multiple workarounds and feels uncertain about the solution's robustness"
+    },
+    "generator_notes": "This scenario creates natural friction through technical complexity and incomplete information rather than AI incompetence. The 'at_risk' health state manifests as the user getting functional help but with significant effort, workarounds, and lingering concerns about reliability. The 15-turn length allows for multiple debugging cycles, partial solutions, and iterative problem-solving. The AI's moderate capability means it can provide substantial technical guidance but will hit knowledge gaps around edge cases and recent platform changes, creating realistic friction points that mirror real-world API integration challenges.",
+    "generated_at": "2026-05-27T15:40:45.044Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm trying to integrate kraken pro api into our dashboard and running into auth issues. been at this for 3 days now and getting nowhere. the docs seem outdated for what i need",
+      "timestamp_offset_seconds": 10
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you with Kraken Pro API authentication! The most common issue is with the signature generation. Are you using the REST API or WebSocket API? And what specific authentication error are you seeing - is it a 401 Unauthorized or something else?",
+      "timestamp_offset_seconds": 22
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "both actually - need rest for account info and websockets for real-time feeds. getting 401s on rest calls even though my api keys are definitely correct. also the websocket auth seems totally different from what the docs show",
+      "timestamp_offset_seconds": 32
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "For REST API 401 errors, let's check your signature generation first. You need to create a SHA256 HMAC using your private key. The message should be: API-Path + SHA256(nonce + POST-data). Make sure you're including the 'API-Key' and 'API-Sign' headers, and that your nonce is increasing. \n\nFor WebSocket auth, you're right that it's different - you need to get a token from the REST API first using the GetWebSocketsToken endpoint, then use that token in your WebSocket connection. Are you getting the token successfully?",
+      "timestamp_offset_seconds": 44
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ok the signature part makes sense but i'm still getting 401s. using python with requests library. let me double check the nonce... wait, what exactly counts as POST-data here? i'm doing a GET request for account balance",
+      "timestamp_offset_seconds": 64
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Ah, good catch! For GET requests, the POST-data should be empty, so your message for the signature would just be: API-Path + SHA256(nonce). Make sure you're still including the nonce in your request data though, even for GET requests.\n\nAlso double-check that your API-Path includes the full path like '/0/private/Balance' not just 'Balance'. And your nonce should be a Unix timestamp in microseconds, not seconds.",
+      "timestamp_offset_seconds": 74
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "still 401... this is driving me crazy. i'm using int(time.time() * 1000000) for nonce, path is '/0/private/Balance', and i'm base64 encoding the signature. am i missing something obvious?",
+      "timestamp_offset_seconds": 90
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Let me walk through the exact signature process - there might be an encoding issue. Here's the step-by-step:\n\n1. Create the message: path + SHA256(nonce + post_data)\n2. For the SHA256 part, you need to hash the string nonce + post_data, then get the digest (not hex)\n3. Concatenate the path with that digest\n4. HMAC-SHA512 that combined message with your base64-decoded private key\n5. Base64 encode the result\n\nThe tricky part is step 2 - make sure you're getting the binary digest from SHA256, not the hex representation.",
+      "timestamp_offset_seconds": 105
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "wait hold up - hmac-sha512? i've been using hmac-sha256 this whole time because that's what i thought you said earlier",
+      "timestamp_offset_seconds": 120
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Oh no, sorry for the confusion! You're absolutely right - I misspoke earlier. Kraken uses HMAC-SHA512 for the final signature, not SHA256. The SHA256 is only used for hashing the nonce + post_data portion. So the correct process is:\n\n1. SHA256(nonce + post_data) -> binary digest\n2. path + that digest -> combined message  \n3. HMAC-SHA512(combined message, base64_decoded_private_key)\n4. Base64 encode the result\n\nThat's probably why you're getting 401s. Try switching to SHA512 for the HMAC step.",
+      "timestamp_offset_seconds": 135
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "ugh ok let me try that... \n\n*few minutes later*\n\nOK that worked! finally getting account data. but now the websocket is being a pain. i got the token from GetWebSocketsToken but when i try to connect i'm getting disconnected immediately with no error message",
+      "timestamp_offset_seconds": 155
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Great progress on the REST API! For WebSocket disconnections without error messages, a few things to check:\n\n1. Are you connecting to the right endpoint? Should be 'wss://ws.kraken.com/'\n2. The token has a short expiration (usually 15 minutes), so make sure it's fresh\n3. You need to send a subscription message immediately after connecting, not just authenticate\n4. Try connecting with just a public subscription first (like ticker data) to see if the connection itself works\n\nWhat does your initial WebSocket connection code look like?",
+      "timestamp_offset_seconds": 165
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "using websocket-client library, connecting to wss://ws.kraken.com/ and sending this right after connect:\n{\"event\":\"subscribe\",\"pair\":[\"BTC/USD\"],\"subscription\":{\"name\":\"ticker\",\"token\":\"my_token_here\"}}\n\nbut it just drops. should i be doing some kind of auth step first?",
+      "timestamp_offset_seconds": 191
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "The issue might be that you're including the token in a public subscription. For public data like ticker, you don't need the token at all. Try this instead:\n\n```json\n{\"event\":\"subscribe\",\"pair\":[\"XBT/USD\"],\"subscription\":{\"name\":\"ticker\"}}\n```\n\nAlso note I changed \"BTC/USD\" to \"XBT/USD\" - Kraken uses XBT for Bitcoin in their pair names.\n\nThe token is only needed for private subscriptions like account balance updates or open orders. Are you planning to subscribe to private feeds as well?",
+      "timestamp_offset_seconds": 202
+    },
+    {
+      "turn": 15,
+      "actor": "human",
+      "content": "yeah i need both public and private feeds. let me try the public one first... ok that's working now, getting ticker data. but when i try to add a private subscription for account balance it disconnects again",
+      "timestamp_offset_seconds": 214
+    },
+    {
+      "turn": 16,
+      "actor": "ai",
+      "content": "For private subscriptions, you need to include the token in the subscription object. Try this format for account balance:\n\n```json\n{\"event\":\"subscribe\",\"subscription\":{\"name\":\"ownTrades\",\"token\":\"your_token_here\"}}\n```\n\nWait, actually I'm not sure if \"account balance\" is available as a WebSocket subscription. Let me think... Kraken WebSocket supports \"ownTrades\" and \"openOrders\" for private data, but real-time balance updates might not be available. You might need to poll the REST API for balance updates instead.\n\nWhat specific private data do you need in real-time?",
+      "timestamp_offset_seconds": 229
+    },
+    {
+      "turn": 17,
+      "actor": "human",
+      "content": "we need to track portfolio changes in real-time for our institutional clients. so yeah, balance updates would be ideal but if that's not available then trade confirmations would work. let me try ownTrades...",
+      "timestamp_offset_seconds": 240
+    },
+    {
+      "turn": 18,
+      "actor": "ai",
+      "content": "ownTrades should work well for tracking portfolio changes! That will give you real-time notifications whenever trades execute, which you can use to update balances on your side.\n\nOne heads up though - in production, the WebSocket connections can be flaky during high volatility periods. I'd recommend implementing a reconnection strategy with exponential backoff, and maybe keep a REST API fallback to sync up periodically in case you miss any trades due to connection drops.\n\nHow's the ownTrades subscription working for you?",
+      "timestamp_offset_seconds": 247
+    },
+    {
+      "turn": 19,
+      "actor": "human",
+      "content": "it's connecting and i'm getting some data, but the format is weird and doesn't match the docs. also the connection keeps dropping every few minutes. is this normal? this is supposed to go live next week and i'm getting nervous about reliability",
+      "timestamp_offset_seconds": 270
+    },
+    {
+      "turn": 20,
+      "actor": "ai",
+      "content": "Unfortunately, connection drops every few minutes can be normal during busy market periods - Kraken's WebSocket isn't the most stable. For a production system going live next week, I'd strongly recommend:\n\n1. Implement automatic reconnection with the token refresh (remember tokens expire)\n2. Keep track of the last received trade ID and use REST API to backfill any missed trades after reconnections\n3. Set up monitoring/alerting for connection health\n\nFor the data format issue - are you seeing extra fields or different field names than expected? Sometimes the live data includes additional fields not shown in examples. Can you share what you're seeing vs what you expected?",
+      "timestamp_offset_seconds": 285
+    },
+    {
+      "turn": 21,
+      "actor": "human",
+      "content": "yeah the format has extra fields and some nested arrays that aren't documented. plus i just realized - the rate limiting in production seems way more aggressive than sandbox. i'm hitting limits even with just a few requests per minute. this whole integration feels fragile",
+      "timestamp_offset_seconds": 309
+    },
+    {
+      "turn": 22,
+      "actor": "ai",
+      "content": "You're right to be concerned - that's definitely a frustrating situation for a production deadline. The rate limiting differences between sandbox and production are unfortunately common but poorly documented.\n\nFor the rate limits, try implementing a request queue with delays between calls. Start with 1-2 requests per second max and adjust based on what you're seeing.\n\nFor the data format discrepancies, I'd suggest building a parser that handles the documented fields and logs/ignores unexpected ones for now. You can always enhance it later.\n\nGiven your timeline, you might want to consider a hybrid approach - use WebSocket for real-time price feeds (more reliable) and REST polling for account updates, even if it's not perfectly real-time. Would that work for your use case?",
+      "timestamp_offset_seconds": 316
+    },
+    {
+      "turn": 23,
+      "actor": "human",
+      "content": "that might have to work. i'm just worried about telling my team we have a solution that needs constant babysitting. the websocket reconnection logic alone is turning into a nightmare with all the edge cases",
+      "timestamp_offset_seconds": 335
+    },
+    {
+      "turn": 24,
+      "actor": "ai",
+      "content": "I totally understand that concern - maintaining a finicky integration isn't ideal, especially for institutional clients who expect reliability. Here's what I'd suggest for your situation:\n\n1. Document all the workarounds and monitoring requirements clearly\n2. Build in circuit breakers - if WebSocket fails X times, fall back to REST polling temporarily\n3. Set up proper logging so you can track failure patterns and optimize over time\n4. Consider reaching out to Kraken's API support directly about the production rate limiting differences - they might have undocumented guidance\n\nIt's not perfect, but with proper error handling and fallbacks, you can make it work reliably enough for launch. Many teams deal with similar API quirks in crypto exchanges unfortunately.",
+      "timestamp_offset_seconds": 345
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0676",
+    "seed": 676,
+    "archetype": "coding_agent",
+    "intent": "explain_code",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.14,
+      "dependency_drift": 0.17
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working remotely from Portland. Comfortable with Python and JavaScript but encountering unfamiliar React hooks patterns in a legacy codebase.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Mildly curious and focused, with slight time pressure to understand the code before a team standup meeting in an hour"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Clear, methodical coding mentor who breaks down complex concepts step-by-step with practical examples and explains the 'why' behind patterns"
+    },
+    "scenario": {
+      "setting": "The user has inherited a React component from a departed team member that handles real-time cryptocurrency price updates. The component uses several advanced React hooks (useCallback, useMemo, useRef) in ways the user hasn't seen before, particularly around WebSocket connection management and performance optimization. They need to understand how it works to fix a bug where price updates occasionally stop flowing.",
+      "complications": [
+        "The original developer left minimal comments and used some non-standard naming conventions",
+        "There are nested useEffect dependencies that aren't immediately obvious",
+        "The WebSocket reconnection logic involves a custom hook that references itself"
+      ],
+      "resolution_target": "User gains clear understanding of the hook patterns and feels confident to debug the WebSocket connection issue"
+    },
+    "generator_notes": "This scenario creates a realistic coding explanation situation where the user needs practical help understanding complex React patterns. The healthy state means the AI should provide clear, comprehensive explanations that satisfy the user's learning needs. The medium arc length with 2 turns allows for an initial detailed explanation followed by a clarifying follow-up. The complications add realistic complexity without making the scenario overly technical - focusing on common real-world issues like poor documentation and complex hook interactions that many developers encounter.",
+    "generated_at": "2026-05-27T07:22:39.671Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i inherited this react component for crypto price updates and im pretty lost on how the hooks are working together. the websocket connection keeps dropping and i need to understand the code before standup in like an hour. there's a bunch of useCallback, useMemo, and useRef stuff that looks way more complex than what im used to. can you help me understand what's going on here?",
+      "timestamp_offset_seconds": 14
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'd be happy to help you understand those React hooks in your crypto price component! Let me break down how they likely work together for WebSocket management:\n\n**useRef** is probably storing the WebSocket instance itself - this keeps the same connection object across re-renders without causing new connections.\n\n**useCallback** is likely wrapping your WebSocket event handlers (onmessage, onopen, onerror) so they don't get recreated on every render, which would cause the WebSocket to rebind listeners constantly.\n\n**useMemo** might be processing/formatting the incoming price data or managing connection state to avoid expensive recalculations.\n\nThe typical pattern looks like:\n```javascript\nconst wsRef = useRef(null);\nconst handleMessage = useCallback((event) => {\n  // process price data\n}, [dependencies]);\n\nuseEffect(() => {\n  wsRef.current = new WebSocket(url);\n  wsRef.current.onmessage = handleMessage;\n  return () => wsRef.current?.close();\n}, [handleMessage]);\n```\n\nFor the dropping connection issue - check if your useCallback dependencies are causing the WebSocket to reconnect unexpectedly. Can you share the specific hook setup that's confusing you? I can explain exactly how those pieces fit together.",
+      "timestamp_offset_seconds": 20
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok that makes sense! the part that's really confusing me is there's this custom hook called useWebSocketManager that seems to call itself somehow? and the useEffect has like 4 different dependencies including some state that gets updated inside the effect itself. is that normal or is this what's causing the connection drops?",
+      "timestamp_offset_seconds": 50
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Ah, that's a classic problematic pattern! What you're seeing is likely causing your connection drops. Here's what's probably happening:\n\n**The self-referencing custom hook** - this usually means the hook is returning a function that updates state, and that same function is listed as a dependency somewhere. This creates a cycle where the hook triggers itself to re-run.\n\n**The useEffect with 4+ dependencies where state gets updated inside** - this is a red flag. When you update state inside a useEffect that depends on that same state, you get infinite re-render loops or constant reconnections.\n\nThe typical broken pattern looks like:\n```javascript\nconst useWebSocketManager = () => {\n  const [connectionState, setConnectionState] = useState('connecting');\n  \n  useEffect(() => {\n    // WebSocket setup\n    setConnectionState('connected'); // This triggers re-run!\n  }, [connectionState, otherDeps]); // connectionState as dependency = loop\n}\n```\n\n**Fix strategies:**\n1. Remove state setters from dependency arrays - use functional updates instead: `setState(prev => newValue)`\n2. Split the useEffect into separate effects with focused responsibilities\n3. Use useRef for values that shouldn't trigger re-renders\n\nThe connection drops are almost certainly from the WebSocket being recreated every time this dependency loop runs. You'll want to stabilize those dependencies or restructure the effect to avoid the circular updates.",
+      "timestamp_offset_seconds": 63
+    }
+  ]
+}

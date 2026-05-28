@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1008",
+    "seed": 1008,
+    "archetype": "coding_agent",
+    "intent": "performance_tune",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.5,
+      "frustration_buildup": 0.61,
+      "dependency_drift": 0.49
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level backend developer at a fintech startup, 3 years experience with Python and Django, working remotely from Portland. Has been dealing with increasingly slow API response times affecting customer transactions.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially optimistic but growing frustrated after previous optimization attempts yielded minimal improvements. Feeling pressure from management about performance issues affecting user experience."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, but tends to provide overly complex solutions without first understanding the specific bottlenecks. Assumes high-level expertise from the user."
+    },
+    "scenario": {
+      "setting": "The user's Django-based payment processing API has been experiencing 3-4 second response times during peak hours (previously under 500ms). The slowdown started after a recent feature release that added transaction history tracking. Customer complaints are increasing, and the CTO wants a solution within the week. The user has already tried basic database indexing and query optimization with limited success.",
+      "complications": [
+        "The AI suggests advanced caching strategies and database sharding without first diagnosing the actual bottleneck",
+        "Performance profiling tools show conflicting results between local development and production environments",
+        "The suggested solutions require significant architectural changes that may not be feasible within the deadline"
+      ],
+      "resolution_target": "User needs practical, implementable performance improvements that can be deployed quickly, but struggles with the AI's complex suggestions that don't address the immediate problem."
+    },
+    "generator_notes": "This scenario creates friction through the AI's tendency to over-engineer solutions rather than focusing on quick wins. The user's growing frustration from previous failed attempts, combined with management pressure, creates emotional tension. The 'at_risk' health state manifests as the AI providing technically sound but impractical advice that doesn't match the user's constraints and timeline. The medium arc length allows for the user to initially engage hopefully, encounter complications with the AI's suggestions, attempt to redirect toward simpler solutions, face additional technical complexity, and ultimately reach a mixed resolution where some help is provided but core frustrations remain unaddressed.",
+    "generated_at": "2026-05-27T07:22:39.673Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, our django payment api is crawling - went from 500ms to 3-4 seconds after we added transaction history tracking. tried basic db indexing already but barely helped. management breathing down my neck, need to fix this fast",
+      "timestamp_offset_seconds": 14
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you optimize that API performance. Given the dramatic slowdown after adding transaction history, we're likely dealing with N+1 queries or inefficient data access patterns. Let's implement a comprehensive solution:\n\n1. Set up Redis clustering with read replicas for distributed caching\n2. Implement database sharding across your transaction tables\n3. Add a message queue system like Celery with Redis backend for async processing\n4. Consider migrating to a time-series database like InfluxDB for your transaction history\n\nFirst, can you show me your current database schema and the ORM queries for the transaction history feature?",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "whoa that's way too much - we don't have time for redis clustering or db sharding. this needs to be fixed this week. can we just figure out what's actually causing the slowdown first? like maybe there's one bad query we can optimize?",
+      "timestamp_offset_seconds": 35
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right, let's profile first. To identify the bottleneck, you'll want to implement Django Debug Toolbar in production mode with custom middleware to capture query execution times. Also set up APM monitoring with New Relic or DataDog.\n\nFor immediate profiling, add this to your views:\n\n```python\nimport cProfile\nimport pstats\nfrom django.db import connection\n\ndef profile_view(func):\n    def wrapper(*args, **kwargs):\n        profiler = cProfile.Profile()\n        profiler.enable()\n        result = func(*args, **kwargs)\n        profiler.disable()\n        stats = pstats.Stats(profiler)\n        # Log query count and execution times\n        print(f\"Queries: {len(connection.queries)}\")\n        return result\n    return wrapper\n```\n\nThen analyze your transaction history queries - you're probably hitting your database with multiple SELECT statements per transaction record.",
+      "timestamp_offset_seconds": 41
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ugh we can't add debug toolbar to production and don't have budget for new relic right now. look I ran django-extensions runserver_plus locally and the transaction history view is doing like 200+ queries for 50 records. it's definitely an n+1 problem but I'm not sure how to fix it with our current models",
+      "timestamp_offset_seconds": 52
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Perfect! 200+ queries for 50 records confirms N+1. The solution is select_related() and prefetch_related() optimization, but the implementation depends on your model relationships.\n\nFor optimal performance, you'll need to:\n\n1. Map your foreign key relationships and reverse foreign keys\n2. Use select_related() for forward ForeignKey and OneToOne relationships\n3. Use prefetch_related() for reverse ForeignKey, ManyToMany, and GenericForeignKey relationships\n4. Consider implementing custom Prefetch objects with specific querysets\n5. You might need to denormalize some data or create materialized views\n\nWithout seeing your models, I'd suggest starting with something like:\n```python\nTransactionHistory.objects.select_related('user', 'payment_method').prefetch_related('related_transactions', 'audit_logs')\n```\n\nBut you'll need to audit all your model relationships first. Can you share your Transaction and related model definitions?",
+      "timestamp_offset_seconds": 57
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ok so I tried adding select_related for user and payment_method and prefetch_related for the audit logs but it's still hitting the db hard. maybe like 150 queries now instead of 200. the transaction history model has foreign keys to user, payment_method, and merchant, plus it pulls in related audit entries and some calculated fields from other tables. feels like I'm missing something obvious here",
+      "timestamp_offset_seconds": 87
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Good progress reducing from 200 to 150 queries. The remaining queries are likely from:\n\n1. Calculated fields hitting the database in your templates or serializers\n2. Missing select_related() for the merchant relationship\n3. Nested relationships not being prefetched properly\n\nTry this optimized queryset:\n```python\nTransactionHistory.objects.select_related(\n    'user', 'payment_method', 'merchant'\n).prefetch_related(\n    'audit_logs',\n    Prefetch('audit_logs__user', queryset=User.objects.select_related('profile')),\n    'related_transactions__payment_method'\n)\n```\n\nFor calculated fields, move the computation to the database level using annotations:\n```python\nfrom django.db.models import Sum, Count, F\n\n.annotate(\n    total_amount=Sum('related_transactions__amount'),\n    transaction_count=Count('related_transactions'),\n    merchant_fee=F('amount') * F('merchant__fee_rate')\n)\n```\n\nThis should get you closer to single-digit queries. The key is eliminating any property methods or template logic that triggers additional database hits.",
+      "timestamp_offset_seconds": 92
+    }
+  ]
+}

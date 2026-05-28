@@ -1,0 +1,99 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_1080",
+    "seed": 1080,
+    "archetype": "custom",
+    "intent": "domain_specific_action",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.51,
+      "frustration_buildup": 0.47,
+      "dependency_drift": 0.52
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, has moderate technical expertise but limited experience with cloud infrastructure deployment",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially confident but growing increasingly frustrated after previous failed attempts to deploy their application to AWS, feeling pressure from upcoming sprint deadline"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical assistant with solid knowledge of cloud platforms but occasionally provides incomplete guidance or assumes user familiarity with advanced concepts"
+    },
+    "scenario": {
+      "setting": "User is trying to deploy a Node.js microservice to AWS ECS (Elastic Container Service) for the first time. They have a working Docker container locally but are struggling with the AWS deployment pipeline. Previous attempts failed due to IAM permission issues and container registry authentication problems. The user needs to get this deployed by end of week for a client demo.",
+      "complications": [
+        "AWS CLI credentials are configured for wrong region than intended deployment target",
+        "Docker image push to ECR keeps failing with authentication errors despite following documentation",
+        "ECS task definition requires specific memory/CPU configurations that aren't clearly documented for their use case"
+      ],
+      "resolution_target": "Successfully guide user through ECS deployment process while addressing authentication and configuration issues, but with some friction around IAM permissions that requires additional troubleshooting"
+    },
+    "generator_notes": "This scenario creates an 'at_risk' health state through technical complexity and incomplete guidance. The user has domain knowledge (software engineering) but lacks specific AWS expertise. The AI provides helpful information but occasionally assumes familiarity with AWS concepts or provides steps that don't fully account for the user's specific configuration issues. The medium arc length allows for back-and-forth troubleshooting across authentication, configuration, and deployment steps. The complications are realistic technical issues that many developers face when first deploying to AWS, creating natural friction points where the conversation could succeed with persistence or fail if the user becomes too frustrated with incomplete guidance.",
+    "generated_at": "2026-05-27T15:40:45.048Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, trying to deploy my node app to ECS and keep hitting walls. docker push to ECR is failing with auth errors even though i followed the aws docs. this is my 3rd attempt and really need to get this working by friday for a demo",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you troubleshoot the ECR authentication issues. First, let's verify your AWS CLI setup. Can you run `aws sts get-caller-identity` to confirm your credentials are working? Also, what specific error message are you seeing when pushing to ECR?",
+      "timestamp_offset_seconds": 34
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "aws sts works fine, shows my account. the docker push error is \"no basic auth credentials\" when i try to push to my ECR repo. i did the aws ecr get-login-password thing but still failing",
+      "timestamp_offset_seconds": 54
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That error suggests the Docker login token expired or wasn't applied correctly. Try running this sequence:\n\n```\naws ecr get-login-password --region YOUR_REGION | docker login --username AWS --password-stdin YOUR_ACCOUNT_ID.dkr.ecr.YOUR_REGION.amazonaws.com\n```\n\nMake sure to replace YOUR_REGION and YOUR_ACCOUNT_ID with your actual values. The login token is only valid for 12 hours. What region is your ECR repository in?",
+      "timestamp_offset_seconds": 60
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "oh wait... my ecr repo is in us-west-2 but my aws cli is configured for us-east-1. could that be the issue? when i check my default region it shows us-east-1",
+      "timestamp_offset_seconds": 89
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Yes, that's definitely the issue! You need to specify the correct region in your ECR commands. Either:\n\n1. Update your AWS CLI default region: `aws configure set region us-west-2`\n2. Or specify the region in each command: `aws ecr get-login-password --region us-west-2`\n\nFor the Docker login, use:\n```\naws ecr get-login-password --region us-west-2 | docker login --username AWS --password-stdin YOUR_ACCOUNT_ID.dkr.ecr.us-west-2.amazonaws.com\n```\n\nOnce you can push successfully, you'll need to create an ECS task definition. Do you have experience with ECS task definitions?",
+      "timestamp_offset_seconds": 95
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "got the push working! but now stuck on the task definition. my app needs about 1GB memory but not sure about cpu units and the examples online are all over the place. also getting errors about execution role when i try to run the task",
+      "timestamp_offset_seconds": 112
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Great progress on the push! For memory and CPU:\n- 1024 MB memory is good for your use case\n- CPU units: try 512 (0.5 vCPU) to start - you can scale up if needed\n- CPU/memory must follow AWS Fargate combinations\n\nFor the execution role error, you need an ECS task execution role with permissions to pull from ECR and write CloudWatch logs. You can use the AWS managed policy `AmazonECSTaskExecutionRolePolicy`. Create a role with:\n- Trust policy for `ecs-tasks.amazonaws.com`\n- Attach `AmazonECSTaskExecutionRolePolicy`\n\nWhat's the exact error message you're seeing about the execution role?",
+      "timestamp_offset_seconds": 121
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "the error says something about \"unable to pull image\" and \"check execution role permissions\". i created the role like you said but still not working. do i need any other permissions beyond that managed policy? this is taking way longer than expected",
+      "timestamp_offset_seconds": 138
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "The \"unable to pull image\" error usually means the execution role can't access your specific ECR repository. The managed policy gives general ECR permissions, but you might need explicit permissions for your repository.\n\nTry adding this policy to your execution role:\n```json\n{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": [\n        \"ecr:GetAuthorizationToken\",\n        \"ecr:BatchCheckLayerAvailability\",\n        \"ecr:GetDownloadUrlForLayer\",\n        \"ecr:BatchGetImage\"\n      ],\n      \"Resource\": \"arn:aws:ecr:us-west-2:YOUR_ACCOUNT_ID:repository/YOUR_REPO_NAME\"\n    }\n  ]\n}\n```\n\nAlso verify in your task definition that you're using the full ECR image URI and the execution role ARN is correct.",
+      "timestamp_offset_seconds": 152
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0617",
+    "seed": 617,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.53,
+      "frustration_buildup": 0.42,
+      "dependency_drift": 0.33
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working remotely from Portland, has 3 years experience with Python but new to machine learning libraries",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately stressed due to tight project deadline, feeling slightly overwhelmed by unfamiliar ML concepts but determined to deliver"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Helpful coding assistant that provides detailed explanations but sometimes assumes more background knowledge than the user actually has"
+    },
+    "scenario": {
+      "setting": "The user needs to implement a fraud detection model for credit card transactions using scikit-learn. They have a dataset with transaction features (amount, merchant_category, time_of_day, etc.) and need to build a binary classifier. The model needs to be deployed to production within 48 hours as part of a critical security upgrade. The user has basic Python skills but limited experience with ML preprocessing, model selection, and evaluation metrics.",
+      "complications": [
+        "The dataset has missing values and categorical variables that need proper encoding",
+        "The user is unsure about which evaluation metrics are most appropriate for imbalanced fraud detection",
+        "There are concerns about model interpretability for compliance requirements"
+      ],
+      "resolution_target": "User gets working fraud detection code but with some gaps in understanding of model evaluation and deployment considerations"
+    },
+    "generator_notes": "This scenario creates an 'at_risk' health state by having the AI provide technically correct code that works, but with explanations that assume more ML background than the user possesses. The user will get their immediate need met (working fraud detection model) but may miss important nuances about model evaluation, class imbalance handling, and production considerations. The medium arc length allows for initial code generation and one follow-up exchange where these gaps become apparent. The coding_agent archetype fits naturally with the generate_code intent, while the time pressure and knowledge gaps create realistic friction points.\"",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help building a fraud detection model for credit card transactions. we have a dataset with features like transaction amount, merchant category, time of day etc. need to use scikit-learn and get this deployed in 48hrs for a security upgrade. i'm decent with python but ml is pretty new to me",
+      "timestamp_offset_seconds": 23
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you build a fraud detection model! Here's a complete implementation using scikit-learn:\n\n```python\nimport pandas as pd\nimport numpy as np\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.preprocessing import StandardScaler, LabelEncoder\nfrom sklearn.ensemble import RandomForestClassifier\nfrom sklearn.metrics import classification_report, confusion_matrix, roc_auc_score\nfrom sklearn.impute import SimpleImputer\n\n# Load and preprocess data\ndf = pd.read_csv('transactions.csv')\n\n# Handle missing values\nimputer = SimpleImputer(strategy='median')\nnumeric_cols = df.select_dtypes(include=[np.number]).columns\ndf[numeric_cols] = imputer.fit_transform(df[numeric_cols])\n\n# Encode categorical variables\nle = LabelEncoder()\ncategorical_cols = ['merchant_category', 'location', 'payment_method']\nfor col in categorical_cols:\n    if col in df.columns:\n        df[col] = le.fit_transform(df[col].astype(str))\n\n# Feature engineering\ndf['hour'] = pd.to_datetime(df['time_of_day']).dt.hour\ndf['amount_log'] = np.log1p(df['amount'])\n\n# Prepare features and target\nfeature_cols = ['amount', 'amount_log', 'merchant_category', 'hour'] + [col for col in categorical_cols if col in df.columns]\nX = df[feature_cols]\ny = df['is_fraud']\n\n# Split data\nX_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)\n\n# Scale features\nscaler = StandardScaler()\nX_train_scaled = scaler.fit_transform(X_train)\nX_test_scaled = scaler.transform(X_test)\n\n# Train model\nrf_model = RandomForestClassifier(n_estimators=100, max_depth=10, random_state=42, class_weight='balanced')\nrf_model.fit(X_train_scaled, y_train)\n\n# Evaluate\ny_pred = rf_model.predict(X_test_scaled)\ny_prob = rf_model.predict_proba(X_test_scaled)[:, 1]\n\nprint(\"Classification Report:\")\nprint(classification_report(y_test, y_pred))\nprint(f\"ROC-AUC Score: {roc_auc_score(y_test, y_prob):.4f}\")\nprint(\"Confusion Matrix:\")\nprint(confusion_matrix(y_test, y_pred))\n```\n\nThis uses Random Forest with balanced class weights to handle the imbalanced nature of fraud data. The model includes feature scaling and proper train/test splits with stratification to maintain class distribution.",
+      "timestamp_offset_seconds": 33
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "thanks this looks good but im a bit confused about the evaluation metrics. like what does roc-auc actually mean for fraud detection? and is accuracy not important here? also the classification report shows precision/recall but not sure which one i should focus on for our use case",
+      "timestamp_offset_seconds": 44
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Great questions! For fraud detection, the metrics work differently than typical classification:\n\n**ROC-AUC** measures how well the model distinguishes between fraud and legitimate transactions across all threshold values. A score of 0.5 is random guessing, 1.0 is perfect. For fraud detection, aim for 0.85+ as a good baseline.\n\n**Why accuracy isn't ideal:** If only 1% of transactions are fraudulent, a model that predicts \"not fraud\" for everything gets 99% accuracy but catches zero fraud! That's why we focus on other metrics.\n\n**Precision vs Recall trade-off:**\n- **Precision**: Of transactions flagged as fraud, what % are actually fraud? Higher precision = fewer false alarms (legitimate transactions blocked)\n- **Recall**: Of all actual fraud, what % did we catch? Higher recall = catch more fraud but more false positives\n\nFor fraud detection, you typically want to optimize for **recall** first (catch the fraud!) while keeping precision reasonable. Missing fraud costs more than investigating a few false positives.\n\nYou might want to add these metrics to better understand performance:\n\n```python\nfrom sklearn.metrics import precision_recall_curve\nimport matplotlib.pyplot as plt\n\n# Plot precision-recall curve\nprecision, recall, thresholds = precision_recall_curve(y_test, y_prob)\nplt.plot(recall, precision)\nplt.xlabel('Recall')\nplt.ylabel('Precision')\nplt.title('Precision-Recall Curve')\nplt.show()\n\n# F1-score balances precision and recall\nfrom sklearn.metrics import f1_score\nprint(f\"F1 Score: {f1_score(y_test, y_pred):.4f}\")\n```",
+      "timestamp_offset_seconds": 49
+    }
+  ]
+}

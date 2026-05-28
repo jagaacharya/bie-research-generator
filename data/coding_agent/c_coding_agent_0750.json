@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0750",
+    "seed": 750,
+    "archetype": "coding_agent",
+    "intent": "dependency_question",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.18,
+      "frustration_buildup": 0.09,
+      "dependency_drift": 0.15
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React-based trading dashboard",
+      "prior_attempts": 2,
+      "emotional_baseline": "Slightly anxious about making the right architectural choice, wants to understand trade-offs rather than just get a quick fix"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable coding mentor who explains concepts clearly and encourages independent thinking while providing practical guidance"
+    },
+    "scenario": {
+      "setting": "The user is building a real-time stock price display component and needs to decide between using WebSockets, Server-Sent Events, or polling for live data updates. They've already tried a basic polling approach but are concerned about performance and scalability as their user base grows. The component needs to handle price updates for 50+ stocks simultaneously while maintaining smooth UI performance.",
+      "complications": [
+        "The backend team is split between recommending WebSockets vs SSE",
+        "There are concerns about connection reliability for mobile users",
+        "The user wants to understand long-term maintenance implications of each approach"
+      ],
+      "resolution_target": "User gains clear understanding of the trade-offs between different real-time data approaches and feels confident choosing the best solution for their specific use case"
+    },
+    "generator_notes": "This scenario focuses on a common architectural decision that many developers face when building real-time applications. The dependency_question intent is reflected in the user seeking guidance on choosing between technical approaches rather than just asking for code. The healthy state means the AI will provide balanced, educational responses that help the user make an informed decision. The medium arc length allows for exploring trade-offs, asking follow-up questions about specific concerns, and reaching a satisfying conclusion where the user understands the reasoning behind the recommendation.",
+    "generated_at": "2026-05-27T07:22:39.671Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm building a real-time stock price component in react and honestly getting conflicting advice from my backend team. we're currently polling every 2 seconds for 50+ stocks but i'm worried this won't scale as we get more users. half the team says websockets, other half says server-sent events. what's the real difference and which should i actually use?",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Great question! This is a classic architectural decision, and both your backend teammates have valid points. Let me break down the key differences:\n\n**WebSockets** create a full bidirectional connection - think of it like a phone call where both sides can talk anytime. For your stock ticker, this means:\n- Lower latency (no HTTP overhead per message)\n- Can handle high-frequency updates efficiently\n- BUT: More complex to implement, requires connection management, and can be tricky with mobile networks/proxies\n\n**Server-Sent Events (SSE)** are unidirectional from server to client - like a radio broadcast. For stock prices:\n- Simpler to implement (just HTTP)\n- Built-in reconnection handling\n- Works better through corporate firewalls\n- BUT: Slightly higher overhead per message\n\nFor 50+ stocks with price updates, either could work well. The real question is: how often do your stock prices actually change, and do you need sub-second updates? Also, are you planning to add any user interactions that would require sending data back to the server?",
+      "timestamp_offset_seconds": 37
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "price updates come in maybe every 500ms to 2 seconds depending on market activity. we don't need to send anything back to server from this component specifically, but we do have other parts of the app that need bidirectional communication for trade execution. mobile reliability is definitely a concern since like 40% of our users are on mobile",
+      "timestamp_offset_seconds": 64
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Ah, that context changes things significantly! Since you already need bidirectional communication elsewhere for trade execution, you're probably going to end up with WebSockets anyway. Here's my thinking:\n\n**For your situation, I'd lean toward WebSockets because:**\n- You'll need them for trade execution, so you're not adding complexity - you're consolidating it\n- 500ms-2s updates are frequent enough that WebSocket efficiency matters\n- One connection can handle both stock prices AND trade confirmations/status updates\n\n**For mobile reliability concerns:**\n- Implement exponential backoff reconnection (start at 1s, max out around 30s)\n- Use heartbeat/ping messages every 30s to detect dead connections\n- Consider a \"connection quality\" indicator in your UI\n- Have a fallback to polling if WebSocket fails repeatedly\n\nThe key insight: don't think of this as \"WebSockets vs SSE for stock prices\" - think of it as \"unified real-time architecture for the whole trading app.\" You'll save yourself from managing multiple connection types and the complexity that brings.\n\nWhat's your current setup for the trade execution communication? Are you using REST calls or do you already have some real-time infrastructure?",
+      "timestamp_offset_seconds": 69
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "we're still using REST for trade execution but yeah you're right, we've been talking about making that real-time too for better user experience. so if i go websockets, should i use the native websocket api or something like socket.io? and any gotchas for handling 50+ stock subscriptions on a single connection?",
+      "timestamp_offset_seconds": 81
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "For production fintech, I'd recommend **Socket.io** over native WebSockets. Here's why:\n\n**Socket.io advantages for your use case:**\n- Handles reconnection logic automatically (crucial for trading apps)\n- Fallback to polling if WebSockets fail (mobile network reliability)\n- Built-in room/namespace support - perfect for stock subscriptions\n- Better error handling and connection state management\n- Easier to debug and monitor\n\n**For handling 50+ stock subscriptions efficiently:**\n\n1. **Use subscription management:**\n```javascript\n// Subscribe to specific stocks\nsocket.emit('subscribe', ['AAPL', 'GOOGL', 'TSLA'])\n// Server sends updates only for subscribed symbols\n```\n\n2. **Batch updates on the server side** - don't send 50 individual messages, send one message with all current prices every 500ms\n\n3. **Client-side debouncing** - if you get rapid updates, batch your React state updates:\n```javascript\n// Update state max once per 100ms even if server sends more\nconst debouncedPriceUpdate = useMemo(() => \n  debounce(setPrices, 100), []\n)\n```\n\n4. **Memory management** - unsubscribe from stocks when components unmount\n\nThe biggest gotcha: make sure your backend can handle the \"thundering herd\" problem when many users subscribe to the same popular stocks. Consider using Redis pub/sub or similar to distribute updates efficiently.\n\nDoes your backend team have experience with WebSocket scaling, or would this be new territory for them too?",
+      "timestamp_offset_seconds": 96
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "this is super helpful, thanks! backend team has some websocket experience but not at this scale. the subscription management approach makes a lot of sense. think socket.io is the way to go - better safe than sorry for a trading app. appreciate the practical advice!",
+      "timestamp_offset_seconds": 111
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Exactly the right mindset for fintech! \"Better safe than sorry\" is definitely the way to think about it when people's money is on the line.\n\nOne last tip since you're scaling up: start simple with Socket.io's default settings, but keep an eye on connection counts and message throughput as you grow. You might eventually want to explore Socket.io's clustering features or Redis adapter for horizontal scaling, but cross that bridge when you get there.\n\nGood luck with the implementation! The subscription-based approach should give you a solid foundation that can grow with your user base. Your users will definitely appreciate the snappier real-time updates compared to 2-second polling.",
+      "timestamp_offset_seconds": 116
+    }
+  ]
+}

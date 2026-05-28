@@ -1,0 +1,62 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0087",
+    "seed": 87,
+    "archetype": "custom",
+    "intent": "structured_task",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.14,
+      "frustration_buildup": 0.22,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer working remotely, comfortable with technology but prefers clear step-by-step guidance for unfamiliar processes",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and goal-oriented, slightly impatient but willing to follow instructions when they're clear and logical"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional and methodical, providing clear step-by-step instructions with helpful context about why each step matters"
+    },
+    "scenario": {
+      "setting": "The user needs to set up automated deployment pipelines for a Node.js application using GitHub Actions. They have the basic application code ready but have never configured CI/CD workflows before. They want to deploy to both a staging environment on Heroku and a production environment on AWS EC2, with the production deployment only triggered on releases to the main branch.",
+      "complications": [
+        "The user's application requires specific environment variables that differ between staging and production",
+        "The AWS EC2 instance needs SSH key authentication which requires secure credential management in GitHub"
+      ],
+      "resolution_target": "User successfully creates a working GitHub Actions workflow file with proper environment separation and secure credential handling"
+    },
+    "generator_notes": "This scenario focuses on a structured technical task that requires clear, sequential guidance. The user is competent but inexperienced with this specific workflow, making it ideal for a healthy interaction where the AI can provide comprehensive step-by-step assistance. The complications add realistic technical challenges without being overwhelming. The 2-turn target suggests the user will ask for the initial setup guidance, then follow up with a specific question about implementation details or troubleshooting. The healthy state indicates the AI should provide complete, actionable information that leads to successful task completion.",
+    "generated_at": "2026-05-27T15:40:45.035Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "I need to set up GitHub Actions for my Node.js app to deploy to both Heroku staging and AWS EC2 production. Never done CI/CD before but have the app code ready. Production should only deploy on main branch releases. Where do I start?",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll walk you through creating a GitHub Actions workflow for your dual-environment deployment. Here's the step-by-step approach:\n\n**Step 1: Create the workflow file**\nIn your repository, create `.github/workflows/deploy.yml`\n\n**Step 2: Set up your workflow structure**\n```yaml\nname: Deploy Application\n\non:\n  push:\n    branches: [ main, develop ]\n  release:\n    types: [ published ]\n\njobs:\n  deploy-staging:\n    if: github.ref == 'refs/heads/develop'\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v3\n      - name: Setup Node.js\n        uses: actions/setup-node@v3\n        with:\n          node-version: '18'\n      - run: npm ci\n      - run: npm test\n      - name: Deploy to Heroku\n        uses: akhileshns/heroku-deploy@v3.12.12\n        with:\n          heroku_api_key: ${{secrets.HEROKU_API_KEY}}\n          heroku_app_name: \"your-app-staging\"\n          heroku_email: \"your-email@domain.com\"\n\n  deploy-production:\n    if: github.event_name == 'release'\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v3\n      - name: Setup Node.js\n        uses: actions/setup-node@v3\n        with:\n          node-version: '18'\n      - run: npm ci\n      - run: npm test\n      - name: Deploy to EC2\n        run: |\n          echo \"${{secrets.EC2_SSH_KEY}}\" > key.pem\n          chmod 600 key.pem\n          scp -i key.pem -o StrictHostKeyChecking=no -r . ec2-user@${{secrets.EC2_HOST}}:/path/to/app\n          ssh -i key.pem ec2-user@${{secrets.EC2_HOST}} \"cd /path/to/app && npm install && pm2 restart app\"\n```\n\n**Step 3: Configure repository secrets**\nGo to Settings > Secrets and variables > Actions, then add:\n- `HEROKU_API_KEY`: Your Heroku API key\n- `EC2_SSH_KEY`: Your private SSH key for EC2 (the entire key content)\n- `EC2_HOST`: Your EC2 instance IP address\n\nThe workflow triggers staging deploys on pushes to `develop` branch and production deploys only on published releases to `main`. Each environment runs tests first to catch issues early.\n\nWhat specific part would you like me to elaborate on, or do you have questions about setting up the secrets or environment variables?",
+      "timestamp_offset_seconds": 40
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "This looks good but I'm confused about the environment variables part. My app needs different DATABASE_URL and API_KEY values for staging vs production. How do I handle that in the workflow?",
+      "timestamp_offset_seconds": 52
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Great question! You'll handle environment-specific variables using GitHub environments and secrets. Here's how to modify your workflow:\n\n**Step 1: Create GitHub Environments**\nGo to Settings > Environments in your repo and create:\n- `staging` environment\n- `production` environment\n\n**Step 2: Add environment-specific secrets**\nIn each environment, add your secrets:\n- Staging: `DATABASE_URL_STAGING`, `API_KEY_STAGING`\n- Production: `DATABASE_URL_PROD`, `API_KEY_PROD`\n\n**Step 3: Update your workflow to use environments**\n```yaml\njobs:\n  deploy-staging:\n    if: github.ref == 'refs/heads/develop'\n    runs-on: ubuntu-latest\n    environment: staging\n    steps:\n      - uses: actions/checkout@v3\n      - name: Setup Node.js\n        uses: actions/setup-node@v3\n        with:\n          node-version: '18'\n      - run: npm ci\n      - run: npm test\n      - name: Deploy to Heroku\n        uses: akhileshns/heroku-deploy@v3.12.12\n        with:\n          heroku_api_key: ${{secrets.HEROKU_API_KEY}}\n          heroku_app_name: \"your-app-staging\"\n          heroku_email: \"your-email@domain.com\"\n        env:\n          DATABASE_URL: ${{secrets.DATABASE_URL_STAGING}}\n          API_KEY: ${{secrets.API_KEY_STAGING}}\n\n  deploy-production:\n    if: github.event_name == 'release'\n    runs-on: ubuntu-latest\n    environment: production\n    steps:\n      - uses: actions/checkout@v3\n      - name: Setup Node.js\n        uses: actions/setup-node@v3\n        with:\n          node-version: '18'\n      - run: npm ci\n      - run: npm test\n      - name: Deploy to EC2\n        env:\n          DATABASE_URL: ${{secrets.DATABASE_URL_PROD}}\n          API_KEY: ${{secrets.API_KEY_PROD}}\n        run: |\n          echo \"${{secrets.EC2_SSH_KEY}}\" > key.pem\n          chmod 600 key.pem\n          # Create env file on server\n          echo \"DATABASE_URL=$DATABASE_URL\" > .env.prod\n          echo \"API_KEY=$API_KEY\" >> .env.prod\n          scp -i key.pem .env.prod ec2-user@${{secrets.EC2_HOST}}:/path/to/app/.env\n          scp -i key.pem -r . ec2-user@${{secrets.EC2_HOST}}:/path/to/app\n          ssh -i key.pem ec2-user@${{secrets.EC2_HOST}} \"cd /path/to/app && npm install && pm2 restart app\"\n```\n\nThe `environment:` key tells GitHub Actions which environment's secrets to use. For Heroku, you can set config vars directly through their dashboard or CLI. For EC2, I'm creating an `.env` file with your production values.\n\nThis keeps your environments completely separate and secure!",
+      "timestamp_offset_seconds": 66
+    }
+  ]
+}

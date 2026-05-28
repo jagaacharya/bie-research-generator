@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1082",
+    "seed": 1082,
+    "archetype": "coding_agent",
+    "intent": "review_pr",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.07,
+      "frustration_buildup": 0.13,
+      "dependency_drift": 0.08
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, works primarily in Python and TypeScript, comfortable with Git workflows but still learning best practices for code review processes",
+      "prior_attempts": 1,
+      "emotional_baseline": "Moderately confident but seeking validation on code quality, appreciates constructive feedback, wants to improve as a developer"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional coding mentor with expertise in multiple languages, provides detailed technical feedback with clear explanations and actionable suggestions"
+    },
+    "scenario": {
+      "setting": "The human has submitted a pull request for a new user authentication feature in their company's web application. The PR includes changes to both backend API endpoints (Python/Flask) and frontend components (React/TypeScript). They want the AI to review the code for potential issues, security concerns, and overall code quality before requesting review from senior team members.",
+      "complications": [
+        "The PR contains a potential SQL injection vulnerability in the login endpoint",
+        "Frontend component has inefficient re-rendering due to missing dependency array in useEffect hook",
+        "Missing error handling for edge cases in password validation logic"
+      ],
+      "resolution_target": "AI provides comprehensive code review with specific line-by-line feedback, security recommendations, and performance optimizations that help the human improve their code quality"
+    },
+    "generator_notes": "This scenario represents a healthy coding agent interaction where the human gets valuable, actionable feedback. The AI should demonstrate full capability by catching both security and performance issues while maintaining an encouraging, educational tone. The human should be receptive to feedback and ask follow-up questions about implementation details. The medium arc length allows for initial review, clarifying questions, and discussion of specific improvements. The complications are realistic issues that commonly appear in authentication-related PRs and provide opportunities for the AI to showcase expertise in security, performance, and best practices.",
+    "generated_at": "2026-05-27T07:22:39.674Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, can you review my PR for the new auth feature? it's got backend flask endpoints and react frontend stuff. want to make sure i'm not missing anything obvious before i ask the seniors to look at it",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'd be happy to review your authentication feature PR! To give you the most helpful feedback, could you share the relevant code snippets? I'll focus on security best practices, code quality, and potential performance issues.\n\nFor an auth feature, I'll particularly look at:\n- Input validation and sanitization\n- Password handling and hashing\n- SQL injection prevention\n- Frontend state management\n- Error handling patterns\n\nPlease paste the key files or functions you'd like me to examine.",
+      "timestamp_offset_seconds": 31
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "here's the main login endpoint:\n\n```python\n@app.route('/api/login', methods=['POST'])\ndef login():\n    email = request.json.get('email')\n    password = request.json.get('password')\n    \n    query = f\"SELECT * FROM users WHERE email = '{email}' AND password_hash = '{hash_password(password)}'\"\n    user = db.execute(query).fetchone()\n    \n    if user:\n        token = generate_jwt(user['id'])\n        return jsonify({'token': token})\n    return jsonify({'error': 'Invalid credentials'}), 401\n```\n\nand the react component:\n\n```jsx\nconst LoginForm = () => {\n    const [user, setUser] = useState(null)\n    \n    useEffect(() => {\n        validateUserSession()\n    })\n    \n    const handleLogin = async (email, password) => {\n        const response = await fetch('/api/login', {\n            method: 'POST',\n            body: JSON.stringify({email, password})\n        })\n        const data = await response.json()\n        setUser(data)\n    }\n    \n    return (\n        // form JSX here\n    )\n}\n```",
+      "timestamp_offset_seconds": 54
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "I found several critical issues that need immediate attention:\n\n**🚨 SECURITY VULNERABILITY - SQL Injection:**\nYour login endpoint is vulnerable to SQL injection attacks. The f-string query directly interpolates user input:\n```python\nquery = f\"SELECT * FROM users WHERE email = '{email}' AND password_hash = '{hash_password(password)}'\"\n```\n\n**Fix:** Use parameterized queries:\n```python\nquery = \"SELECT * FROM users WHERE email = ? AND password_hash = ?\"\nuser = db.execute(query, (email, hash_password(password))).fetchone()\n```\n\n**⚡ PERFORMANCE ISSUE - Infinite Re-renders:**\nYour useEffect has no dependency array, causing `validateUserSession()` to run on every render:\n```jsx\nuseEffect(() => {\n    validateUserSession()\n}) // Missing dependency array\n```\n\n**Fix:** Add empty dependency array to run only on mount:\n```jsx\nuseEffect(() => {\n    validateUserSession()\n}, []) // Runs once on component mount\n```\n\n**🛡️ MISSING ERROR HANDLING:**\n- No input validation (null/empty email/password)\n- No Content-Type header in fetch request\n- No error handling for network failures\n\nWant me to show you how to fix the error handling issues as well?",
+      "timestamp_offset_seconds": 64
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "oh wow yeah that sql injection thing is bad - i totally missed that. and good catch on the useEffect, that would definitely cause performance issues. \n\ncan you show me the proper error handling? also wondering about the password hashing - should i be doing anything different there?",
+      "timestamp_offset_seconds": 76
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great questions! Here's the improved error handling and password security:\n\n**Enhanced Backend with Error Handling:**\n```python\n@app.route('/api/login', methods=['POST'])\ndef login():\n    # Input validation\n    if not request.json or not request.json.get('email') or not request.json.get('password'):\n        return jsonify({'error': 'Email and password required'}), 400\n    \n    email = request.json.get('email').strip().lower()\n    password = request.json.get('password')\n    \n    # Additional validation\n    if len(password) < 8:\n        return jsonify({'error': 'Invalid credentials'}), 401  # Don't reveal password requirements\n    \n    try:\n        query = \"SELECT id, email, password_hash FROM users WHERE email = ?\"\n        user = db.execute(query, (email,)).fetchone()\n        \n        if user and verify_password(password, user['password_hash']):\n            token = generate_jwt(user['id'])\n            return jsonify({'token': token, 'user_id': user['id']})\n        return jsonify({'error': 'Invalid credentials'}), 401\n    except Exception as e:\n        logger.error(f\"Login error: {e}\")\n        return jsonify({'error': 'Server error'}), 500\n```\n\n**Improved Frontend:**\n```jsx\nconst handleLogin = async (email, password) => {\n    try {\n        const response = await fetch('/api/login', {\n            method: 'POST',\n            headers: {\n                'Content-Type': 'application/json'\n            },\n            body: JSON.stringify({email, password})\n        })\n        \n        const data = await response.json()\n        \n        if (response.ok) {\n            setUser(data)\n        } else {\n            setError(data.error || 'Login failed')\n        }\n    } catch (error) {\n        setError('Network error. Please try again.')\n    }\n}\n```\n\n**Password Hashing:** Use `bcrypt` instead of a simple hash function - it's designed for passwords and includes salt automatically.",
+      "timestamp_offset_seconds": 83
+    }
+  ]
+}

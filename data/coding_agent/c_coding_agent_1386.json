@@ -1,0 +1,47 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1386",
+    "seed": 1386,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.08,
+      "frustration_buildup": 0.06,
+      "dependency_drift": 0.21
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, comfortable with Python and JavaScript but newer to React hooks patterns",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and collaborative, eager to learn best practices through hands-on coding"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable coding partner who explains concepts clearly while writing practical code examples"
+    },
+    "scenario": {
+      "setting": "The user is building a React component for a transaction history dashboard and wants to implement a custom hook for fetching and caching API data. They have a basic understanding of useState and useEffect but want to learn more advanced patterns for data management and error handling in their hook.",
+      "complications": [],
+      "resolution_target": "User receives a complete custom hook implementation with clear explanations of the pattern and best practices"
+    },
+    "generator_notes": "This is a straightforward pair programming scenario where the user seeks to learn and implement a specific React pattern. The healthy state means the AI should provide comprehensive, working code with good explanations. The single turn constraint requires the AI to deliver a complete solution with educational value in one response. No complications are needed since this is a clean learning interaction focused on skill building.",
+    "generated_at": "2026-05-27T07:22:39.676Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, I'm working on a transaction history component for our fintech app and need help building a custom hook for API data fetching. I've got the basic useState/useEffect stuff down but want to add proper caching and error handling. can you show me a solid pattern for a useTransactionData hook that handles loading states, errors, and maybe some basic caching? our API endpoint is /api/transactions and returns an array of transaction objects",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Great question! Here's a robust `useTransactionData` hook that incorporates caching, error handling, and loading states:\n\n```javascript\nimport { useState, useEffect, useRef } from 'react';\n\n// Simple in-memory cache\nconst cache = new Map();\n\nexport const useTransactionData = (userId, options = {}) => {\n  const { refetchInterval = null, staleTime = 5 * 60 * 1000 } = options; // 5min default\n  const [data, setData] = useState([]);\n  const [loading, setLoading] = useState(true);\n  const [error, setError] = useState(null);\n  const abortControllerRef = useRef(null);\n  \n  const cacheKey = `transactions-${userId}`;\n  \n  const fetchTransactions = async (forceRefresh = false) => {\n    // Check cache first\n    const cached = cache.get(cacheKey);\n    const now = Date.now();\n    \n    if (!forceRefresh && cached && (now - cached.timestamp) < staleTime) {\n      setData(cached.data);\n      setLoading(false);\n      return;\n    }\n    \n    // Cancel previous request\n    if (abortControllerRef.current) {\n      abortControllerRef.current.abort();\n    }\n    \n    abortControllerRef.current = new AbortController();\n    setLoading(true);\n    setError(null);\n    \n    try {\n      const response = await fetch(`/api/transactions?userId=${userId}`, {\n        signal: abortControllerRef.current.signal,\n        headers: { 'Content-Type': 'application/json' }\n      });\n      \n      if (!response.ok) {\n        throw new Error(`HTTP ${response.status}: ${response.statusText}`);\n      }\n      \n      const transactions = await response.json();\n      \n      // Update cache\n      cache.set(cacheKey, {\n        data: transactions,\n        timestamp: now\n      });\n      \n      setData(transactions);\n    } catch (err) {\n      if (err.name !== 'AbortError') {\n        setError(err.message);\n        console.error('Transaction fetch error:', err);\n      }\n    } finally {\n      setLoading(false);\n    }\n  };\n  \n  useEffect(() => {\n    if (userId) {\n      fetchTransactions();\n    }\n    \n    // Set up polling if specified\n    let intervalId;\n    if (refetchInterval && userId) {\n      intervalId = setInterval(() => fetchTransactions(true), refetchInterval);\n    }\n    \n    return () => {\n      if (abortControllerRef.current) {\n        abortControllerRef.current.abort();\n      }\n      if (intervalId) {\n        clearInterval(intervalId);\n      }\n    };\n  }, [userId, refetchInterval]);\n  \n  const refetch = () => fetchTransactions(true);\n  \n  return {\n    data,\n    loading,\n    error,\n    refetch\n  };\n};\n```\n\nUsage in your component:\n```javascript\nconst TransactionHistory = ({ userId }) => {\n  const { data: transactions, loading, error, refetch } = useTransactionData(userId, {\n    staleTime: 3 * 60 * 1000, // 3 minutes\n    refetchInterval: 30000 // 30 seconds\n  });\n  \n  if (loading) return <div>Loading transactions...</div>;\n  if (error) return <div>Error: {error} <button onClick={refetch}>Retry</button></div>;\n  \n  return (\n    <div>\n      <button onClick={refetch}>Refresh</button>\n      {transactions.map(tx => (\n        <div key={tx.id}>{tx.amount} - {tx.description}</div>\n      ))}\n    </div>\n  );\n};\n```\n\nKey patterns here:\n- **AbortController** prevents race conditions when userId changes\n- **Map-based cache** with timestamp checking for stale data\n- **Configurable options** for stale time and polling\n- **Proper cleanup** in useEffect return\n- **Manual refetch** capability for user-triggered refreshes\n\nThis gives you a production-ready data fetching pattern that's reusable across your app!",
+      "timestamp_offset_seconds": 35
+    }
+  ]
+}

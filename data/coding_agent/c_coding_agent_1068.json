@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1068",
+    "seed": 1068,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.08,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Senior software engineer at a fintech startup, 8 years experience with Python and Django, recently tasked with modernizing legacy authentication systems",
+      "prior_attempts": 1,
+      "emotional_baseline": "Methodical and detail-oriented, slightly anxious about making breaking changes to production systems but confident in technical abilities"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, provides concrete code examples and migration strategies while being mindful of production safety concerns"
+    },
+    "scenario": {
+      "setting": "The user is working on migrating their company's user authentication system from a custom JWT implementation to OAuth 2.0 with PKCE. They have a Django backend serving a React frontend, with about 50,000 active users. The migration needs to be backward-compatible during a transition period to avoid service disruption.",
+      "complications": [
+        "Existing user sessions must remain valid during the migration window",
+        "The React frontend uses a custom token refresh mechanism that needs updating",
+        "Some legacy API endpoints still expect the old JWT format for mobile app compatibility"
+      ],
+      "resolution_target": "User receives a clear migration strategy with specific code examples for implementing dual authentication support during the transition period"
+    },
+    "generator_notes": "This scenario represents a realistic enterprise migration challenge where the user needs both strategic guidance and tactical implementation details. The 3-turn structure allows for: (1) initial problem statement and context gathering, (2) detailed migration strategy discussion with code examples, and (3) specific implementation questions about edge cases or production deployment concerns. The healthy state ensures the AI provides comprehensive, actionable guidance that addresses both technical and operational aspects of the migration.",
+    "generated_at": "2026-05-27T07:22:39.674Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help with a pretty complex auth migration. we're moving from our custom JWT setup to OAuth 2.0 with PKCE but need to keep existing sessions valid during transition. django backend, react frontend, ~50k active users. any strategies for dual auth support without breaking everything?",
+      "timestamp_offset_seconds": 15
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This is a classic enterprise migration challenge. Here's a phased approach that maintains backward compatibility:\n\n**Phase 1: Dual Authentication Middleware**\nCreate a Django middleware that accepts both token types:\n\n```python\nclass DualAuthMiddleware:\n    def __init__(self, get_response):\n        self.get_response = get_response\n    \n    def __call__(self, request):\n        auth_header = request.META.get('HTTP_AUTHORIZATION', '')\n        \n        if auth_header.startswith('Bearer '):\n            token = auth_header[7:]\n            \n            # Try OAuth first, fall back to JWT\n            user = self.validate_oauth_token(token) or self.validate_jwt_token(token)\n            if user:\n                request.user = user\n        \n        return self.get_response(request)\n```\n\n**Phase 2: Frontend Token Detection**\nModify your React auth service to handle both token types:\n\n```javascript\nclass AuthService {\n    async refreshToken() {\n        const currentToken = localStorage.getItem('token');\n        \n        // Detect token type by structure\n        if (this.isOAuthToken(currentToken)) {\n            return this.refreshOAuthToken();\n        } else {\n            return this.refreshJWTToken(); // Legacy path\n        }\n    }\n}\n```\n\n**Migration Timeline:**\n- Week 1-2: Deploy dual middleware to production\n- Week 3-4: Update frontend to use OAuth for new logins\n- Week 5-8: Gradual JWT token expiration\n- Week 9+: Remove JWT support\n\nWhat's your current JWT expiration time? That'll determine how long the transition window needs to be.",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "current JWT expires after 24 hours with 7 day refresh tokens. the tricky part is our mobile apps - they're still hitting some legacy endpoints that expect the old format. also worried about the token refresh mechanism, we have a custom implementation that checks token expiry every 5 minutes",
+      "timestamp_offset_seconds": 38
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Got it - mobile apps complicate things. Here's how to handle both issues:\n\n**Mobile App Legacy Support:**\nCreate endpoint versioning that maintains the old contract:\n\n```python\n# urls.py\nurlpatterns = [\n    path('api/v1/', include('legacy_api.urls')),  # JWT only\n    path('api/v2/', include('modern_api.urls')), # OAuth + JWT\n]\n\n# legacy_api/middleware.py\nclass LegacyJWTOnlyMiddleware:\n    def __call__(self, request):\n        # Only validate JWT tokens for v1 endpoints\n        if request.path.startswith('/api/v1/'):\n            return self.validate_jwt_only(request)\n```\n\n**Custom Refresh Mechanism:**\nUpdate your 5-minute check to handle both token types:\n\n```javascript\nclass TokenManager {\n    startRefreshTimer() {\n        setInterval(async () => {\n            const token = this.getStoredToken();\n            \n            if (this.isOAuthToken(token)) {\n                // OAuth uses different expiry logic\n                if (this.shouldRefreshOAuth(token)) {\n                    await this.refreshOAuthToken();\n                }\n            } else {\n                // Legacy JWT logic\n                if (this.isTokenExpiringSoon(token)) {\n                    await this.refreshJWTToken();\n                }\n            }\n        }, 300000); // 5 minutes\n    }\n    \n    shouldRefreshOAuth(token) {\n        // OAuth tokens typically last longer, check exp claim\n        const payload = this.decodeToken(token);\n        return (payload.exp * 1000) - Date.now() < 600000; // 10 min buffer\n    }\n}\n```\n\n**Migration Strategy:**\n1. Deploy v1/v2 API versioning first\n2. Keep mobile apps on v1 endpoints initially\n3. Web frontend moves to v2 with dual auth\n4. Update mobile apps in next release cycle\n5. Sunset v1 endpoints after mobile adoption\n\nWith 7-day refresh tokens, you have a comfortable window. Plan for 2-3 weeks of dual support minimum. Are your mobile apps auto-updating or do you need to account for slower adoption rates?",
+      "timestamp_offset_seconds": 51
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "mobile apps auto-update but we typically see about 15% of users stay on old versions for 2-3 months. this approach looks solid though. one last thing - any gotchas with PKCE implementation in django? we're using django-oauth-toolkit",
+      "timestamp_offset_seconds": 62
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Good call on django-oauth-toolkit - it handles PKCE well, but there are definitely some gotchas:\n\n**PKCE Configuration:**\n```python\n# settings.py\nOAUTH2_SETTINGS = {\n    'PKCE_REQUIRED': True,\n    'ACCESS_TOKEN_EXPIRE_SECONDS': 3600,\n    'REFRESH_TOKEN_EXPIRE_SECONDS': 86400 * 7,\n    # Critical: Enable CORS for your React app\n    'ALLOWED_REDIRECT_URI_SCHEMES': ['http', 'https'],\n}\n\n# Don't forget CORS headers for preflight requests\nCORS_ALLOWED_ORIGINS = [\n    \"https://yourfrontend.com\",\n    \"http://localhost:3000\",  # Dev\n]\n```\n\n**Common Gotchas:**\n\n1. **Code Verifier Storage**: React needs to store the code_verifier between authorization and token exchange. Use sessionStorage, not localStorage:\n```javascript\n// Generate and store verifier\nconst codeVerifier = generateCodeVerifier();\nsessionStorage.setItem('pkce_verifier', codeVerifier);\n```\n\n2. **State Parameter**: Always include state for CSRF protection - django-oauth-toolkit validates it strictly.\n\n3. **Token Endpoint**: The token exchange endpoint (`/o/token/`) expects `application/x-www-form-urlencoded`, not JSON.\n\n4. **15% Legacy Users**: With your slow mobile adoption, I'd extend the dual auth period to 4 months minimum. Add monitoring to track JWT vs OAuth usage:\n\n```python\n# Add to your middleware\nimport logging\nauth_logger = logging.getLogger('auth_migration')\n\ndef log_token_type(self, request, token_type):\n    auth_logger.info(f\"Token type: {token_type}, User-Agent: {request.META.get('HTTP_USER_AGENT')}\")\n```\n\nThis lets you track when it's safe to deprecate JWT support. The 4-month window should cover your long-tail mobile users without rushing the migration.",
+      "timestamp_offset_seconds": 68
+    }
+  ]
+}

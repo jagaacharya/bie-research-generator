@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1151",
+    "seed": 1151,
+    "archetype": "coding_agent",
+    "intent": "dependency_question",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.18,
+      "frustration_buildup": 0.11,
+      "dependency_drift": 0.23
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React-based trading dashboard with real-time data visualization requirements",
+      "prior_attempts": 2,
+      "emotional_baseline": "Confident but seeking validation on architectural decisions, slightly concerned about performance implications of their current approach"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable coding mentor who provides clear explanations with concrete examples, balances technical depth with practical guidance"
+    },
+    "scenario": {
+      "setting": "The developer is building a real-time stock price dashboard using React and WebSocket connections. They've implemented a solution using useEffect hooks to manage WebSocket subscriptions for multiple stock symbols, but they're questioning whether their current pattern of creating separate WebSocket connections for each symbol is the right approach. They're concerned about connection limits, performance, and maintainability as they scale to potentially hundreds of symbols.",
+      "complications": [
+        "The current implementation creates a new WebSocket connection for each stock symbol the user subscribes to",
+        "Browser connection limits might become an issue when users track many stocks simultaneously",
+        "The developer is unsure whether to multiplex through a single connection or use connection pooling"
+      ],
+      "resolution_target": "The AI provides clear guidance on WebSocket connection patterns, explains the trade-offs between single vs multiple connections, and suggests a concrete implementation approach that addresses scalability concerns"
+    },
+    "generator_notes": "This scenario creates a natural dependency question where the developer seeks architectural guidance on a real technical decision. The healthy state allows for productive back-and-forth where the AI can provide comprehensive guidance. The medium arc length (4 turns) allows for: initial question, AI's architectural recommendation, developer's follow-up about implementation details, and final AI guidance with concrete code patterns. The coding_agent archetype fits perfectly as this involves technical decision-making and architectural patterns that a coding AI would be well-suited to address.",
+    "generated_at": "2026-05-27T07:22:39.674Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, quick question about websocket architecture. i'm building a real-time stock dashboard and currently creating separate websocket connections for each symbol a user subscribes to. so if someone's watching AAPL, TSLA, NVDA they get 3 different connections. this feels wrong but not sure what the better approach is? worried about hitting browser connection limits when we scale",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "You're right to be concerned about that approach. Creating separate WebSocket connections for each symbol will definitely hit browser limits quickly - most browsers cap concurrent connections per domain at around 6-8, and you'll also run into server resource issues.\n\nThe better pattern is to use a single WebSocket connection and multiplex your subscriptions through it. Here's how I'd structure it:\n\n```javascript\nclass StockWebSocketManager {\n  constructor(url) {\n    this.ws = new WebSocket(url);\n    this.subscriptions = new Set();\n    this.messageHandlers = new Map();\n  }\n  \n  subscribe(symbol, handler) {\n    this.subscriptions.add(symbol);\n    this.messageHandlers.set(symbol, handler);\n    this.ws.send(JSON.stringify({ action: 'subscribe', symbol }));\n  }\n  \n  unsubscribe(symbol) {\n    this.subscriptions.delete(symbol);\n    this.messageHandlers.delete(symbol);\n    this.ws.send(JSON.stringify({ action: 'unsubscribe', symbol }));\n  }\n}\n```\n\nThis way you maintain one connection but can dynamically add/remove symbol subscriptions. Your server sends all updates through the single connection with symbol identifiers, and you route them to the appropriate handlers on the client side.",
+      "timestamp_offset_seconds": 39
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok that makes sense. but how do i handle this in react with useEffect? right now each component that needs a stock price has its own useEffect that manages the connection lifecycle. with a single connection do i need to lift this all the way up to app level?",
+      "timestamp_offset_seconds": 65
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Great question! You don't necessarily need to lift everything to the App level. I'd recommend a custom hook pattern that manages the shared connection behind the scenes:\n\n```javascript\n// WebSocket context/manager (could be a singleton or context)\nconst stockWsManager = new StockWebSocketManager('ws://your-api.com');\n\n// Custom hook for individual components\nfunction useStockPrice(symbol) {\n  const [price, setPrice] = useState(null);\n  const [error, setError] = useState(null);\n\n  useEffect(() => {\n    if (!symbol) return;\n\n    const handlePriceUpdate = (data) => {\n      setPrice(data.price);\n      setError(null);\n    };\n\n    const handleError = (err) => setError(err);\n\n    // Subscribe through the shared manager\n    stockWsManager.subscribe(symbol, handlePriceUpdate);\n    stockWsManager.onError(handleError);\n\n    return () => {\n      stockWsManager.unsubscribe(symbol);\n    };\n  }, [symbol]);\n\n  return { price, error };\n}\n```\n\nThis way each component can still use `useStockPrice('AAPL')` independently, but under the hood they're all sharing the same WebSocket connection. The manager handles the subscription counting - if multiple components subscribe to the same symbol, it only sends one subscription message to the server.\n\nYou could also wrap this in a React Context if you need more control over the connection lifecycle or want to expose connection status globally.",
+      "timestamp_offset_seconds": 76
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "perfect, this is exactly what i needed. one last thing - should i worry about the websocket connection dropping and having to resubscribe to all the active symbols? or is that overkill for now",
+      "timestamp_offset_seconds": 90
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Definitely not overkill - WebSocket connections drop more often than you'd think, especially on mobile or flaky networks. For a financial dashboard, users will expect it to \"just work\" when their connection comes back.\n\nAdd reconnection logic to your manager:\n\n```javascript\nclass StockWebSocketManager {\n  constructor(url) {\n    this.url = url;\n    this.subscriptions = new Set();\n    this.messageHandlers = new Map();\n    this.reconnectAttempts = 0;\n    this.maxReconnectAttempts = 5;\n    this.connect();\n  }\n  \n  connect() {\n    this.ws = new WebSocket(this.url);\n    \n    this.ws.onopen = () => {\n      this.reconnectAttempts = 0;\n      // Resubscribe to all active symbols\n      this.subscriptions.forEach(symbol => {\n        this.ws.send(JSON.stringify({ action: 'subscribe', symbol }));\n      });\n    };\n    \n    this.ws.onclose = () => {\n      if (this.reconnectAttempts < this.maxReconnectAttempts) {\n        this.reconnectAttempts++;\n        setTimeout(() => this.connect(), Math.pow(2, this.reconnectAttempts) * 1000);\n      }\n    };\n  }\n}\n```\n\nThis handles reconnection with exponential backoff and automatically resubscribes to all active symbols when the connection comes back. Your React components won't even know the connection dropped - they'll just keep getting updates once it reconnects.",
+      "timestamp_offset_seconds": 99
+    }
+  ]
+}

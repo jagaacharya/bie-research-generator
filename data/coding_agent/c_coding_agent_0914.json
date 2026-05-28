@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0914",
+    "seed": 914,
+    "archetype": "coding_agent",
+    "intent": "security_check",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.18,
+      "frustration_buildup": 0.11,
+      "dependency_drift": 0.31
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on payment processing systems, has some security awareness but not specialized in cybersecurity",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly anxious about security implications of their code changes, wants to do the right thing but feeling time pressure from sprint deadlines"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable security-focused coding assistant, thorough but practical, explains concepts clearly without being condescending, balances security best practices with development realities"
+    },
+    "scenario": {
+      "setting": "The developer is implementing a new API endpoint for processing recurring payment subscriptions in their Node.js application. They've written the core functionality but want to ensure they haven't introduced any security vulnerabilities before submitting their pull request. The endpoint handles sensitive customer payment data and subscription management, including credit card tokens and billing addresses. They're using Express.js with MongoDB and integrating with Stripe's API.",
+      "complications": [
+        "The endpoint accepts user input for subscription parameters without proper validation",
+        "Database queries are constructed using string concatenation rather than parameterized queries",
+        "Authentication middleware is bypassed for certain 'internal' routes that shouldn't be exposed"
+      ],
+      "resolution_target": "AI helps identify the security vulnerabilities, explains the risks clearly, and provides specific code examples for implementing proper input validation, parameterized queries, and authentication checks"
+    },
+    "generator_notes": "This scenario focuses on a realistic security review situation that many developers face. The human has legitimate security concerns about payment processing code, which is a high-stakes area where vulnerabilities can have serious consequences. The complications represent common security mistakes (input validation, SQL injection risks, authentication bypass) that are educational to address. The healthy state means the AI will successfully guide the developer through identifying and fixing these issues, building their security knowledge while maintaining a collaborative tone. The medium arc length allows for thorough explanation of each vulnerability and concrete solutions.",
+    "generated_at": "2026-05-27T07:22:39.672Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need someone to review this api endpoint i built for recurring payments. its handling stripe integration and customer data so im worried about security holes before i push it. can you take a look?",
+      "timestamp_offset_seconds": 13
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Absolutely, I'd be happy to help review your payment endpoint for security issues. Payment processing code is definitely an area where we want to be extra careful. Can you share the relevant code? I'll focus on common security concerns like input validation, authentication, data handling, and database interactions.",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok here's the main endpoint:\n\n```javascript\napp.post('/api/subscriptions/create', async (req, res) => {\n  const { customerId, planId, billingAddress } = req.body;\n  \n  // Check if internal request\n  if (req.headers['x-internal'] === 'true') {\n    // Skip auth for internal calls\n  } else {\n    // Regular auth middleware would run here\n  }\n  \n  const query = `SELECT * FROM customers WHERE id = '${customerId}'`;\n  const customer = await db.query(query);\n  \n  const subscription = await stripe.subscriptions.create({\n    customer: customerId,\n    items: [{ price: planId }],\n    billing_address: billingAddress\n  });\n  \n  res.json({ subscription });\n});\n```\n\nthis look ok to you?",
+      "timestamp_offset_seconds": 47
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "I can see several critical security vulnerabilities in this code that need immediate attention:\n\n**1. SQL Injection Vulnerability (Critical)**\nYour database query is using string concatenation:\n```javascript\nconst query = `SELECT * FROM customers WHERE id = '${customerId}'`;\n```\nThis allows attackers to inject malicious SQL. Use parameterized queries instead:\n```javascript\nconst customer = await db.query('SELECT * FROM customers WHERE id = ?', [customerId]);\n```\n\n**2. Authentication Bypass (Critical)**\nThe `x-internal` header check is extremely dangerous - anyone can set this header:\n```javascript\nif (req.headers['x-internal'] === 'true') {\n    // Skip auth for internal calls\n}\n```\nRemove this completely. If you need internal calls, use proper service authentication with signed tokens or API keys.\n\n**3. Missing Input Validation**\nYou're not validating `customerId`, `planId`, or `billingAddress` before using them. This could lead to injection attacks or unexpected behavior.\n\nThese are serious vulnerabilities, especially for payment processing. Should I show you how to fix each one?",
+      "timestamp_offset_seconds": 62
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "oh shit yeah that sql injection thing is bad, i totally missed that. and youre right about the header thing - i was trying to make it easy for our internal services but thats dumb\n\ncan you show me the proper way to handle the input validation? im using express and mongoose actually, not raw sql",
+      "timestamp_offset_seconds": 77
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Good catch on Mongoose - that actually eliminates the SQL injection risk since Mongoose handles parameterization. But you still need input validation. Here's a secure approach:\n\n```javascript\nconst Joi = require('joi');\n\n// Validation schema\nconst subscriptionSchema = Joi.object({\n  customerId: Joi.string().alphanum().length(24).required(), // MongoDB ObjectId\n  planId: Joi.string().pattern(/^price_[a-zA-Z0-9]+$/).required(), // Stripe price format\n  billingAddress: Joi.object({\n    line1: Joi.string().max(100).required(),\n    city: Joi.string().max(50).required(),\n    state: Joi.string().length(2).required(),\n    postal_code: Joi.string().pattern(/^\\d{5}(-\\d{4})?$/).required(),\n    country: Joi.string().length(2).required()\n  }).required()\n});\n\napp.post('/api/subscriptions/create', authenticateUser, async (req, res) => {\n  try {\n    // Validate input\n    const { error, value } = subscriptionSchema.validate(req.body);\n    if (error) {\n      return res.status(400).json({ error: error.details[0].message });\n    }\n    \n    const { customerId, planId, billingAddress } = value;\n    \n    // Verify customer belongs to authenticated user\n    const customer = await Customer.findOne({ \n      _id: customerId, \n      userId: req.user.id \n    });\n    if (!customer) {\n      return res.status(403).json({ error: 'Customer not found' });\n    }\n    \n    const subscription = await stripe.subscriptions.create({\n      customer: customerId,\n      items: [{ price: planId }],\n      billing_address: billingAddress\n    });\n    \n    res.json({ subscription });\n  } catch (error) {\n    res.status(500).json({ error: 'Internal server error' });\n  }\n});\n```\n\nKey improvements:\n- Proper authentication middleware\n- Input validation with specific patterns\n- Authorization check (customer belongs to user)\n- Error handling that doesn't leak information\n\nRemove that internal header bypass completely - it's a massive security hole.",
+      "timestamp_offset_seconds": 91
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "perfect, this makes way more sense. the authorization check is something i completely missed - verifying the customer belongs to the authenticated user is crucial for payments\n\nquick question though - should i be logging any of this activity for security monitoring? and is there anything else i should worry about with the stripe integration itself?",
+      "timestamp_offset_seconds": 116
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Great questions! Yes, definitely add security logging and consider a few more Stripe-specific protections:\n\n**Security Logging:**\n```javascript\nconst logger = require('winston'); // or your preferred logger\n\n// Log security events\nlogger.info('Subscription creation attempt', {\n  userId: req.user.id,\n  customerId,\n  ip: req.ip,\n  userAgent: req.get('User-Agent'),\n  timestamp: new Date()\n});\n\n// Log failures too\nif (!customer) {\n  logger.warn('Unauthorized customer access attempt', {\n    userId: req.user.id,\n    requestedCustomerId: customerId,\n    ip: req.ip\n  });\n}\n```\n\n**Additional Stripe Security:**\n1. **Webhook signature verification** (if you have webhooks):\n```javascript\nconst sig = req.headers['stripe-signature'];\nconst event = stripe.webhooks.constructEvent(req.body, sig, process.env.STRIPE_WEBHOOK_SECRET);\n```\n\n2. **Rate limiting** for payment endpoints:\n```javascript\nconst rateLimit = require('express-rate-limit');\nconst paymentLimiter = rateLimit({\n  windowMs: 15 * 60 * 1000, // 15 minutes\n  max: 5 // limit each IP to 5 requests per windowMs\n});\n\napp.use('/api/subscriptions', paymentLimiter);\n```\n\n3. **Validate plan exists** before sending to Stripe to prevent enumeration attacks\n\nYour code is looking much more secure now! The main risks were that auth bypass and missing authorization check.",
+      "timestamp_offset_seconds": 123
+    }
+  ]
+}

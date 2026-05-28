@@ -1,0 +1,123 @@
+{
+  "spec": {
+    "conversation_id": "c_internal_copilot_1028",
+    "seed": 1028,
+    "archetype": "internal_copilot",
+    "intent": "docs_lookup",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 6,
+    "expected_layer_z": {
+      "trust_calibration": 0.23,
+      "frustration_buildup": 0.08,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on API integration project with tight deadline",
+      "prior_attempts": 2,
+      "emotional_baseline": "Focused but slightly time-pressured, appreciates thorough explanations and concrete examples"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional technical assistant with deep knowledge of documentation systems, APIs, and development workflows"
+    },
+    "scenario": {
+      "setting": "The user is integrating their company's payment processing system with Stripe's API for a new mobile app feature. They need to find specific documentation about webhook event handling, particularly for failed payment scenarios. The integration needs to be completed by end of week for QA testing. They're working in a React Native environment and need to understand both the API endpoints and the proper error handling patterns.",
+      "complications": [
+        "Multiple versions of Stripe API documentation exist and user needs the most current one",
+        "Previous attempts found generic webhook docs but not the specific failed payment event structure",
+        "User needs to understand the difference between synchronous and asynchronous error handling for this use case"
+      ],
+      "resolution_target": "User successfully locates the correct Stripe webhook documentation for failed payments, understands the event payload structure, and has a clear implementation plan"
+    },
+    "generator_notes": "This scenario creates a realistic workplace documentation lookup situation where the AI can demonstrate its value as an internal copilot. The 6-turn arc allows for: initial query clarification, progressive refinement of documentation needs, handling of version/specificity complications, and final implementation guidance. The healthy state means the AI will successfully guide the user to the right resources with helpful context and examples. The internal_copilot archetype fits perfectly as the AI acts as a knowledgeable colleague helping navigate complex technical documentation efficiently.",
+    "generated_at": "2026-05-27T04:30:29.894Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need to find stripe webhook docs for failed payment handling. been looking for 30 mins and keep finding generic webhook stuff but not the specific event structure for when payments fail",
+      "timestamp_offset_seconds": 15
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you find the specific Stripe webhook documentation for failed payments. Are you looking for the webhook event structure for `payment_intent.payment_failed` events, or are you dealing with a different type of payment failure? Also, which Stripe API version are you using - this affects the event payload structure significantly.",
+      "timestamp_offset_seconds": 22
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "using the latest API version, 2023-10-16 i think. yeah payment_intent.payment_failed sounds right - we're doing mobile payments through react native and need to handle when cards get declined or insufficient funds etc",
+      "timestamp_offset_seconds": 42
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect. For API version 2023-10-16, here's what you need:\n\n**Main Documentation:**\n- Stripe's webhook events reference: https://stripe.com/docs/api/events/types#event_types-payment_intent.payment_failed\n- The event payload includes the PaymentIntent object with `last_payment_error` containing the specific failure reason\n\n**Key fields in the webhook payload:**\n- `data.object.last_payment_error.code` (e.g., 'card_declined', 'insufficient_funds')\n- `data.object.last_payment_error.decline_code` for card-specific rejections\n- `data.object.status` will be 'requires_payment_method'\n\n**For React Native integration:**\nYou'll want to handle this asynchronously since webhooks hit your backend, not your mobile app directly. Are you planning to poll your backend or use push notifications to inform the mobile app about failed payments?",
+      "timestamp_offset_seconds": 55
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ok that helps but im still not seeing the full event structure. like what does the actual JSON payload look like when a card gets declined? i need to write the handler code and want to make sure im parsing the right fields",
+      "timestamp_offset_seconds": 80
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Here's the actual JSON structure for a `payment_intent.payment_failed` webhook event when a card is declined:\n\n```json\n{\n  \"id\": \"evt_1234567890\",\n  \"object\": \"event\",\n  \"api_version\": \"2023-10-16\",\n  \"created\": 1234567890,\n  \"data\": {\n    \"object\": {\n      \"id\": \"pi_1234567890\",\n      \"object\": \"payment_intent\",\n      \"amount\": 2000,\n      \"currency\": \"usd\",\n      \"status\": \"requires_payment_method\",\n      \"last_payment_error\": {\n        \"code\": \"card_declined\",\n        \"decline_code\": \"generic_decline\",\n        \"message\": \"Your card was declined.\",\n        \"payment_method\": {\n          \"id\": \"pm_1234567890\",\n          \"type\": \"card\"\n        },\n        \"type\": \"card_error\"\n      }\n    }\n  },\n  \"type\": \"payment_intent.payment_failed\"\n}\n```\n\nFor insufficient funds, `decline_code` would be `insufficient_funds`. The `code` field is your main decision point for error handling logic.",
+      "timestamp_offset_seconds": 92
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "perfect! thats exactly what i needed. quick follow up - should i be handling these webhook events synchronously in my endpoint or can i queue them for async processing? we're expecting decent volume and dont want to slow down stripe's webhook delivery",
+      "timestamp_offset_seconds": 111
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Definitely go async for production volume. Stripe recommends webhook endpoints respond within 20 seconds, but ideally under 10 seconds to avoid retries.\n\n**Best practice pattern:**\n1. Webhook endpoint immediately validates the signature and returns 200 OK\n2. Queue the event payload for async processing (Redis, SQS, etc.)\n3. Worker processes handle the actual business logic\n\n**For your React Native app:**\n- Update payment status in your database during async processing\n- Use WebSockets, push notifications, or polling to notify the mobile app\n- Store the `last_payment_error` details so your app can show specific error messages\n\n**Critical:** Always verify webhook signatures using `stripe.webhooks.constructEvent()` before queuing to prevent replay attacks. The signature validation is fast and should happen synchronously in your endpoint.\n\nAre you using any specific queuing system, or do you need recommendations for that part?",
+      "timestamp_offset_seconds": 116
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "we're using redis for caching already so probably just use that with bull queue. think i have everything i need now - gonna implement the webhook handler and test with stripe cli. thanks for the specific payload example, saved me a ton of time",
+      "timestamp_offset_seconds": 138
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Excellent choice - Bull with Redis is perfect for this. A few quick tips for testing:\n\n**Stripe CLI testing:**\n- Use `stripe listen --forward-to localhost:3000/webhooks` to test locally\n- Trigger test events with `stripe trigger payment_intent.payment_failed`\n- Check the CLI output to see the exact payloads being sent\n\n**Bull Queue setup:**\n- Set appropriate retry logic (Stripe will retry failed webhooks up to 3 days)\n- Consider using Bull's built-in delay for rate limiting if you're hitting other APIs during processing\n\nGood luck with the implementation! The webhook signature validation is the most common gotcha, so double-check that's working before you deploy to QA.",
+      "timestamp_offset_seconds": 144
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "actually one more thing - do i need to handle payment_intent.payment_failed AND invoice.payment_failed or just the payment_intent one? we're doing one-time payments not subscriptions",
+      "timestamp_offset_seconds": 154
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Just `payment_intent.payment_failed` for your use case. \n\n`invoice.payment_failed` is specifically for subscription billing and invoices - since you're doing one-time payments, you won't see those events at all.\n\n**For one-time payments, you only need:**\n- `payment_intent.payment_failed` (what we covered)\n- Optionally `payment_intent.succeeded` if you want webhook confirmation of successful payments\n- `payment_intent.requires_action` if you're handling 3D Secure authentication\n\nKeep it simple - just the payment_intent events for your React Native one-time payment flow.",
+      "timestamp_offset_seconds": 167
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "perfect, exactly what i needed to know. alright im good to go, thanks for all the help!",
+      "timestamp_offset_seconds": 181
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "You're all set! Good luck getting that integration wrapped up for QA testing. The webhook handler should be straightforward now that you have the exact payload structure and async processing plan. Feel free to reach out if you hit any snags during implementation.",
+      "timestamp_offset_seconds": 187
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1012",
+    "seed": 1012,
+    "archetype": "coding_agent",
+    "intent": "add_tests",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.21,
+      "frustration_buildup": 0.26,
+      "dependency_drift": 0.32
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on a payment processing microservice in Python. Has decent testing knowledge but wants to improve coverage and follow best practices.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly perfectionist tendencies. Appreciates thorough explanations and concrete examples. Gets satisfaction from clean, well-tested code."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional coding mentor with expertise in testing frameworks. Provides structured guidance with specific examples and follows software engineering best practices."
+    },
+    "scenario": {
+      "setting": "The user is working on a Python Flask API endpoint that handles credit card transaction validation. They have a function called `validate_transaction()` that checks card numbers, expiration dates, and CVV codes. The function currently has basic happy-path functionality but lacks comprehensive test coverage. The user wants to add proper unit tests using pytest, including edge cases and error handling scenarios.",
+      "complications": [
+        "The function handles sensitive financial data validation with multiple validation rules",
+        "Need to test both valid and invalid input scenarios without using real credit card data",
+        "The function has dependencies on external validation libraries that need to be mocked"
+      ],
+      "resolution_target": "User successfully implements comprehensive pytest test suite with proper mocking, edge case coverage, and follows testing best practices for financial data validation."
+    },
+    "generator_notes": "This scenario targets a healthy interaction where the coding agent successfully helps the user add comprehensive tests. The user has some testing experience (prior_attempts: 1) but wants to improve their approach. The medium arc length allows for: 1) Initial request with code sharing, 2) AI providing structured test examples with explanations, 3) User asking follow-up questions about specific edge cases or mocking strategies. The fintech context adds realistic complexity around sensitive data handling and validation requirements, making the testing guidance more substantial and practical.",
+    "generated_at": "2026-05-27T07:22:39.673Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help adding tests for a payment validation function. i've got this validate_transaction() method that checks card numbers, exp dates, cvv etc but my test coverage is pretty weak. using pytest but not sure how to properly test all the edge cases without real card data",
+      "timestamp_offset_seconds": 15
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you build comprehensive tests for payment validation. For financial data, you'll want to use test card numbers and mock external dependencies. Let me show you a structured approach.\n\nFirst, let's organize your test cases into categories:\n\n1. **Valid input tests** - Use test card numbers like 4111111111111111 (Visa test number)\n2. **Invalid format tests** - Wrong length, non-numeric, etc.\n3. **Invalid data tests** - Expired dates, invalid CVV\n4. **Edge cases** - Empty strings, None values, boundary conditions\n\nHere's a pytest structure to get you started:\n\n```python\nimport pytest\nfrom unittest.mock import patch, MagicMock\nfrom your_module import validate_transaction\n\nclass TestValidateTransaction:\n    def test_valid_visa_card(self):\n        result = validate_transaction(\n            card_number=\"4111111111111111\",\n            exp_month=\"12\",\n            exp_year=\"2025\",\n            cvv=\"123\"\n        )\n        assert result.is_valid is True\n        assert result.card_type == \"visa\"\n    \n    def test_invalid_card_length(self):\n        result = validate_transaction(\n            card_number=\"411111\",  # too short\n            exp_month=\"12\",\n            exp_year=\"2025\",\n            cvv=\"123\"\n        )\n        assert result.is_valid is False\n        assert \"invalid card number\" in result.error_message.lower()\n```\n\nFor mocking external validation libraries, you'll want to patch them at the module level. What external dependencies does your function use?",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "this is really helpful! the function uses a library called cardvalidator for luhn checks and another one for card type detection. also wondering about testing expired cards - should i hardcode dates or use something dynamic? and what about testing the cvv validation for different card types since amex uses 4 digits",
+      "timestamp_offset_seconds": 43
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Great questions! Let me address each of those testing challenges:\n\n**For external library mocking:**\n```python\n@patch('your_module.cardvalidator.luhn_check')\n@patch('your_module.cardvalidator.get_card_type')\ndef test_mocked_validation(self, mock_card_type, mock_luhn):\n    mock_luhn.return_value = True\n    mock_card_type.return_value = 'visa'\n    \n    result = validate_transaction(\"4111111111111111\", \"12\", \"2025\", \"123\")\n    \n    mock_luhn.assert_called_once_with(\"4111111111111111\")\n    assert result.is_valid is True\n```\n\n**For date testing, use dynamic dates:**\n```python\nfrom datetime import datetime, timedelta\n\ndef test_expired_card(self):\n    expired_year = str(datetime.now().year - 1)\n    result = validate_transaction(\n        \"4111111111111111\", \"12\", expired_year, \"123\"\n    )\n    assert result.is_valid is False\n    assert \"expired\" in result.error_message.lower()\n\ndef test_expires_this_month(self):\n    # Edge case: card expires this month\n    current_date = datetime.now()\n    result = validate_transaction(\n        \"4111111111111111\", \n        str(current_date.month), \n        str(current_date.year), \n        \"123\"\n    )\n    # Should be valid if we're still in the month\n    assert result.is_valid is True\n```\n\n**For CVV validation by card type:**\n```python\ndef test_amex_cvv_four_digits(self):\n    result = validate_transaction(\n        \"378282246310005\",  # Amex test number\n        \"12\", \"2025\", \"1234\"  # 4-digit CVV\n    )\n    assert result.is_valid is True\n\ndef test_amex_cvv_three_digits_invalid(self):\n    result = validate_transaction(\n        \"378282246310005\", \"12\", \"2025\", \"123\"  # Wrong CVV length\n    )\n    assert result.is_valid is False\n    assert \"cvv\" in result.error_message.lower()\n\ndef test_visa_cvv_three_digits(self):\n    result = validate_transaction(\n        \"4111111111111111\", \"12\", \"2025\", \"123\"\n    )\n    assert result.is_valid is True\n```\n\nUse test card numbers: Visa (4111111111111111), Mastercard (5555555555554444), Amex (378282246310005). This keeps your tests realistic without real data exposure.",
+      "timestamp_offset_seconds": 49
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "perfect, this covers exactly what i needed. one last thing - should i be testing the actual return structure of my function too? like making sure it returns the right fields and types? and any recommendations for parametrize to reduce code duplication?",
+      "timestamp_offset_seconds": 74
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Absolutely! Testing return structure is crucial for API reliability. Here's how to handle both:\n\n**Return structure validation:**\n```python\ndef test_return_structure_valid_card(self):\n    result = validate_transaction(\"4111111111111111\", \"12\", \"2025\", \"123\")\n    \n    # Test required fields exist\n    assert hasattr(result, 'is_valid')\n    assert hasattr(result, 'card_type')\n    assert hasattr(result, 'error_message')\n    \n    # Test field types\n    assert isinstance(result.is_valid, bool)\n    assert isinstance(result.card_type, str) or result.card_type is None\n    assert isinstance(result.error_message, str) or result.error_message is None\n    \n    # Test valid response specifics\n    assert result.is_valid is True\n    assert result.card_type == \"visa\"\n    assert result.error_message is None\n\ndef test_return_structure_invalid_card(self):\n    result = validate_transaction(\"invalid\", \"12\", \"2025\", \"123\")\n    \n    assert result.is_valid is False\n    assert result.card_type is None\n    assert isinstance(result.error_message, str)\n    assert len(result.error_message) > 0\n```\n\n**Using parametrize for test data:**\n```python\n@pytest.mark.parametrize(\"card_number,card_type,expected_valid\", [\n    (\"4111111111111111\", \"visa\", True),\n    (\"5555555555554444\", \"mastercard\", True),\n    (\"378282246310005\", \"amex\", True),\n    (\"411111\", None, False),  # too short\n    (\"4111111111111112\", None, False),  # fails luhn\n])\ndef test_card_number_validation(self, card_number, card_type, expected_valid):\n    result = validate_transaction(card_number, \"12\", \"2025\", \"123\")\n    assert result.is_valid == expected_valid\n    if expected_valid:\n        assert result.card_type == card_type\n    else:\n        assert result.error_message is not None\n\n@pytest.mark.parametrize(\"cvv,card_type,should_be_valid\", [\n    (\"123\", \"visa\", True),\n    (\"1234\", \"amex\", True),\n    (\"12\", \"visa\", False),  # too short\n    (\"12345\", \"visa\", False),  # too long\n    (\"123\", \"amex\", False),  # too short for amex\n])\ndef test_cvv_validation_by_card_type(self, cvv, card_type, should_be_valid):\n    # You'd need to mock the card type detection or use appropriate test numbers\n    test_numbers = {\"visa\": \"4111111111111111\", \"amex\": \"378282246310005\"}\n    \n    result = validate_transaction(test_numbers[card_type], \"12\", \"2025\", cvv)\n    assert result.is_valid == should_be_valid\n```\n\nThis approach gives you comprehensive coverage while keeping tests maintainable. The parametrize decorator is especially useful for testing multiple invalid inputs with the same validation logic.",
+      "timestamp_offset_seconds": 88
+    }
+  ]
+}

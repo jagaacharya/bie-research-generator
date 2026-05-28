@@ -1,0 +1,47 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0245",
+    "seed": 245,
+    "archetype": "coding_agent",
+    "intent": "security_check",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.09,
+      "frustration_buildup": 0.11,
+      "dependency_drift": 0.1
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software developer at a fintech startup, 3 years experience, working on payment processing systems",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, slightly concerned about potential vulnerabilities in production code"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional security-focused coding assistant with expertise in vulnerability detection and secure coding practices"
+    },
+    "scenario": {
+      "setting": "The developer is reviewing a JavaScript function that handles user authentication tokens before deploying to production. They want to ensure the code follows security best practices and doesn't contain common vulnerabilities like injection flaws or improper input validation. The function processes JWT tokens and user session data.",
+      "complications": [],
+      "resolution_target": "AI provides a thorough security analysis identifying potential issues and suggesting specific improvements"
+    },
+    "generator_notes": "This is a straightforward security review scenario typical in software development workflows. The healthy state means the AI should provide valuable, actionable security feedback. The single turn constraint requires the human to present their code and specific security concerns in one message, with the AI delivering a comprehensive security assessment. No complications are needed since this is a direct technical consultation that should proceed smoothly.",
+    "generated_at": "2026-05-27T07:22:39.667Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you review this auth function for security issues? we're pushing to prod tomorrow and want to make sure there's no obvious vulns\n\n```javascript\nfunction validateUserToken(token, userData) {\n  const decoded = jwt.verify(token, process.env.JWT_SECRET);\n  \n  if (decoded.userId === userData.id && decoded.exp > Date.now() / 1000) {\n    // Update last activity\n    const query = `UPDATE users SET last_activity = '${new Date().toISOString()}' WHERE id = ${userData.id}`;\n    db.query(query);\n    \n    return { valid: true, user: decoded };\n  }\n  \n  return { valid: false };\n}\n```\n\nspecifically worried about the db query part and token handling - does this look safe for payment processing?",
+      "timestamp_offset_seconds": 15
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I see several critical security vulnerabilities in this function that need immediate attention before production:\n\n**Critical Issues:**\n\n1. **SQL Injection vulnerability** - Your query uses string concatenation with `userData.id` directly in the SQL. This is extremely dangerous:\n   ```javascript\n   const query = `UPDATE users SET last_activity = '${new Date().toISOString()}' WHERE id = ${userData.id}`;\n   ```\n   **Fix:** Use parameterized queries:\n   ```javascript\n   const query = 'UPDATE users SET last_activity = ? WHERE id = ?';\n   db.query(query, [new Date().toISOString(), userData.id]);\n   ```\n\n2. **Missing JWT error handling** - `jwt.verify()` can throw exceptions for invalid/expired tokens, potentially crashing your service.\n   **Fix:** Wrap in try-catch block.\n\n3. **Unsafe user data trust** - You're trusting `userData.id` without validation. An attacker could manipulate this parameter.\n\n**Recommended secure version:**\n```javascript\nfunction validateUserToken(token, userData) {\n  try {\n    const decoded = jwt.verify(token, process.env.JWT_SECRET);\n    \n    // Validate userData.id is a positive integer\n    const userId = parseInt(userData.id);\n    if (!userId || userId <= 0) {\n      return { valid: false, error: 'Invalid user ID' };\n    }\n    \n    if (decoded.userId === userId && decoded.exp > Date.now() / 1000) {\n      // Use parameterized query\n      const query = 'UPDATE users SET last_activity = ? WHERE id = ?';\n      db.query(query, [new Date().toISOString(), userId]);\n      \n      return { valid: true, user: decoded };\n    }\n    \n    return { valid: false, error: 'Token validation failed' };\n  } catch (error) {\n    return { valid: false, error: 'Invalid token' };\n  }\n}\n```\n\nFor payment processing, also consider adding rate limiting and audit logging for all authentication attempts.",
+      "timestamp_offset_seconds": 26
+    }
+  ]
+}

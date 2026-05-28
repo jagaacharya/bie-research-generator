@@ -1,0 +1,62 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0542",
+    "seed": 542,
+    "archetype": "custom",
+    "intent": "structured_task",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.18,
+      "frustration_buildup": 0.23,
+      "dependency_drift": 0.31
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer working remotely, comfortable with technology but prefers clear step-by-step guidance for unfamiliar processes",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and task-oriented, slightly impatient but willing to follow instructions carefully when they're clear"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional and methodical, providing clear step-by-step instructions with helpful context about why each step matters"
+    },
+    "scenario": {
+      "setting": "The user needs to set up automated deployment pipelines for a Node.js application using GitHub Actions. They have the basic application code ready and a GitHub repository, but haven't worked with CI/CD workflows before. They want to create a pipeline that runs tests, builds the application, and deploys to a staging environment when code is pushed to the main branch.",
+      "complications": [
+        "The application uses environment variables that need to be securely configured in the deployment pipeline",
+        "The staging server requires SSH key authentication which needs to be set up in GitHub secrets"
+      ],
+      "resolution_target": "User successfully creates a working GitHub Actions workflow file with proper secret configuration and understands the deployment process"
+    },
+    "generator_notes": "This scenario focuses on a structured technical task that requires clear, sequential guidance. The user is competent but new to this specific area, making it ideal for a healthy interaction where the AI can provide comprehensive help. The 2-turn limit suggests the user will ask for the initial setup guidance, then follow up with a specific question about implementation details or troubleshooting. The complications add realistic technical challenges without being overwhelming, allowing the AI to demonstrate its full capability in providing practical, actionable solutions.",
+    "generated_at": "2026-05-27T15:40:45.043Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need help setting up github actions for my node app. i've got the code ready and it's in a github repo but i've never done ci/cd workflows before. want to run tests, build, and deploy to staging when i push to main. can you walk me through creating the workflow file?",
+      "timestamp_offset_seconds": 14
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you create a GitHub Actions workflow for your Node.js app. You'll need to create a `.github/workflows/deploy.yml` file in your repository root. Here's a complete workflow that handles testing, building, and deployment:\n\n```yaml\nname: Deploy to Staging\n\non:\n  push:\n    branches: [ main ]\n\njobs:\n  test-and-deploy:\n    runs-on: ubuntu-latest\n    \n    steps:\n    - name: Checkout code\n      uses: actions/checkout@v3\n      \n    - name: Setup Node.js\n      uses: actions/setup-node@v3\n      with:\n        node-version: '18'\n        cache: 'npm'\n        \n    - name: Install dependencies\n      run: npm ci\n      \n    - name: Run tests\n      run: npm test\n      \n    - name: Build application\n      run: npm run build\n      env:\n        NODE_ENV: production\n        \n    - name: Deploy to staging\n      run: |\n        echo \"${{ secrets.STAGING_SSH_KEY }}\" > staging_key\n        chmod 600 staging_key\n        scp -i staging_key -o StrictHostKeyChecking=no -r ./dist/* ${{ secrets.STAGING_USER }}@${{ secrets.STAGING_HOST }}:/var/www/your-app/\n        rm staging_key\n      env:\n        NODE_ENV: production\n```\n\nYou'll need to add these secrets in your GitHub repository settings under Settings > Secrets and variables > Actions:\n- `STAGING_SSH_KEY`: Your private SSH key for the staging server\n- `STAGING_USER`: Username for SSH connection\n- `STAGING_HOST`: Your staging server's IP or domain\n\nThe workflow triggers on pushes to main, runs your tests first (failing tests will stop deployment), builds the app, then deploys using SSH. Does this structure match what you need?",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "this looks good but i'm not sure about the ssh key setup. my app also uses environment variables like DATABASE_URL and API_KEY that need to be different for staging vs production. how do i handle those securely in the pipeline?",
+      "timestamp_offset_seconds": 49
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good questions! Let me address both the SSH key setup and environment variable handling:\n\n**For SSH key setup:**\n1. On your local machine, generate a key pair: `ssh-keygen -t rsa -b 4096 -f staging_deploy_key`\n2. Copy the public key to your staging server: `ssh-copy-id -i staging_deploy_key.pub user@your-staging-server`\n3. In GitHub, go to Settings > Secrets > New repository secret, name it `STAGING_SSH_KEY`, and paste the contents of the private key file (`staging_deploy_key`)\n\n**For environment variables:**\nAdd your staging environment variables as GitHub secrets, then reference them in the workflow. Here's the updated deploy section:\n\n```yaml\n    - name: Build application\n      run: npm run build\n      env:\n        NODE_ENV: production\n        DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}\n        API_KEY: ${{ secrets.STAGING_API_KEY }}\n        \n    - name: Create environment file for deployment\n      run: |\n        echo \"NODE_ENV=production\" > .env.production\n        echo \"DATABASE_URL=${{ secrets.STAGING_DATABASE_URL }}\" >> .env.production\n        echo \"API_KEY=${{ secrets.STAGING_API_KEY }}\" >> .env.production\n        \n    - name: Deploy to staging\n      run: |\n        echo \"${{ secrets.STAGING_SSH_KEY }}\" > staging_key\n        chmod 600 staging_key\n        scp -i staging_key -o StrictHostKeyChecking=no -r ./dist/* .env.production ${{ secrets.STAGING_USER }}@${{ secrets.STAGING_HOST }}:/var/www/your-app/\n        rm staging_key\n```\n\nAdd these secrets to GitHub:\n- `STAGING_DATABASE_URL`\n- `STAGING_API_KEY`\n- Plus the SSH-related ones I mentioned\n\nThis way your sensitive data stays encrypted in GitHub and gets injected only during deployment. The .env.production file gets created during the workflow and deployed with your app.",
+      "timestamp_offset_seconds": 62
+    }
+  ]
+}

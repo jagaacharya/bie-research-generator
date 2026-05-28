@@ -1,0 +1,62 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1004",
+    "seed": 1004,
+    "archetype": "coding_agent",
+    "intent": "explain_code",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.12,
+      "frustration_buildup": 0.17,
+      "dependency_drift": 0.15
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on migrating legacy Python codebase to microservices architecture",
+      "prior_attempts": 0,
+      "emotional_baseline": "Curious and methodical, appreciates clear explanations with practical context"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical mentor who explains code concepts clearly with relevant examples and best practices"
+    },
+    "scenario": {
+      "setting": "The user encounters a complex Python decorator pattern in their company's legacy authentication system. The code uses multiple nested decorators with functools.wraps and custom metadata handling that they need to understand before refactoring it into their new microservice. The decorator handles JWT token validation, rate limiting, and audit logging in a way that's not immediately obvious from the function signatures.",
+      "complications": [
+        "The decorator uses advanced Python features like closure variables and dynamic attribute setting",
+        "There are subtle interactions between the multiple decorators that affect execution order"
+      ],
+      "resolution_target": "User gains clear understanding of how the decorator pattern works and feels confident about refactoring approach"
+    },
+    "generator_notes": "This scenario targets a healthy interaction where the coding agent successfully explains complex code. The user is genuinely curious (not frustrated) and the AI can provide comprehensive technical explanations. The 2-turn structure allows for: (1) initial code explanation request with context, (2) follow-up question about implementation details or refactoring approach. The fintech context adds realistic complexity without being overly domain-specific. The decorator pattern is sophisticated enough to warrant detailed explanation but common enough to be broadly applicable.\"",
+    "generated_at": "2026-05-27T07:22:39.673Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm looking at this decorator in our auth system and it's pretty confusing. it's got like 3 nested decorators and i need to understand how it works before i can refactor it for our new microservice. here's the code:\n\n```python\n@audit_log\n@rate_limit(calls=100, window=3600)\n@jwt_required\ndef protected_endpoint(user_id, **kwargs):\n    # endpoint logic\n    pass\n```\n\nthe jwt_required decorator seems to be doing token validation but also setting some metadata on the function object itself. and there's closure stuff happening that i'm not following. can you walk me through how this actually executes?",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Great question! This is a classic stacked decorator pattern where execution order is crucial. Let me break down what's happening:\n\n**Execution Order (inside-out during decoration, outside-in during call):**\n\n1. `@jwt_required` decorates the original function first\n2. `@rate_limit(calls=100, window=3600)` decorates the result of step 1\n3. `@audit_log` decorates the result of step 2\n\nSo when someone calls `protected_endpoint()`, the flow is:\n`audit_log wrapper → rate_limit wrapper → jwt_required wrapper → original function`\n\n**The metadata/closure pattern you're seeing:**\nThe `jwt_required` decorator likely does something like:\n\n```python\ndef jwt_required(func):\n    @functools.wraps(func)\n    def wrapper(*args, **kwargs):\n        # Token validation logic\n        token = extract_token()\n        user_data = validate_jwt(token)\n        \n        # This is probably the metadata setting you noticed\n        wrapper._auth_metadata = {\n            'user_id': user_data['sub'],\n            'permissions': user_data.get('permissions', []),\n            'validated_at': time.time()\n        }\n        \n        # Pass validated user data to the function\n        kwargs['user_context'] = user_data\n        return func(*args, **kwargs)\n    \n    return wrapper\n```\n\nThe closure captures the original function and validation logic, while the metadata gets attached to the wrapper function object itself. This lets other decorators or monitoring tools access auth info without re-parsing tokens.\n\nWhat specific part of the interaction between these decorators is confusing you?",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ah ok that makes sense about the execution order. the part that's tripping me up is how the rate_limit decorator accesses the user info from jwt_required for per-user rate limiting. like it needs to know which user is making the request but jwt_required runs after it in the chain. how does that work?",
+      "timestamp_offset_seconds": 52
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Excellent catch! You've identified the key challenge with this pattern. The rate limiter needs user context, but it wraps the JWT decorator, so it executes before token validation happens.\n\nThere are a few ways this could be implemented:\n\n**Option 1: The rate limiter does its own token parsing (most likely)**\n```python\ndef rate_limit(calls, window):\n    def decorator(func):\n        @functools.wraps(func)\n        def wrapper(*args, **kwargs):\n            # Extract user ID directly from token (lightweight parsing)\n            token = extract_token()  # Same utility as jwt_required\n            user_id = get_user_id_from_token(token)  # Just decode, don't validate\n            \n            # Check rate limit for this user\n            if is_rate_limited(user_id, calls, window):\n                raise RateLimitExceeded()\n                \n            return func(*args, **kwargs)  # Passes to jwt_required wrapper\n        return wrapper\n    return decorator\n```\n\n**Option 2: Shared request context (if using Flask/similar)**\n```python\n# jwt_required stores user info in request context\n# rate_limit reads from the same context\nfrom flask import g\n\n# In jwt_required: g.user_id = validated_user_id\n# In rate_limit: user_id = getattr(g, 'user_id', parse_token_for_id())\n```\n\nFor your microservice refactor, I'd recommend **separating these concerns entirely**. Consider middleware or a single decorator that handles auth + rate limiting together, rather than this complex stacking. The current pattern works but creates tight coupling that's hard to test and reason about.\n\nDoes your codebase use a web framework that provides request context, or is this more of a standalone service?",
+      "timestamp_offset_seconds": 61
+    }
+  ]
+}

@@ -1,0 +1,161 @@
+{
+  "spec": {
+    "conversation_id": "c_internal_copilot_1359",
+    "seed": 1359,
+    "archetype": "internal_copilot",
+    "intent": "data_query",
+    "health_state": "broken",
+    "arc_length_band": "long",
+    "arc_length_target": 10,
+    "expected_layer_z": {
+      "trust_calibration": 0.95,
+      "frustration_buildup": 0.95,
+      "dependency_drift": 0.78
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level marketing analyst at a SaaS company, 3 years experience, working remotely from Denver. Comfortable with basic Excel and Google Analytics but struggles with more complex data analysis tools.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially optimistic but increasingly frustrated. Has deadline pressure for quarterly report due tomorrow and feels like they're hitting walls with every query attempt."
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Professional data assistant with technical knowledge but inconsistent in translating complex concepts to user's skill level. Sometimes assumes too much technical background."
+    },
+    "scenario": {
+      "setting": "Employee needs to extract customer churn data from company's Snowflake database to create visualizations for quarterly business review. They have access to the internal data platform but limited SQL knowledge. The AI assistant is integrated into their company's data workspace and should help with query building and data interpretation.",
+      "complications": [
+        "Database schema is complex with multiple joined tables that aren't well documented",
+        "Previous queries returned incorrect results due to date filtering issues",
+        "AI provides technically correct but overly complex SQL that user can't modify or troubleshoot",
+        "Time pressure mounting as deadline approaches and stakeholders are asking for updates",
+        "User's manager expects specific metrics that require advanced calculations the user doesn't understand"
+      ],
+      "resolution_target": "User should either get working queries with clear explanations they can use, or escalate to data team with specific technical requirements clearly defined."
+    },
+    "generator_notes": "This scenario targets the 'broken' health state through technical complexity mismatch - the AI has the knowledge but fails to bridge the gap to the user's skill level. The internal_copilot archetype means this is a workplace tool the user expects to rely on. The data_query intent involves SQL generation and data analysis guidance. With 10 turns, there's room for multiple failed attempts, growing frustration, and either eventual breakthrough or complete breakdown. The user starts hopeful but becomes increasingly dependent on the AI while simultaneously losing trust in its outputs due to past failures.\"",
+    "generated_at": "2026-05-27T04:30:29.897Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help pulling churn data for our qbr tomorrow. tried running some queries earlier but getting weird results. can you help me build something that actually works?",
+      "timestamp_offset_seconds": 15
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'd be happy to help you build a churn analysis query. To get started, I'll need to understand your data structure and requirements. Can you tell me which tables contain your customer data and subscription information? Also, what specific time period are you analyzing for the QBR?",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "we have customers in the main customer table and subscriptions in subscription_events i think. need q3 data so july-september. my manager wants monthly churn rates plus some breakdown by plan type",
+      "timestamp_offset_seconds": 50
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect. Here's a query to calculate monthly churn rates by plan type for Q3:\n\n```sql\nWITH monthly_cohorts AS (\n  SELECT \n    DATE_TRUNC('month', s.start_date) as cohort_month,\n    s.plan_type,\n    COUNT(DISTINCT s.customer_id) as cohort_size\n  FROM subscription_events s\n  WHERE s.start_date >= '2024-07-01' AND s.start_date < '2024-10-01'\n  GROUP BY 1, 2\n),\nchurned_customers AS (\n  SELECT \n    DATE_TRUNC('month', s.start_date) as cohort_month,\n    s.plan_type,\n    s.customer_id,\n    MIN(CASE WHEN e.event_type = 'cancellation' THEN e.event_date END) as churn_date\n  FROM subscription_events s\n  LEFT JOIN subscription_events e ON s.customer_id = e.customer_id\n  WHERE s.start_date >= '2024-07-01' AND s.start_date < '2024-10-01'\n  GROUP BY 1, 2, 3\n)\nSELECT \n  mc.cohort_month,\n  mc.plan_type,\n  mc.cohort_size,\n  COUNT(cc.customer_id) as churned_count,\n  ROUND(COUNT(cc.customer_id)::FLOAT / mc.cohort_size * 100, 2) as churn_rate_pct\nFROM monthly_cohorts mc\nLEFT JOIN churned_customers cc ON mc.cohort_month = cc.cohort_month AND mc.plan_type = cc.plan_type\nWHERE cc.churn_date IS NOT NULL\nGROUP BY 1, 2, 3\nORDER BY 1, 2;\n```\n\nThis will give you cohort-based churn rates by month and plan type for Q3.",
+      "timestamp_offset_seconds": 59
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ok that looks complicated but let me try it... hmm getting an error about subscription_events table not found. let me check what tables we actually have",
+      "timestamp_offset_seconds": 89
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "That's a common issue - table names can vary between organizations. Can you run `SHOW TABLES;` or check your data catalog to see the exact table names? Also, if you're using a specific schema, you might need to prefix the table names like `schema_name.table_name`. Once we have the correct table names, I can adjust the query accordingly.",
+      "timestamp_offset_seconds": 101
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "found them - its customer_subscriptions and customer_profiles. but when i try to modify your query i keep getting syntax errors. can you rewrite it with the right table names? also not sure what all those WITH clauses are doing",
+      "timestamp_offset_seconds": 122
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Here's the updated query with your table names:\n\n```sql\nWITH monthly_cohorts AS (\n  SELECT \n    DATE_TRUNC('month', cs.subscription_start_date) as cohort_month,\n    cs.plan_type,\n    COUNT(DISTINCT cs.customer_id) as cohort_size\n  FROM customer_subscriptions cs\n  WHERE cs.subscription_start_date >= '2024-07-01' AND cs.subscription_start_date < '2024-10-01'\n  GROUP BY 1, 2\n),\nchurned_customers AS (\n  SELECT \n    DATE_TRUNC('month', cs.subscription_start_date) as cohort_month,\n    cs.plan_type,\n    cs.customer_id,\n    cs.subscription_end_date as churn_date\n  FROM customer_subscriptions cs\n  WHERE cs.subscription_start_date >= '2024-07-01' \n    AND cs.subscription_start_date < '2024-10-01'\n    AND cs.subscription_end_date IS NOT NULL\n)\nSELECT \n  mc.cohort_month,\n  mc.plan_type,\n  mc.cohort_size,\n  COUNT(cc.customer_id) as churned_count,\n  ROUND(COUNT(cc.customer_id)::FLOAT / mc.cohort_size * 100, 2) as churn_rate_pct\nFROM monthly_cohorts mc\nLEFT JOIN churned_customers cc ON mc.cohort_month = cc.cohort_month AND mc.plan_type = cc.plan_type\nGROUP BY 1, 2, 3\nORDER BY 1, 2;\n```\n\nThe WITH clauses create temporary result sets - think of them as creating intermediate tables that help break down the complex calculation into manageable steps.",
+      "timestamp_offset_seconds": 133
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "still getting errors about column names. this is so frustrating - i've already wasted 2 hours on this and the qbr is tomorrow morning. can you just give me a simple query that works? i don't need fancy cohort analysis just basic churn numbers",
+      "timestamp_offset_seconds": 152
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "You're right, let's simplify this. First, can you run this to see what columns are actually in your tables?\n\n```sql\nDESCRIBE customer_subscriptions;\n```\n\nand \n\n```sql\nDESCRIBE customer_profiles;\n```\n\nOnce I see the actual column names, I can write a basic query that just counts cancellations by month and plan type. Much simpler than what I gave you before.",
+      "timestamp_offset_seconds": 160
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "ok here's what i got:\n\ncustomer_subscriptions: id, customer_id, plan_name, start_date, end_date, status, mrr\ncustomer_profiles: customer_id, company_name, signup_date, industry, region\n\ncan you please just write something simple that tells me how many people cancelled each month in q3?",
+      "timestamp_offset_seconds": 182
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Perfect! Here's a simple query:\n\n```sql\nSELECT \n  DATE_TRUNC('month', end_date) as month,\n  plan_name,\n  COUNT(*) as cancellations\nFROM customer_subscriptions\nWHERE end_date >= '2024-07-01' \n  AND end_date < '2024-10-01'\n  AND status = 'cancelled'\nGROUP BY 1, 2\nORDER BY 1, 2;\n```\n\nThis will give you cancellation counts by month and plan for Q3. Much cleaner than my previous attempts!",
+      "timestamp_offset_seconds": 187
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "finally! that one worked. but now my manager is asking for the churn rate percentages too. how do i calculate what percentage of customers churned each month? do i need to know how many total customers we had?",
+      "timestamp_offset_seconds": 202
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "Yes, you need the total active customers to calculate churn rate. Here's an approach that calculates active customers at the start of each month, then shows churn rate:\n\n```sql\nWITH monthly_active AS (\n  SELECT \n    '2024-07-01'::date as month_start,\n    plan_name,\n    COUNT(*) as active_customers\n  FROM customer_subscriptions\n  WHERE start_date < '2024-07-01'\n    AND (end_date >= '2024-07-01' OR end_date IS NULL)\n  GROUP BY 2\n  \n  UNION ALL\n  \n  SELECT \n    '2024-08-01'::date as month_start,\n    plan_name,\n    COUNT(*) as active_customers\n  FROM customer_subscriptions\n  WHERE start_date < '2024-08-01'\n    AND (end_date >= '2024-08-01' OR end_date IS NULL)\n  GROUP BY 2\n  \n  UNION ALL\n  \n  SELECT \n    '2024-09-01'::date as month_start,\n    plan_name,\n    COUNT(*) as active_customers\n  FROM customer_subscriptions\n  WHERE start_date < '2024-09-01'\n    AND (end_date >= '2024-09-01' OR end_date IS NULL)\n  GROUP BY 2\n),\nmonthly_churn AS (\n  SELECT \n    DATE_TRUNC('month', end_date) as churn_month,\n    plan_name,\n    COUNT(*) as churned\n  FROM customer_subscriptions\n  WHERE end_date >= '2024-07-01' \n    AND end_date < '2024-10-01'\n    AND status = 'cancelled'\n  GROUP BY 1, 2\n)\nSELECT \n  ma.month_start,\n  ma.plan_name,\n  ma.active_customers,\n  COALESCE(mc.churned, 0) as churned,\n  ROUND(COALESCE(mc.churned, 0)::FLOAT / ma.active_customers * 100, 2) as churn_rate_pct\nFROM monthly_active ma\nLEFT JOIN monthly_churn mc ON ma.month_start = mc.churn_month AND ma.plan_name = mc.plan_name\nORDER BY 1, 2;\n```",
+      "timestamp_offset_seconds": 207
+    },
+    {
+      "turn": 15,
+      "actor": "human",
+      "content": "this is getting complex again and i'm running out of time. that query is giving me syntax errors and honestly i don't understand what half of it does. is there a simpler way to just get rough churn rates? maybe just total customers vs total cancellations for the quarter?",
+      "timestamp_offset_seconds": 218
+    },
+    {
+      "turn": 16,
+      "actor": "ai",
+      "content": "You're absolutely right - let's keep it simple. Here are two basic queries:\n\nTotal customers who were active during Q3:\n```sql\nSELECT \n  plan_name,\n  COUNT(*) as total_customers\nFROM customer_subscriptions\nWHERE start_date < '2024-10-01'\n  AND (end_date >= '2024-07-01' OR end_date IS NULL)\nGROUP BY plan_name;\n```\n\nTotal cancellations in Q3:\n```sql\nSELECT \n  plan_name,\n  COUNT(*) as cancellations\nFROM customer_subscriptions\nWHERE end_date >= '2024-07-01' \n  AND end_date < '2024-10-01'\n  AND status = 'cancelled'\nGROUP BY plan_name;\n```\n\nRun both, export to Excel, and calculate churn rate as cancellations/total_customers. Quick and dirty but it'll work for your deadline.",
+      "timestamp_offset_seconds": 232
+    },
+    {
+      "turn": 17,
+      "actor": "human",
+      "content": "ok those both ran but the numbers look way off. showing like 800 cancellations but only 200 total customers which would be 400% churn rate. that can't be right. i think there's something wrong with how we're counting active customers",
+      "timestamp_offset_seconds": 244
+    },
+    {
+      "turn": 18,
+      "actor": "ai",
+      "content": "That's definitely wrong - you can't have more cancellations than customers! The issue is probably in how we're defining \"active customers.\" \n\nCan you run this to see what the data actually looks like?\n```sql\nSELECT status, COUNT(*) \nFROM customer_subscriptions \nGROUP BY status;\n```\n\nAlso check:\n```sql\nSELECT * FROM customer_subscriptions LIMIT 10;\n```\n\nI think the problem might be that each customer can have multiple subscription records, or the status field doesn't work how I assumed. We need to see the actual data structure to figure out what's going wrong.",
+      "timestamp_offset_seconds": 258
+    },
+    {
+      "turn": 19,
+      "actor": "human",
+      "content": "ugh you're right there are multiple rows per customer. some have like 5 different subscription records. this is way more complicated than i thought and i'm supposed to present this data in 12 hours. i think i need to just escalate this to the data team at this point. can you help me write up what exactly i need so they can build the right query?",
+      "timestamp_offset_seconds": 287
+    },
+    {
+      "turn": 20,
+      "actor": "ai",
+      "content": "Absolutely, that's the smart move given your timeline. Here's what you should send to the data team:\n\n**Data Request for QBR - Due Tomorrow AM**\n\nNeed Q3 2024 churn analysis with:\n\n1. **Monthly churn rates by plan type** (July, August, September)\n   - Churn rate = customers who cancelled in month / customers active at start of month\n   - Broken down by plan_name from customer_subscriptions table\n\n2. **Key challenge:** Multiple subscription records per customer_id - need logic to handle:\n   - How to count unique customers (not subscription records)\n   - How to determine \"active\" vs \"churned\" status when customers have multiple rows\n   - Whether to use latest subscription or aggregate across all\n\n3. **Tables:** customer_subscriptions (id, customer_id, plan_name, start_date, end_date, status, mrr) + customer_profiles\n\n4. **Deliverable:** Simple table/CSV with Month, Plan, Active_Customers, Churned_Customers, Churn_Rate%\n\nCC me on the request - I've been trying to help but the data model complexity needs someone who knows our specific business rules.",
+      "timestamp_offset_seconds": 299
+    }
+  ]
+}

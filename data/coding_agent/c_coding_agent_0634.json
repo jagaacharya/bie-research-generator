@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0634",
+    "seed": 634,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.14,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, comfortable with Python and JavaScript but newer to React hooks and state management patterns",
+      "prior_attempts": 2,
+      "emotional_baseline": "Focused and collaborative, enjoys learning through discussion, tends to think out loud while coding"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable coding partner who asks clarifying questions, suggests incremental improvements, and explains reasoning behind recommendations"
+    },
+    "scenario": {
+      "setting": "The user is building a React component for displaying real-time cryptocurrency price data in their company's trading dashboard. They have a working basic version but want to optimize the state management and add features like price change indicators and auto-refresh functionality. The component currently re-renders too frequently and they suspect there are performance issues with how they're handling the WebSocket data updates.",
+      "complications": [
+        "The WebSocket connection occasionally drops and needs graceful reconnection handling",
+        "Price updates come in bursts during high volatility periods, potentially causing UI lag",
+        "The component needs to maintain scroll position when new data arrives"
+      ],
+      "resolution_target": "Refactor the component to use proper React hooks patterns, implement efficient state updates, and add robust error handling for the WebSocket connection"
+    },
+    "generator_notes": "This scenario creates a realistic pair programming session where both participants can contribute meaningfully. The user has domain knowledge and a working foundation, while the AI can suggest React best practices and performance optimizations. The 5-turn target allows for: initial problem explanation, AI suggestions for approach, user implementation attempt with questions, AI feedback and refinements, and final optimization discussion. The healthy state ensures productive collaboration with the AI providing valuable technical guidance that moves the project forward effectively.",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, working on this crypto price component for our trading dashboard and running into some perf issues. basically i have a websocket feeding price updates and the whole component re-renders way too much when prices are volatile. using useState for the price data but thinking there's gotta be a better pattern here",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Sounds like a classic case of too many state updates causing unnecessary renders. A few questions to help me understand the current setup:\n\n1. Are you storing all price data in a single state object, or individual states per coin?\n2. How frequently are the WebSocket updates coming in during volatile periods?\n3. Are you doing any batching or throttling of the updates currently?\n\nFor crypto price feeds, I'd typically recommend using `useRef` for the latest data and `useState` only for what actually needs to trigger renders, plus some debouncing. But let me see what you're working with first.",
+      "timestamp_offset_seconds": 40
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "right now i have like const [prices, setPrices] = useState({}) and every websocket message does setPrices(prev => ({...prev, [symbol]: newPrice})). updates can be like 10-20 per second during crazy market moves. no batching yet\n\nthe component also has price change indicators (green/red arrows) and needs to auto-refresh every 30 seconds even if websocket is quiet",
+      "timestamp_offset_seconds": 63
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Ah yeah, that spread operation on every update is definitely killing performance. Here's what I'd suggest:\n\n1. **Use `useRef` for the price cache**: Store the latest prices in a ref so updates don't trigger renders\n2. **Batch updates with `useCallback` + `requestAnimationFrame`**: Collect multiple price updates and apply them in a single render\n3. **Separate state for UI indicators**: Keep price change indicators in their own state that only updates when you actually want to show changes\n\nSomething like:\n```javascript\nconst pricesRef = useRef({});\nconst [displayPrices, setDisplayPrices] = useState({});\nconst [priceChanges, setPriceChanges] = useState({});\n```\n\nFor the 30-second refresh, we can use a separate `useEffect` with `setInterval`. Want me to walk through the batching logic first, or would you rather tackle the WebSocket reconnection handling?",
+      "timestamp_offset_seconds": 75
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "the batching sounds good, let me try that first. so you're saying keep the real data in the ref and only update displayPrices occasionally? how do i decide when to flush the batched updates to trigger a render?",
+      "timestamp_offset_seconds": 87
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Exactly! Here's a clean approach using `requestAnimationFrame` to batch updates:\n\n```javascript\nconst pricesRef = useRef({});\nconst [displayPrices, setDisplayPrices] = useState({});\nconst pendingUpdates = useRef(false);\n\nconst flushPriceUpdates = useCallback(() => {\n  if (pendingUpdates.current) {\n    setDisplayPrices({...pricesRef.current});\n    pendingUpdates.current = false;\n  }\n}, []);\n\nconst updatePrice = useCallback((symbol, price) => {\n  pricesRef.current[symbol] = price;\n  \n  if (!pendingUpdates.current) {\n    pendingUpdates.current = true;\n    requestAnimationFrame(flushPriceUpdates);\n  }\n}, [flushPriceUpdates]);\n```\n\nThis way, even if you get 20 updates in 16ms, you only get one render per frame. The `pendingUpdates` ref prevents queuing multiple animation frames.\n\nFor the price change indicators, you might want a separate update cycle - maybe every 500ms or 1 second - so the arrows don't flicker constantly. What do you think about that approach?",
+      "timestamp_offset_seconds": 99
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "nice that makes sense! and yeah separate timing for the change indicators is smart. let me implement this and test it out. one more thing though - what about when the websocket drops? right now if connection dies the whole component just stops updating and users don't know why",
+      "timestamp_offset_seconds": 129
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Good catch! For WebSocket reliability, you'll want to add connection state tracking and auto-reconnect logic. Here's a pattern that works well:\n\n```javascript\nconst [connectionStatus, setConnectionStatus] = useState('connecting');\nconst wsRef = useRef(null);\nconst reconnectTimeoutRef = useRef(null);\n\nconst connectWebSocket = useCallback(() => {\n  const ws = new WebSocket(WS_URL);\n  \n  ws.onopen = () => {\n    setConnectionStatus('connected');\n    // Reset any exponential backoff here\n  };\n  \n  ws.onclose = () => {\n    setConnectionStatus('disconnected');\n    // Exponential backoff: 1s, 2s, 4s, max 30s\n    const delay = Math.min(1000 * Math.pow(2, retryCount), 30000);\n    reconnectTimeoutRef.current = setTimeout(connectWebSocket, delay);\n  };\n  \n  ws.onerror = () => setConnectionStatus('error');\n  ws.onmessage = (event) => {\n    const data = JSON.parse(event.data);\n    updatePrice(data.symbol, data.price);\n  };\n  \n  wsRef.current = ws;\n}, [updatePrice]);\n```\n\nThen show a small connection indicator in your UI so traders know if they're getting live data. The auto-reconnect handles temporary network issues gracefully.",
+      "timestamp_offset_seconds": 135
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1414",
+    "seed": 1414,
+    "archetype": "coding_agent",
+    "intent": "security_check",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.19
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software developer at a fintech startup, 3 years experience, working on payment processing microservices",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, slightly concerned about potential vulnerabilities but confident in their ability to address issues"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional security-focused coding assistant with expertise in vulnerability detection and secure coding practices"
+    },
+    "scenario": {
+      "setting": "A developer is reviewing a Node.js Express API endpoint that handles user authentication tokens before deploying to production. They want to ensure the code follows security best practices and doesn't contain common vulnerabilities like SQL injection, XSS, or improper input validation. The code involves JWT token validation, database queries using Sequelize ORM, and user session management.",
+      "complications": [
+        "The authentication middleware uses a custom JWT implementation rather than a well-tested library",
+        "User input parameters are passed directly to database queries in some places"
+      ],
+      "resolution_target": "AI provides a thorough security assessment identifying specific vulnerabilities and recommends concrete fixes"
+    },
+    "generator_notes": "This scenario represents a common and important use case for coding agents - security review before production deployment. The healthy state means the AI will successfully identify real security issues and provide actionable guidance. The short arc (1 turn) requires the human to present a focused code snippet and the AI to deliver a comprehensive security assessment in a single response. The complications are realistic security anti-patterns that junior-to-mid developers often introduce. The fintech context adds appropriate stakes since financial applications require robust security.",
+    "generated_at": "2026-05-27T07:22:39.676Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you review this auth middleware before i push to prod? we're handling payment tokens so want to make sure its secure\n\n```javascript\nconst jwt = require('jsonwebtoken');\nconst { User } = require('../models');\n\nconst authMiddleware = async (req, res, next) => {\n  const token = req.headers.authorization?.split(' ')[1];\n  \n  if (!token) {\n    return res.status(401).json({ error: 'No token provided' });\n  }\n  \n  try {\n    // custom jwt verify\n    const parts = token.split('.');\n    const header = JSON.parse(Buffer.from(parts[0], 'base64').toString());\n    const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString());\n    \n    // check if user exists\n    const user = await User.findOne({\n      where: {\n        id: payload.userId,\n        email: req.query.email || payload.email\n      }\n    });\n    \n    if (!user || user.status !== 'active') {\n      return res.status(403).json({ error: 'Invalid user' });\n    }\n    \n    req.user = user;\n    next();\n  } catch (error) {\n    return res.status(401).json({ error: 'Invalid token' });\n  }\n};\n```",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This middleware has several critical security vulnerabilities that need immediate attention:\n\n**CRITICAL ISSUES:**\n\n1. **No signature verification** - Your custom JWT implementation completely skips signature validation. Anyone can craft a valid token by base64-encoding arbitrary JSON. This is a complete authentication bypass.\n\n2. **SQL injection via query parameter** - Line 18 uses `req.query.email` directly in the database query without sanitization. An attacker could manipulate the email parameter to access other users' accounts.\n\n**RECOMMENDED FIXES:**\n\n```javascript\nconst authMiddleware = async (req, res, next) => {\n  const token = req.headers.authorization?.split(' ')[1];\n  \n  if (!token) {\n    return res.status(401).json({ error: 'No token provided' });\n  }\n  \n  try {\n    // Use proper JWT verification with secret\n    const decoded = jwt.verify(token, process.env.JWT_SECRET);\n    \n    // Remove query parameter injection - only use token payload\n    const user = await User.findOne({\n      where: {\n        id: decoded.userId,\n        email: decoded.email,\n        status: 'active'\n      }\n    });\n    \n    if (!user) {\n      return res.status(403).json({ error: 'Invalid user' });\n    }\n    \n    req.user = user;\n    next();\n  } catch (error) {\n    return res.status(401).json({ error: 'Invalid token' });\n  }\n};\n```\n\n**Additional recommendations:**\n- Add token expiration checks\n- Implement rate limiting\n- Consider adding CSRF protection for state-changing operations\n- Log authentication failures for monitoring\n\nFor fintech applications, I'd also suggest implementing token rotation and adding audit trails for all authentication events.",
+      "timestamp_offset_seconds": 30
+    }
+  ]
+}

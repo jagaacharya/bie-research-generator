@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1154",
+    "seed": 1154,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.46,
+      "frustration_buildup": 0.46,
+      "dependency_drift": 0.41
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level backend developer at a fintech startup, 4 years experience with Python/Django, recently tasked with modernizing legacy payment processing code",
+      "prior_attempts": 2,
+      "emotional_baseline": "Cautiously optimistic but feeling time pressure from management deadlines, slightly overwhelmed by the scope of refactoring needed"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, provides detailed code examples but sometimes assumes more context knowledge than the user has"
+    },
+    "scenario": {
+      "setting": "The user needs to migrate a critical payment processing module from an older synchronous pattern to an async/await pattern in Python. The existing code handles credit card transactions and integrates with Stripe API. The legacy code uses blocking requests and thread pools, but the team wants to move to FastAPI with async handlers for better performance. The user has already attempted this migration twice but ran into issues with database connection pooling and transaction rollbacks in the async context.",
+      "complications": [
+        "The AI provides a code example that doesn't account for the existing database transaction management patterns",
+        "The suggested async approach conflicts with the current SQLAlchemy session handling",
+        "The AI assumes familiarity with asyncio patterns that the user hasn't fully mastered yet"
+      ],
+      "resolution_target": "User gets a working async migration approach but needs to ask follow-up questions to clarify implementation details"
+    },
+    "generator_notes": "This scenario targets the 'at_risk' health state by having the AI provide technically sound but incomplete guidance that requires clarification. The coding_agent archetype is fulfilled through detailed technical discussion about async patterns. The migrate_pattern intent drives the core conversation about refactoring legacy code. The medium arc length allows for initial explanation, complications around implementation details, and partial resolution with remaining questions. The user's prior attempts create realistic context for why they're seeking help and why they might have specific concerns about async patterns.",
+    "generated_at": "2026-05-27T07:22:39.674Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help migrating our payment processing from sync to async. we're moving to FastAPI and i've tried this twice already but keep hitting issues with db transactions and stripe api calls. the current code uses requests library with thread pools but management wants async for performance. can you help me figure out the right pattern?",
+      "timestamp_offset_seconds": 11
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you migrate to async patterns for payment processing. Here's a solid approach for handling Stripe API calls and database transactions with FastAPI:\n\n```python\nimport asyncio\nimport httpx\nfrom sqlalchemy.ext.asyncio import AsyncSession\nfrom contextlib import asynccontextmanager\n\nclass AsyncPaymentProcessor:\n    def __init__(self, stripe_key: str):\n        self.stripe_key = stripe_key\n        self.http_client = httpx.AsyncClient()\n    \n    async def process_payment(self, session: AsyncSession, payment_data: dict):\n        async with session.begin():\n            # Create payment record\n            payment = Payment(**payment_data)\n            session.add(payment)\n            \n            # Make async Stripe call\n            stripe_response = await self.charge_stripe(payment_data)\n            \n            if stripe_response['status'] == 'succeeded':\n                payment.status = 'completed'\n                payment.stripe_id = stripe_response['id']\n            else:\n                raise PaymentError(\"Stripe charge failed\")\n            \n            await session.commit()\n            return payment\n    \n    async def charge_stripe(self, payment_data: dict):\n        headers = {'Authorization': f'Bearer {self.stripe_key}'}\n        response = await self.http_client.post(\n            'https://api.stripe.com/v1/charges',\n            data=payment_data,\n            headers=headers\n        )\n        return response.json()\n```\n\nThe key is using `AsyncSession` with proper transaction management and `httpx` for async HTTP calls. What specific issues were you hitting with your previous attempts?",
+      "timestamp_offset_seconds": 16
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok this looks good but i'm confused about the session handling. our current code uses SQLAlchemy with sessionmaker and we have a bunch of existing transaction decorators that handle rollbacks. how does this work with AsyncSession? also we're using connection pooling with create_engine - does that change?",
+      "timestamp_offset_seconds": 37
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good question - async SQLAlchemy requires a different setup. You'll need to migrate your existing sessionmaker and engine configuration:\n\n```python\nfrom sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker\nfrom sqlalchemy.pool import NullPool\n\n# Replace your current engine\nasync_engine = create_async_engine(\n    \"postgresql+asyncpg://user:pass@host/db\",\n    poolclass=NullPool,  # or AsyncAdaptedQueuePool\n    echo=True\n)\n\n# Replace sessionmaker\nAsyncSessionLocal = async_sessionmaker(\n    bind=async_engine,\n    class_=AsyncSession,\n    expire_on_commit=False\n)\n\n# Async context manager for sessions\n@asynccontextmanager\nasync def get_async_session():\n    async with AsyncSessionLocal() as session:\n        try:\n            yield session\n            await session.commit()\n        except Exception:\n            await session.rollback()\n            raise\n        finally:\n            await session.close()\n```\n\nFor your existing transaction decorators, you'll need to convert them to async context managers or async decorators. The connection pooling works differently - asyncpg driver handles pooling internally, but you can configure pool size with `pool_size` and `max_overflow` parameters.\n\nWhat database driver are you currently using? That affects the migration path.",
+      "timestamp_offset_seconds": 49
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "we're using psycopg2 currently. so i need to switch to asyncpg? and wait, the poolclass=NullPool - why null pool? that seems wrong for a payment system that needs reliable connections. also our transaction decorators do more than just rollback - they handle retries and deadlock detection. how do i convert those to async?",
+      "timestamp_offset_seconds": 63
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "You're absolutely right to question NullPool - that was a poor choice for production payment processing. Let me clarify:\n\nFor psycopg2 → asyncpg migration:\n```python\n# Yes, you need asyncpg for true async\nasync_engine = create_async_engine(\n    \"postgresql+asyncpg://user:pass@host/db\",\n    pool_size=20,  # Adjust based on your needs\n    max_overflow=30,\n    pool_pre_ping=True,  # Important for payment systems\n    pool_recycle=3600\n)\n```\n\nFor your transaction decorators with retry/deadlock logic, you'll need async versions:\n\n```python\nimport asyncio\nfrom functools import wraps\n\ndef async_transaction_retry(max_retries=3, backoff_factor=0.5):\n    def decorator(func):\n        @wraps(func)\n        async def wrapper(*args, **kwargs):\n            for attempt in range(max_retries):\n                try:\n                    async with get_async_session() as session:\n                        return await func(session, *args, **kwargs)\n                except (DeadlockDetected, ConnectionError) as e:\n                    if attempt == max_retries - 1:\n                        raise\n                    await asyncio.sleep(backoff_factor * (2 ** attempt))\n            return wrapper\n    return decorator\n```\n\nThe tricky part is that asyncpg uses different exception types than psycopg2. You'll need to map your existing deadlock detection logic to asyncpg's exceptions. What specific retry patterns are you currently using?",
+      "timestamp_offset_seconds": 75
+    }
+  ]
+}

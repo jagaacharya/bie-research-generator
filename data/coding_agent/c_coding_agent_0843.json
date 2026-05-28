@@ -1,0 +1,62 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0843",
+    "seed": 843,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.19,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.15
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, comfortable with Python and JavaScript but exploring Rust for performance-critical components",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, appreciates clean code examples with explanations of design choices"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, provides working code with clear explanations of implementation decisions and potential optimizations"
+    },
+    "scenario": {
+      "setting": "The user is working on implementing a rate limiter for their company's API gateway. They need to create a token bucket algorithm in Rust that can handle high throughput while maintaining thread safety. The implementation needs to be production-ready with proper error handling.",
+      "complications": [
+        "The rate limiter must support different bucket sizes and refill rates for different API endpoints",
+        "Thread safety is critical as multiple requests will hit the rate limiter simultaneously"
+      ],
+      "resolution_target": "User receives a complete, thread-safe token bucket implementation with clear explanations and is satisfied with the code quality"
+    },
+    "generator_notes": "This scenario represents a healthy coding interaction where the user has a specific, well-defined technical need. The user is experienced enough to ask good follow-up questions about implementation details. The AI should provide production-quality code with proper explanations. The medium arc length allows for initial code generation and one meaningful follow-up about optimization or additional features. The healthy state means the interaction should be smooth and productive, with the user getting exactly what they need.",
+    "generated_at": "2026-05-27T07:22:39.672Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "I need to implement a token bucket rate limiter in Rust for our API gateway. It needs to be thread-safe and handle different bucket sizes/refill rates per endpoint. Can you help me build something production-ready?",
+      "timestamp_offset_seconds": 11
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you build a robust token bucket rate limiter. Here's a thread-safe implementation using Arc<Mutex<>> with per-endpoint configuration:\n\n```rust\nuse std::collections::HashMap;\nuse std::sync::{Arc, Mutex};\nuse std::time::{Duration, Instant};\nuse tokio::time;\n\n#[derive(Debug, Clone)]\npub struct BucketConfig {\n    pub capacity: u32,\n    pub refill_rate: u32, // tokens per second\n}\n\n#[derive(Debug)]\nstruct TokenBucket {\n    tokens: f64,\n    capacity: u32,\n    refill_rate: u32,\n    last_refill: Instant,\n}\n\nimpl TokenBucket {\n    fn new(config: BucketConfig) -> Self {\n        Self {\n            tokens: config.capacity as f64,\n            capacity: config.capacity,\n            refill_rate: config.refill_rate,\n            last_refill: Instant::now(),\n        }\n    }\n    \n    fn try_consume(&mut self, tokens: u32) -> bool {\n        self.refill();\n        \n        if self.tokens >= tokens as f64 {\n            self.tokens -= tokens as f64;\n            true\n        } else {\n            false\n        }\n    }\n    \n    fn refill(&mut self) {\n        let now = Instant::now();\n        let elapsed = now.duration_since(self.last_refill).as_secs_f64();\n        \n        let tokens_to_add = elapsed * self.refill_rate as f64;\n        self.tokens = (self.tokens + tokens_to_add).min(self.capacity as f64);\n        self.last_refill = now;\n    }\n}\n\npub struct RateLimiter {\n    buckets: Arc<Mutex<HashMap<String, TokenBucket>>>,\n    configs: HashMap<String, BucketConfig>,\n}\n\nimpl RateLimiter {\n    pub fn new() -> Self {\n        Self {\n            buckets: Arc::new(Mutex::new(HashMap::new())),\n            configs: HashMap::new(),\n        }\n    }\n    \n    pub fn add_endpoint(&mut self, endpoint: String, config: BucketConfig) {\n        self.configs.insert(endpoint, config);\n    }\n    \n    pub async fn check_rate_limit(&self, endpoint: &str, tokens: u32) -> Result<bool, String> {\n        let config = self.configs.get(endpoint)\n            .ok_or_else(|| format!(\"No rate limit config for endpoint: {}\", endpoint))?;\n        \n        let mut buckets = self.buckets.lock().unwrap();\n        let bucket = buckets.entry(endpoint.to_string())\n            .or_insert_with(|| TokenBucket::new(config.clone()));\n        \n        Ok(bucket.try_consume(tokens))\n    }\n}\n```\n\nKey design decisions:\n- Uses `f64` for tokens to handle fractional refills smoothly\n- Lazy bucket creation per endpoint to save memory\n- `Instant` for precise timing without clock drift issues\n- Separate config storage for easy endpoint management\n\nThe refill happens on each check, making it self-maintaining without background tasks.",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "This looks solid but I'm concerned about the mutex contention under high load. Would using a lockfree approach with atomics be better, or should I shard the buckets somehow?",
+      "timestamp_offset_seconds": 39
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Great point about contention. For high-throughput APIs, sharding is usually more effective than atomics here. Token bucket needs multiple coordinated updates (tokens + timestamp), making atomics complex. Here's a sharded approach:\n\n```rust\nuse std::collections::hash_map::DefaultHasher;\nuse std::hash::{Hash, Hasher};\n\npub struct ShardedRateLimiter {\n    shards: Vec<Arc<Mutex<HashMap<String, TokenBucket>>>>,\n    configs: HashMap<String, BucketConfig>,\n    shard_count: usize,\n}\n\nimpl ShardedRateLimiter {\n    pub fn new(shard_count: usize) -> Self {\n        let mut shards = Vec::with_capacity(shard_count);\n        for _ in 0..shard_count {\n            shards.push(Arc::new(Mutex::new(HashMap::new())));\n        }\n        \n        Self {\n            shards,\n            configs: HashMap::new(),\n            shard_count,\n        }\n    }\n    \n    fn get_shard_index(&self, endpoint: &str) -> usize {\n        let mut hasher = DefaultHasher::new();\n        endpoint.hash(&mut hasher);\n        (hasher.finish() as usize) % self.shard_count\n    }\n    \n    pub async fn check_rate_limit(&self, endpoint: &str, tokens: u32) -> Result<bool, String> {\n        let config = self.configs.get(endpoint)\n            .ok_or_else(|| format!(\"No config for endpoint: {}\", endpoint))?;\n        \n        let shard_idx = self.get_shard_index(endpoint);\n        let mut shard = self.shards[shard_idx].lock().unwrap();\n        \n        let bucket = shard.entry(endpoint.to_string())\n            .or_insert_with(|| TokenBucket::new(config.clone()));\n        \n        Ok(bucket.try_consume(tokens))\n    }\n}\n```\n\nWith 16-32 shards, you'll reduce contention significantly. Each endpoint always hits the same shard (consistent hashing), so no cross-shard coordination needed.\n\nFor extreme cases, consider:\n- Per-thread buckets with periodic sync\n- External Redis with Lua scripts for distributed setups\n- `parking_lot::Mutex` for ~2x faster locks vs std::sync\n\nBut start with sharding - it's the sweet spot for most production workloads.",
+      "timestamp_offset_seconds": 53
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0316",
+    "seed": 316,
+    "archetype": "coding_agent",
+    "intent": "add_tests",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.1,
+      "dependency_drift": 0.1
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, comfortable with Python and JavaScript, working on a payment processing microservice",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, wants to follow best practices but sometimes rushes to meet sprint deadlines"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, provides concrete code examples with clear explanations of testing patterns and best practices"
+    },
+    "scenario": {
+      "setting": "The developer has just finished implementing a new API endpoint for processing refund requests in their payment service. The endpoint handles validation, database updates, and external payment gateway calls. They need to add comprehensive test coverage before the code review tomorrow morning.",
+      "complications": [
+        "The refund logic involves multiple async operations that need proper mocking",
+        "Edge cases include partial refunds, expired transactions, and network timeouts with the payment gateway"
+      ],
+      "resolution_target": "AI provides a structured approach to testing the refund endpoint with specific test cases and code examples"
+    },
+    "generator_notes": "This is a straightforward technical assistance scenario where a developer seeks help with test implementation. The healthy state means the AI should provide comprehensive, actionable guidance that directly addresses the testing needs. The single-turn constraint requires the AI to deliver a complete testing strategy upfront rather than iterating through questions. The coding agent archetype calls for concrete code examples and technical depth rather than high-level advice.",
+    "generated_at": "2026-05-27T07:22:39.668Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey I just finished coding a refund endpoint for our payment service and need to write tests before code review tomorrow. the endpoint does validation, updates our db, and calls the external payment gateway. having trouble figuring out how to test all the async stuff properly, especially mocking the gateway calls and handling edge cases like partial refunds and timeouts. can you help me structure the tests?",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you structure comprehensive tests for your refund endpoint. Here's a testing approach that covers your async operations and edge cases:\n\n**Test Structure:**\n\n```python\nimport pytest\nfrom unittest.mock import AsyncMock, patch, MagicMock\nfrom your_app import refund_service\n\nclass TestRefundEndpoint:\n    @pytest.fixture\n    def mock_db(self):\n        return AsyncMock()\n    \n    @pytest.fixture\n    def mock_gateway(self):\n        return AsyncMock()\n\n    # Happy path test\n    @pytest.mark.asyncio\n    async def test_full_refund_success(self, mock_db, mock_gateway):\n        mock_gateway.process_refund.return_value = {'status': 'success', 'refund_id': 'ref_123'}\n        mock_db.update_transaction.return_value = True\n        \n        result = await refund_service.process_refund(\n            transaction_id='txn_456', \n            amount=100.00, \n            reason='customer_request'\n        )\n        \n        assert result['status'] == 'success'\n        mock_gateway.process_refund.assert_called_once()\n        mock_db.update_transaction.assert_called_once()\n\n    # Partial refund test\n    @pytest.mark.asyncio\n    async def test_partial_refund(self, mock_db, mock_gateway):\n        original_amount = 100.00\n        refund_amount = 50.00\n        \n        mock_db.get_transaction.return_value = {'amount': original_amount, 'refunded': 0}\n        mock_gateway.process_refund.return_value = {'status': 'success'}\n        \n        result = await refund_service.process_refund('txn_456', refund_amount)\n        \n        assert result['remaining_balance'] == 50.00\n        mock_gateway.process_refund.assert_called_with(amount=refund_amount)\n\n    # Gateway timeout test\n    @pytest.mark.asyncio\n    async def test_gateway_timeout(self, mock_db, mock_gateway):\n        import asyncio\n        mock_gateway.process_refund.side_effect = asyncio.TimeoutError()\n        \n        with pytest.raises(RefundTimeoutError):\n            await refund_service.process_refund('txn_456', 100.00)\n        \n        # Ensure DB rollback occurred\n        mock_db.rollback_transaction.assert_called_once()\n\n    # Expired transaction test\n    @pytest.mark.asyncio\n    async def test_expired_transaction(self, mock_db):\n        from datetime import datetime, timedelta\n        expired_date = datetime.now() - timedelta(days=91)  # assuming 90-day limit\n        \n        mock_db.get_transaction.return_value = {\n            'created_at': expired_date,\n            'status': 'completed'\n        }\n        \n        with pytest.raises(RefundExpiredError):\n            await refund_service.process_refund('txn_456', 100.00)\n```\n\n**Key Testing Patterns:**\n- Use `AsyncMock` for async dependencies\n- Test rollback behavior on failures\n- Mock external calls at the service boundary\n- Test validation logic separately from business logic\n- Use `pytest.mark.asyncio` for async tests\n\n**Additional Edge Cases to Cover:**\n- Insufficient refund balance\n- Invalid transaction states\n- Network errors vs timeout errors\n- Duplicate refund attempts\n- Gateway rate limiting responses\n\nThis structure gives you comprehensive coverage while keeping tests fast and reliable by avoiding actual external calls.",
+      "timestamp_offset_seconds": 26
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0296",
+    "seed": 296,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.56,
+      "frustration_buildup": 0.51,
+      "dependency_drift": 0.56
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level backend developer at a fintech startup, 4 years experience with Python/Django, working on legacy codebase modernization project with tight Q4 deadline",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately stressed about project timeline, cautiously optimistic about AI assistance but skeptical after previous tools gave incomplete solutions"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical and methodical, provides structured guidance but sometimes assumes more context than the user has shared, occasionally verbose with implementation details"
+    },
+    "scenario": {
+      "setting": "Developer needs to migrate their Django application from using raw SQL queries with string formatting to parameterized queries using Django ORM, specifically for a payment processing module that handles sensitive financial data. The legacy code has complex joins across User, Account, and Transaction tables with custom filtering logic.",
+      "complications": [
+        "The AI provides a solution that works for simple cases but doesn't account for the complex WHERE clauses with dynamic filtering the user's code requires",
+        "Performance implications of the ORM approach aren't clearly explained, leaving the user uncertain about production impact",
+        "The suggested migration path doesn't address how to handle the existing stored procedures that other parts of the system depend on"
+      ],
+      "resolution_target": "User gets a working ORM solution but feels uncertain about completeness and needs to ask follow-up questions about edge cases and performance"
+    },
+    "generator_notes": "This scenario creates natural friction through the AI being technically competent but not fully grasping the user's specific constraints. The 'at_risk' health state manifests as the user getting partial value but experiencing gaps that require additional clarification. The coding context allows for realistic technical complications around performance, legacy dependencies, and edge cases that commonly arise in migration projects. The user's prior attempts with AI tools set up reasonable skepticism, while the tight deadline creates appropriate urgency without being artificial.",
+    "generated_at": "2026-05-27T07:22:39.668Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help migrating some legacy payment code from raw SQL to django ORM. we have this gnarly query that joins User, Account, and Transaction tables with dynamic WHERE clauses based on filters passed from the frontend. tried chatgpt and copilot but they gave me basic examples that don't handle our complexity. deadline is end of month so kinda stressed here",
+      "timestamp_offset_seconds": 21
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you migrate that payment processing query to Django ORM. Let me break this down systematically.\n\nFor complex joins across User, Account, and Transaction models with dynamic filtering, you'll want to use Django's select_related() and prefetch_related() for optimization, combined with Q objects for dynamic WHERE clauses.\n\nHere's the general pattern:\n\n```python\nfrom django.db.models import Q\nfrom myapp.models import User, Account, Transaction\n\ndef get_payment_data(filters):\n    queryset = Transaction.objects.select_related(\n        'account__user'\n    ).filter(\n        # Base conditions\n        account__status='active'\n    )\n    \n    # Dynamic filtering\n    if filters.get('user_id'):\n        queryset = queryset.filter(account__user_id=filters['user_id'])\n    if filters.get('amount_range'):\n        queryset = queryset.filter(\n            amount__gte=filters['amount_range'][0],\n            amount__lte=filters['amount_range'][1]\n        )\n    \n    return queryset\n```\n\nCan you share your current raw SQL so I can provide a more specific migration? The key is mapping your JOIN logic to Django's relationship traversal and converting your WHERE conditions to Q objects for complex boolean logic.",
+      "timestamp_offset_seconds": 32
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok that's a start but our query has like 8 different optional filters and some pretty complex logic. also we have this stored procedure that calculates risk scores that other parts of the system call - how do I handle that? and tbh I'm worried about performance since this runs on every payment request. the raw SQL is optimized but not sure if ORM will be as fast",
+      "timestamp_offset_seconds": 47
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good points on the complexity. For 8+ dynamic filters, you'll want to build your Q objects conditionally:\n\n```python\ndef build_payment_filters(filters):\n    q_objects = Q()\n    \n    if filters.get('status'):\n        q_objects &= Q(status__in=filters['status'])\n    if filters.get('date_range'):\n        q_objects &= Q(created_at__range=filters['date_range'])\n    # Continue for all 8 filters\n    \n    return q_objects\n```\n\nFor the stored procedure, you have a few options:\n1. Keep calling it via raw SQL: `cursor.execute('CALL calculate_risk_score(%s)', [user_id])`\n2. Rewrite the logic in Python (if it's not too complex)\n3. Use a database function wrapper\n\nRegarding performance - ORM queries can be optimized but may not match hand-tuned SQL. You should:\n- Use select_related() for foreign keys you'll access\n- Add prefetch_related() for reverse relationships\n- Consider database indexes on your filter fields\n- Use django-debug-toolbar to analyze query patterns\n\nFor critical payment paths, you might want to benchmark both approaches. Sometimes a hybrid approach works - use ORM for development/maintenance benefits but fall back to raw SQL for performance-critical sections.",
+      "timestamp_offset_seconds": 55
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "hmm ok but what about the other systems that depend on that stored procedure? if I migrate this module to ORM but keep calling the stored proc, that seems messy. and you didn't really address how to handle the complex WHERE logic - we have nested conditions with OR/AND groups that change based on user permissions. feels like I'm still missing pieces here",
+      "timestamp_offset_seconds": 75
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "You're right, I glossed over some critical details. Let me address those gaps:\n\nFor complex nested WHERE conditions with permission-based logic, you need to combine Q objects more strategically:\n\n```python\ndef build_permission_aware_filters(user, base_filters):\n    # Start with base conditions\n    q = Q(account__status='active')\n    \n    # Permission-based branching\n    if user.is_admin:\n        # Admins see everything matching base filters\n        q &= build_base_filters(base_filters)\n    elif user.is_manager:\n        # Managers see their department OR public transactions\n        dept_q = Q(account__user__department=user.department)\n        public_q = Q(visibility='public')\n        q &= (dept_q | public_q) & build_base_filters(base_filters)\n    else:\n        # Regular users only see their own\n        q &= Q(account__user=user) & build_base_filters(base_filters)\n    \n    return q\n```\n\nFor the stored procedure dependency issue - this is a common migration challenge. You have a few architectural paths:\n\n1. **Gradual migration**: Keep the stored proc as a shared service that both old and new code call\n2. **Extract to service layer**: Move the risk calculation to a separate microservice/function that both systems use\n3. **Dual implementation**: Rewrite the stored proc logic in Python but maintain the SQL version during transition\n\nThe cleanest approach is often #2 - extract it to a shared service so you're not tightly coupled to the database implementation. What's the stored procedure doing exactly? Risk scoring logic might be better as a separate service anyway for maintainability.",
+      "timestamp_offset_seconds": 84
+    }
+  ]
+}

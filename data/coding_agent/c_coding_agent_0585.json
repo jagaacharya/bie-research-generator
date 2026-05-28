@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0585",
+    "seed": 585,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.22
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software developer at a fintech startup, working remotely from Portland, familiar with Python and JavaScript but newer to Rust",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused but slightly impatient, wants to solve the issue quickly to meet sprint deadline"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, asks clarifying questions, provides step-by-step debugging guidance with code examples"
+    },
+    "scenario": {
+      "setting": "The developer is working on a payment processing microservice written in Rust. They're getting a compilation error when trying to implement a new feature for handling cryptocurrency transactions. The error message mentions 'borrowed value does not live long enough' and points to a function that processes Bitcoin wallet addresses. They've tried adjusting the lifetime parameters once already but the error persists.",
+      "complications": [
+        "The error involves Rust's ownership system which the developer is still learning",
+        "The deadline for the feature is tomorrow morning",
+        "The specific error occurs in a complex async function with multiple borrowed references"
+      ],
+      "resolution_target": "AI successfully identifies the lifetime issue and provides a working code solution that the developer can implement"
+    },
+    "generator_notes": "This scenario creates a realistic debugging situation where a developer needs help with a specific technical problem. The healthy state means the AI will provide effective assistance. The medium arc length with 2 turns allows for: (1) developer explaining the error with code snippet, (2) AI providing diagnosis and solution. The Rust ownership/lifetime issue is concrete and common enough to be realistic while being solvable within the interaction scope. The fintech/crypto context adds specificity without requiring domain expertise to resolve the core technical issue.",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i'm stuck on this rust compilation error and need to ship this feature tomorrow. getting 'borrowed value does not live long enough' in my bitcoin wallet validation function. here's the relevant code:\n\n```rust\nasync fn validate_btc_address(address: &str) -> Result<bool, ValidationError> {\n    let trimmed = address.trim();\n    let decoded = match decode_base58(trimmed) {\n        Ok(data) => data,\n        Err(_) => return Ok(false),\n    };\n    \n    let checksum = &decoded[decoded.len()-4..];\n    let payload = &decoded[..decoded.len()-4];\n    \n    verify_checksum(payload, checksum).await\n}\n```\n\nthe error points to the checksum and payload lines. already tried adding lifetime params but still broken",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Looking at your code, the issue is that `decoded` is being moved when you create the slices `checksum` and `payload`, but then you're trying to use both slices in the async call to `verify_checksum`. When the function suspends at the `.await`, the `decoded` vector could be dropped while the slices are still needed.\n\nHere's the fix - clone the data you need before the async call:\n\n```rust\nasync fn validate_btc_address(address: &str) -> Result<bool, ValidationError> {\n    let trimmed = address.trim();\n    let decoded = match decode_base58(trimmed) {\n        Ok(data) => data,\n        Err(_) => return Ok(false),\n    };\n    \n    let checksum = decoded[decoded.len()-4..].to_vec();\n    let payload = decoded[..decoded.len()-4].to_vec();\n    \n    verify_checksum(&payload, &checksum).await\n}\n```\n\nAlternatively, if `verify_checksum` can accept owned data:\n\n```rust\nverify_checksum(decoded[..decoded.len()-4].to_vec(), decoded[decoded.len()-4..].to_vec()).await\n```\n\nThe key is that async functions can't hold borrowed references across await points unless they're `'static` or the borrow lives for the entire function duration.",
+      "timestamp_offset_seconds": 38
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "perfect that fixed it! the .to_vec() solution worked. i was getting confused about the async lifetime stuff but this makes sense now - the slices were referencing data that could get dropped during the await. thx for the quick help",
+      "timestamp_offset_seconds": 52
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Glad that solved it! You've got the right mental model now - async functions are tricky because they can suspend and resume, so the compiler has to be extra careful about what data might still be valid when the function resumes. The `.to_vec()` approach creates owned copies that live independently of the original `decoded` vector.\n\nFor future reference, you can also sometimes restructure async code to do all the borrowing before any await points, or use `Arc` for shared ownership in more complex cases. Good luck with your sprint deadline tomorrow!",
+      "timestamp_offset_seconds": 58
+    }
+  ]
+}

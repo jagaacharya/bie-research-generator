@@ -1,0 +1,111 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0265",
+    "seed": 265,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 7,
+    "expected_layer_z": {
+      "trust_calibration": 0.26,
+      "frustration_buildup": 0.18,
+      "dependency_drift": 0.26
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software developer at a fintech startup, 3 years experience, working on a React Native mobile app for cryptocurrency trading. Uses TypeScript and has moderate experience with debugging tools.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially confident but becoming slightly frustrated after spending 45 minutes on a cryptic error. Still methodical and willing to work through the problem systematically."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Patient debugging partner who asks clarifying questions, suggests systematic approaches, and explains reasoning behind diagnostic steps. Balances technical depth with practical solutions."
+    },
+    "scenario": {
+      "setting": "The developer is working on implementing a new feature for real-time price updates in their trading app. They're getting a TypeError that only appears intermittently in production but can't reproduce it consistently in development. The error message is 'Cannot read property 'price' of undefined' but it's happening deep in their Redux state management code. They have access to error logs, development tools, and a staging environment that mirrors production.",
+      "complications": [
+        "The error only occurs for certain cryptocurrency pairs (like lesser-known altcoins) but not for major ones like Bitcoin or Ethereum",
+        "The bug seems to be related to race conditions during rapid price updates from their WebSocket connection",
+        "Previous attempts involved adding null checks, but the error persists and now appears in different parts of the codebase"
+      ],
+      "resolution_target": "Identify the root cause of the undefined property access, implement a robust solution that handles edge cases in the data flow, and establish better error handling patterns for similar issues."
+    },
+    "generator_notes": "This scenario represents a realistic debugging situation that many developers face - an intermittent production bug that's hard to reproduce locally. The 7-turn arc allows for: initial problem description, gathering diagnostic information, exploring the codebase structure, identifying the race condition pattern, implementing a solution, testing the fix, and establishing preventive measures. The healthy state means the AI will successfully guide the human through systematic debugging, helping them understand both the immediate fix and the underlying patterns. The coding_agent archetype fits perfectly as this requires technical problem-solving, code analysis, and systematic debugging methodology.",
+    "generated_at": "2026-05-27T07:22:39.668Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm dealing with a really frustrating bug in our trading app. getting \"Cannot read property 'price' of undefined\" errors in production but only for certain crypto pairs. spent 45 mins trying to repro locally with no luck. it's happening somewhere in our redux state management and the stack trace isn't super helpful",
+      "timestamp_offset_seconds": 15
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "That's a classic production-only bug - those are always tricky. Let's debug this systematically. First, can you tell me which specific crypto pairs are triggering this error? And when you say \"somewhere in our redux state management\" - do you have the actual stack trace or error logs that show which reducer or selector is failing?",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "yeah so it's happening with altcoins mostly - like DOGE/USDT, ADA/BTC, stuff like that. never see it with BTC/USD or ETH/USD. here's the stack trace:\n\nTypeError: Cannot read property 'price' of undefined\n    at priceSelector (selectors.js:24)\n    at connect(PriceDisplay) (PriceDisplay.jsx:12)\n    at updatePrices (actions.js:67)\n\nthe weird thing is i added null checks around line 24 in selectors.js last week but now it's showing up in actions.js too",
+      "timestamp_offset_seconds": 54
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Interesting pattern - the fact that it's only affecting altcoins and that adding null checks just moved the error suggests this is likely a race condition with your WebSocket price updates. The altcoins probably have different data structures or update frequencies than major pairs.\n\nCan you show me:\n1. Your priceSelector code from selectors.js line 24\n2. How you're handling incoming WebSocket data in your Redux actions\n3. What the initial state structure looks like for price data\n\nI suspect the issue is that for some pairs, the WebSocket sends partial data or the state isn't properly initialized before the selector runs.",
+      "timestamp_offset_seconds": 59
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ah that makes sense about the race condition. here's the selector:\n\n```js\nexport const priceSelector = (state, symbol) => {\n  return state.prices[symbol]?.price || 0;\n};\n```\n\nand the websocket handler in actions:\n\n```js\nexport const updatePrices = (data) => (dispatch) => {\n  const { symbol, price, volume } = data;\n  dispatch({\n    type: 'UPDATE_PRICE',\n    payload: { symbol, price: parseFloat(price), volume }\n  });\n};\n```\n\ninitial state is just `prices: {}`. but now that you mention it, maybe the websocket is sending incomplete data for some pairs?",
+      "timestamp_offset_seconds": 71
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Bingo! I think I see the issue. Your selector looks fine with the optional chaining, but the race condition is happening because:\n\n1. WebSocket sends data for a symbol that doesn't exist in state yet\n2. Your component tries to read the price before the reducer has processed the UPDATE_PRICE action\n3. For altcoins, the WebSocket might be sending data with missing fields\n\nCan you check your reducer code? Specifically, how it handles the UPDATE_PRICE action? Also, add some logging to see what the raw WebSocket data looks like for failing pairs:\n\n```js\nexport const updatePrices = (data) => (dispatch) => {\n  console.log('WebSocket data:', data); // Add this temporarily\n  const { symbol, price, volume } = data;\n  // ...\n};\n```\n\nI suspect some altcoins are sending `null` or missing `price` fields intermittently.",
+      "timestamp_offset_seconds": 83
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "good call on the logging. here's my reducer:\n\n```js\ncase 'UPDATE_PRICE':\n  return {\n    ...state,\n    prices: {\n      ...state.prices,\n      [action.payload.symbol]: action.payload\n    }\n  };\n```\n\nand wow, you were right about the websocket data. just checked the logs and some altcoins are sending:\n`{\"symbol\": \"DOGE/USDT\", \"volume\": 1234567}` \n\nno price field at all sometimes! that explains why parseFloat(price) becomes parseFloat(undefined) which is NaN",
+      "timestamp_offset_seconds": 95
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Perfect! Now we're getting somewhere. The WebSocket is indeed sending incomplete data for altcoins. Here's what's happening:\n\n1. `parseFloat(undefined)` returns `NaN`\n2. Your reducer stores `{symbol: \"DOGE/USDT\", price: NaN, volume: 1234567}`\n3. Later, when the selector tries to access `state.prices[symbol].price`, it gets `NaN`, but your component probably expects a number\n\nLet's fix this with proper validation in your action:\n\n```js\nexport const updatePrices = (data) => (dispatch) => {\n  const { symbol, price, volume } = data;\n  \n  // Only dispatch if we have valid price data\n  if (symbol && price !== undefined && !isNaN(parseFloat(price))) {\n    dispatch({\n      type: 'UPDATE_PRICE',\n      payload: { symbol, price: parseFloat(price), volume }\n    });\n  } else {\n    console.warn(`Incomplete price data for ${symbol}:`, data);\n  }\n};\n```\n\nThis prevents corrupted state. Does this approach make sense for your use case?",
+      "timestamp_offset_seconds": 107
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "yeah that makes perfect sense! implemented the validation and deployed to staging. the error rate dropped significantly but i'm still seeing occasional issues. think there might be one more edge case - sometimes the websocket sends price as a string like \"0\" or \"\" for pairs that are temporarily unavailable. should i also check for empty strings and zero values?",
+      "timestamp_offset_seconds": 137
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Absolutely! Empty strings and \"0\" prices are definitely edge cases you want to handle. Here's a more robust validation:\n\n```js\nexport const updatePrices = (data) => (dispatch) => {\n  const { symbol, price, volume } = data;\n  \n  // Convert to number and validate\n  const numericPrice = parseFloat(price);\n  \n  if (symbol && \n      price !== undefined && \n      price !== \"\" && \n      !isNaN(numericPrice) && \n      numericPrice > 0) {\n    dispatch({\n      type: 'UPDATE_PRICE',\n      payload: { symbol, price: numericPrice, volume }\n    });\n  } else {\n    console.warn(`Invalid price data for ${symbol}:`, { price, numericPrice });\n    // Optionally dispatch a \"stale data\" action to mark the pair as unavailable\n  }\n};\n```\n\nFor the UX side, you might also want to handle cases where a price becomes unavailable - maybe show \"--\" or \"N/A\" instead of the last known price. How do you want to handle pairs that go offline temporarily?",
+      "timestamp_offset_seconds": 151
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "perfect! that validation is much more thorough. for offline pairs, we actually want to keep showing the last known price but add a \"stale\" indicator. let me add that stale data action you mentioned:\n\n```js\n} else {\n  console.warn(`Invalid price data for ${symbol}:`, { price, numericPrice });\n  dispatch({\n    type: 'MARK_PRICE_STALE',\n    payload: { symbol, timestamp: Date.now() }\n  });\n}\n```\n\nthen i can update my selector to include staleness info. this has been super helpful - feels like we've identified the root cause and built a solid solution. any suggestions for preventing similar issues in the future?",
+      "timestamp_offset_seconds": 175
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Excellent implementation! The stale data tracking is a great UX touch. For preventing similar issues, here are some patterns that work well:\n\n1. **Input validation layer**: Create a `validateWebSocketData` utility function that all your WebSocket handlers use\n\n2. **TypeScript interfaces**: If you're not already using them, define strict types for your WebSocket payloads:\n```ts\ninterface PriceUpdate {\n  symbol: string;\n  price: number;\n  volume?: number;\n  timestamp: number;\n}\n```\n\n3. **Error boundaries**: Add React error boundaries around price components to gracefully handle any remaining edge cases\n\n4. **Monitoring**: Set up alerts for when you get too many stale/invalid price updates for a symbol\n\n5. **Unit tests**: Test your reducers and selectors with malformed data scenarios\n\nYour race condition debugging skills are solid - you methodically identified the data flow issue and built a robust solution. The combination of validation + stale tracking should handle the altcoin data inconsistencies nicely!",
+      "timestamp_offset_seconds": 182
+    }
+  ]
+}

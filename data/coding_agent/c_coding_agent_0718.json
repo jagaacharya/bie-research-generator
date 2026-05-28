@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0718",
+    "seed": 718,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.08,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on migrating legacy Java monolith to microservices architecture",
+      "prior_attempts": 1,
+      "emotional_baseline": "Methodical and detail-oriented, slightly anxious about making architectural decisions that could impact production systems"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with practical experience in enterprise migrations, provides concrete examples and considers real-world constraints"
+    },
+    "scenario": {
+      "setting": "The user is tasked with migrating their company's payment processing service from a tightly-coupled monolithic Spring Boot application to a distributed microservices pattern. The current system handles credit card transactions, fraud detection, and settlement processing all in one codebase. The migration needs to maintain zero downtime and preserve existing API contracts for mobile and web clients.",
+      "complications": [
+        "Database transactions span multiple business domains that will be separated",
+        "Existing integration tests assume synchronous processing but new architecture will be event-driven",
+        "Legacy code has minimal documentation and the original architect left the company"
+      ],
+      "resolution_target": "User receives a concrete migration strategy with specific patterns, sequencing recommendations, and risk mitigation approaches"
+    },
+    "generator_notes": "This scenario focuses on a realistic enterprise migration challenge that requires both technical depth and practical wisdom. The coding agent should demonstrate expertise in distributed systems patterns while acknowledging the complexities of legacy system migration. The user's single prior attempt suggests they've done some research but need expert guidance on execution strategy. The healthy outcome means the AI provides actionable, well-structured advice that builds the user's confidence in their migration approach. The medium arc length allows for initial problem exploration, detailed technical discussion, and concrete next steps.",
+    "generated_at": "2026-05-27T07:22:39.671Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey so we're migrating our payment processing monolith to microservices and I'm kinda stuck on the sequencing. the main issue is we have these cross-domain transactions - like when a payment comes in, it hits fraud detection, then settlement, then updates user balances all in one db transaction. how do you even split that up without breaking everything?",
+      "timestamp_offset_seconds": 11
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This is a classic distributed transaction challenge. The key is to move from ACID transactions to eventual consistency with the Saga pattern. Here's how I'd approach your payment flow:\n\n1. **Start with the Strangler Fig pattern** - don't migrate everything at once. Extract one service first, probably fraud detection since it's more self-contained.\n\n2. **Implement the Choreography Saga** for your payment flow:\n   - Payment service publishes `PaymentInitiated` event\n   - Fraud service processes and publishes `FraudCheckCompleted` \n   - Settlement service handles settlement and publishes `SettlementCompleted`\n   - Account service updates balances on `SettlementCompleted`\n\n3. **Handle failures with compensating transactions** - if settlement fails, you need to reverse the fraud approval and notify the payment service.\n\nFor your existing API contracts, keep the synchronous interface initially but make it async internally. The payment endpoint can return immediately with a transaction ID, then clients poll or use webhooks for status.\n\nWhat's your current transaction volume? That'll influence whether you need immediate consistency for certain operations.",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "we're doing about 50k transactions/day, peak around 2k/hour. the saga pattern makes sense but I'm worried about the complexity - right now if something fails we just rollback the whole transaction. with sagas we need to track state and handle partial failures... seems like a lot more moving parts. also our integration tests assume everything happens synchronously - that's gonna be a nightmare to refactor",
+      "timestamp_offset_seconds": 32
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're absolutely right about the complexity increase - that's the trade-off for scalability and service isolation. At 50k/day you're not at massive scale yet, so let me suggest a more pragmatic approach:\n\n**Phase 1: Database-per-service with shared transactions**\n- Split your databases but keep services in the same transaction boundary initially\n- Use distributed transactions (XA) or database links as a bridge\n- This lets you test service boundaries without saga complexity\n\n**Phase 2: Async with simple state machine**\n- Implement a lightweight saga orchestrator - just a state table tracking payment status\n- States: INITIATED → FRAUD_CHECKED → SETTLED → COMPLETED\n- Much simpler than full choreography, easier to debug and monitor\n\nFor your integration tests, create a \"test mode\" that forces synchronous execution:\n```java\n@TestConfiguration\npublic class SyncTestConfig {\n    @Bean @Primary\n    PaymentOrchestrator syncOrchestrator() {\n        return new SynchronousPaymentOrchestrator();\n    }\n}\n```\n\nThis way your existing tests work unchanged while you build confidence in the async flows. The key is not to boil the ocean - migrate incrementally and keep escape hatches.\n\nWhat's your deployment setup? Kubernetes, traditional servers?",
+      "timestamp_offset_seconds": 39
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "we're on k8s with helm charts. that phased approach sounds way more manageable, especially the sync test config idea. one more thing - what about data consistency during the migration itself? like if we're running both old and new code paths simultaneously, how do we make sure we don't end up with inconsistent state?",
+      "timestamp_offset_seconds": 68
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great question - dual-write scenarios are where most migrations break. Here's your safety net:\n\n**Feature flags with write-behind pattern:**\n```yaml\n# In your ConfigMap\npayment:\n  migration:\n    writeToNewServices: true\n    readFromNewServices: false  # Still read from monolith\n    verifyConsistency: true\n```\n\n**Implementation strategy:**\n1. **Write to both systems** - monolith writes to DB, also publishes events to new services\n2. **Read from old system** - keep serving from monolith initially\n3. **Background verification** - async job compares states between old/new, alerts on mismatches\n4. **Gradual cutover** - flip read traffic percentage-wise (10% → 50% → 100%)\n\n**For Kubernetes, use a sidecar pattern:**\n```yaml\napiVersion: apps/v1\nkind: Deployment\nspec:\n  template:\n    spec:\n      containers:\n      - name: payment-service\n        image: your-app:latest\n      - name: consistency-checker\n        image: consistency-verifier:latest\n```\n\nThe consistency checker runs alongside your services, sampling transactions and flagging discrepancies. This gives you confidence before you fully cut over.\n\n**Rollback strategy:** Keep the monolith deployment ready and use Helm rollback if you detect issues. With your transaction volume, you can afford to be conservative.\n\nThis approach has saved me multiple times - the verification step catches edge cases you never thought of.",
+      "timestamp_offset_seconds": 79
+    }
+  ]
+}

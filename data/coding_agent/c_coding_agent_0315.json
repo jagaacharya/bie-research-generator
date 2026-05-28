@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0315",
+    "seed": 315,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.44,
+      "frustration_buildup": 0.42,
+      "dependency_drift": 0.59
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React dashboard for transaction monitoring. Has been struggling with a complex state management refactor for the past week.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately stressed and slightly impatient due to approaching sprint deadline. Generally collaborative but tends to get defensive when suggestions don't immediately click."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and direct, focuses on code examples and architectural patterns. Occasionally makes assumptions about implementation details without fully understanding the existing codebase context."
+    },
+    "scenario": {
+      "setting": "The user is refactoring a React component that displays real-time transaction data. The current implementation uses multiple useState hooks and is causing performance issues with frequent re-renders. They want to migrate to useReducer but are running into issues with async data updates from WebSocket connections. The existing code has some technical debt and non-standard patterns that make the refactor more complex than expected.",
+      "complications": [
+        "The AI suggests solutions that work in isolation but don't account for the existing WebSocket integration patterns",
+        "User's codebase has custom hooks that conflict with the AI's recommended approach",
+        "Time pressure from sprint deadline makes the user want quick fixes rather than proper architectural solutions"
+      ],
+      "resolution_target": "User gets a working solution but feels the AI didn't fully grasp their specific constraints, leading to some friction in the collaboration process."
+    },
+    "generator_notes": "This scenario targets the 'at_risk' health state by creating a situation where the AI provides technically sound advice that doesn't perfectly fit the user's specific context and constraints. The user will get help but with some friction due to the AI's assumptions about their codebase. The medium arc length allows for iterative refinement of the solution across 5 turns, with the user needing to provide additional context and pushback on suggestions that don't quite fit. The coding_agent archetype and pair_iterate intent create a natural collaborative dynamic where both parties are working toward a solution but with some misalignment on approach.",
+    "generated_at": "2026-05-27T07:22:39.668Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i'm refactoring this react component that shows transaction data and it's a mess. using like 6 useState hooks and the websocket updates are causing constant rerenders. trying to move to useReducer but the async updates from the socket are breaking everything. can you help me structure this properly?",
+      "timestamp_offset_seconds": 17
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you migrate from useState to useReducer for better state management. Here's a clean pattern for handling WebSocket updates with useReducer:\n\n```javascript\nconst transactionReducer = (state, action) => {\n  switch (action.type) {\n    case 'SET_TRANSACTIONS':\n      return { ...state, transactions: action.payload };\n    case 'ADD_TRANSACTION':\n      return { ...state, transactions: [...state.transactions, action.payload] };\n    case 'UPDATE_TRANSACTION':\n      return {\n        ...state,\n        transactions: state.transactions.map(t => \n          t.id === action.payload.id ? action.payload : t\n        )\n      };\n    default:\n      return state;\n  }\n};\n\n// In your component:\nconst [state, dispatch] = useReducer(transactionReducer, { transactions: [], loading: false });\n\nuseEffect(() => {\n  const socket = new WebSocket('ws://your-endpoint');\n  socket.onmessage = (event) => {\n    const data = JSON.parse(event.data);\n    dispatch({ type: 'ADD_TRANSACTION', payload: data });\n  };\n  return () => socket.close();\n}, []);\n```\n\nThis should eliminate the re-render issues. What specific async problems are you running into?",
+      "timestamp_offset_seconds": 23
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "the issue is we have this custom useWebSocketManager hook that handles reconnection and buffering, and it returns a ref that we use to send commands back to the server. your example assumes i can just create a new websocket but that breaks our existing connection management. also the transactions have nested status updates that need to merge, not replace",
+      "timestamp_offset_seconds": 37
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Got it, you need to work with your existing useWebSocketManager hook. Here's how to adapt the reducer pattern:\n\n```javascript\nconst transactionReducer = (state, action) => {\n  switch (action.type) {\n    case 'UPDATE_TRANSACTION_STATUS':\n      return {\n        ...state,\n        transactions: state.transactions.map(t => \n          t.id === action.payload.id \n            ? { ...t, status: { ...t.status, ...action.payload.status } }\n            : t\n        )\n      };\n    case 'MERGE_TRANSACTION':\n      return {\n        ...state,\n        transactions: state.transactions.map(t => \n          t.id === action.payload.id \n            ? { ...t, ...action.payload }\n            : t\n        )\n      };\n  }\n};\n\n// With your custom hook:\nconst { socketRef, isConnected } = useWebSocketManager({\n  onMessage: (data) => {\n    dispatch({ type: 'MERGE_TRANSACTION', payload: data });\n  }\n});\n```\n\nCan you share what the useWebSocketManager hook interface looks like? That'll help me give you a more targeted solution for the nested status merging.",
+      "timestamp_offset_seconds": 45
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ok this is closer but the useWebSocketManager takes a callback in its config object and it has its own internal state for message queuing when disconnected. the problem is when i pass dispatch into the callback, it's creating a new callback reference every render which breaks the hook's memoization. also our transactions aren't just flat objects - they have arrays of line_items that each have their own status updates",
+      "timestamp_offset_seconds": 64
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Ah, the callback reference issue. You need to wrap the dispatch in useCallback and handle the nested line_items updates. Here's the fix:\n\n```javascript\nconst transactionReducer = (state, action) => {\n  switch (action.type) {\n    case 'UPDATE_LINE_ITEM_STATUS':\n      return {\n        ...state,\n        transactions: state.transactions.map(t => \n          t.id === action.transactionId\n            ? {\n                ...t,\n                line_items: t.line_items.map(item =>\n                  item.id === action.payload.itemId\n                    ? { ...item, status: { ...item.status, ...action.payload.status } }\n                    : item\n                )\n              }\n            : t\n        )\n      };\n    case 'UPDATE_TRANSACTION':\n      return {\n        ...state,\n        transactions: state.transactions.map(t =>\n          t.id === action.payload.id\n            ? { ...t, ...action.payload }\n            : t\n        )\n      };\n  }\n};\n\nconst [state, dispatch] = useReducer(transactionReducer, initialState);\n\nconst handleMessage = useCallback((data) => {\n  if (data.line_item_update) {\n    dispatch({\n      type: 'UPDATE_LINE_ITEM_STATUS',\n      transactionId: data.transaction_id,\n      payload: { itemId: data.line_item_id, status: data.status }\n    });\n  } else {\n    dispatch({ type: 'UPDATE_TRANSACTION', payload: data });\n  }\n}, []);\n\nconst { socketRef } = useWebSocketManager({ onMessage: handleMessage });\n```\n\nThis should preserve the callback reference and handle your nested updates properly.",
+      "timestamp_offset_seconds": 78
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ugh this is still not quite right. the websocket messages don't have a neat line_item_update flag - they just come in as partial updates with whatever fields changed. and our useWebSocketManager actually expects the callback to return a boolean to indicate if the message was handled. i'm running out of time on this sprint and need something that actually works with our existing patterns, not a rewrite of everything",
+      "timestamp_offset_seconds": 91
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "You're right, let me work with your actual constraints instead of assuming the structure. Here's a more pragmatic approach that fits your existing patterns:\n\n```javascript\nconst transactionReducer = (state, action) => {\n  switch (action.type) {\n    case 'PARTIAL_UPDATE':\n      return {\n        ...state,\n        transactions: state.transactions.map(t => {\n          if (t.id === action.payload.id) {\n            const updated = { ...t, ...action.payload };\n            // Handle line_items if they exist in the update\n            if (action.payload.line_items) {\n              updated.line_items = t.line_items.map(item => {\n                const itemUpdate = action.payload.line_items.find(u => u.id === item.id);\n                return itemUpdate ? { ...item, ...itemUpdate } : item;\n              });\n            }\n            return updated;\n          }\n          return t;\n        })\n      };\n    default:\n      return state;\n  }\n};\n\nconst handleMessage = useCallback((data) => {\n  dispatch({ type: 'PARTIAL_UPDATE', payload: data });\n  return true; // Indicate message was handled\n}, []);\n```\n\nThis just takes whatever partial data comes in and merges it appropriately. Should work with your existing WebSocket manager without changing the interface. Does this fit better with your current setup?",
+      "timestamp_offset_seconds": 103
+    }
+  ]
+}

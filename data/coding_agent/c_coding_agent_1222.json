@@ -1,0 +1,50 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1222",
+    "seed": 1222,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on modernizing legacy payment processing systems",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to sprint deadline but confident in technical abilities"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with practical experience in code migrations, direct and solution-oriented, provides concrete examples and considers edge cases"
+    },
+    "scenario": {
+      "setting": "The developer is working on migrating their company's payment processing system from using deprecated Stripe webhook signatures (v1) to the newer v3 signature verification method. They need to update their Node.js Express middleware that currently validates incoming webhook payloads. The migration needs to maintain backward compatibility during a transition period while ensuring security isn't compromised.",
+      "complications": [
+        "The existing webhook handler processes multiple event types with different payload structures",
+        "Some legacy integrations still send v1 signatures and can't be updated immediately"
+      ],
+      "resolution_target": "Receive a clear, implementable code pattern for handling both signature versions with proper error handling and security considerations"
+    },
+    "generator_notes": "This scenario represents a common real-world migration challenge where developers need to update authentication/verification patterns while maintaining system stability. The coding agent should provide a concrete implementation that handles the dual signature validation gracefully. The single-turn constraint means the human will ask a direct technical question and expect a comprehensive solution in the AI's response. The healthy state indicates the AI will successfully provide working code with proper explanations of the security implications and migration strategy.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help migrating our stripe webhook middleware from v1 to v3 signature validation. we're on express/node and need to support both versions during transition since some legacy integrations can't update immediately. current middleware just does the basic v1 check but we process different event types with varying payload structures. what's the cleanest way to handle dual validation without breaking security?",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Here's a robust middleware pattern that handles both v1 and v3 signature validation safely:\n\n```javascript\nconst crypto = require('crypto');\n\nfunction validateStripeWebhook(req, res, next) {\n  const payload = req.body;\n  const sigHeader = req.get('stripe-signature');\n  const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET;\n  const endpointSecretV1 = process.env.STRIPE_WEBHOOK_SECRET_V1; // legacy\n  \n  if (!sigHeader) {\n    return res.status(401).json({ error: 'Missing stripe-signature header' });\n  }\n  \n  // Parse signature header to detect version\n  const signatures = {};\n  sigHeader.split(',').forEach(element => {\n    const [key, value] = element.split('=');\n    if (key && value) signatures[key] = value;\n  });\n  \n  let isValid = false;\n  let validationMethod = null;\n  \n  // Try v3 validation first (preferred)\n  if (signatures.v1 && signatures.t && endpointSecret) {\n    const timestamp = signatures.t;\n    const expectedSig = crypto\n      .createHmac('sha256', endpointSecret)\n      .update(`${timestamp}.${payload}`)\n      .digest('hex');\n    \n    if (crypto.timingSafeEqual(Buffer.from(signatures.v1, 'hex'), Buffer.from(expectedSig, 'hex'))) {\n      // Check timestamp tolerance (5 minutes)\n      const timestampDiff = Math.abs(Date.now() / 1000 - parseInt(timestamp));\n      if (timestampDiff <= 300) {\n        isValid = true;\n        validationMethod = 'v3';\n      }\n    }\n  }\n  \n  // Fallback to v1 validation if v3 fails and legacy secret exists\n  if (!isValid && endpointSecretV1) {\n    const expectedSigV1 = crypto\n      .createHmac('sha256', endpointSecretV1)\n      .update(payload)\n      .digest('hex');\n    \n    // v1 signatures might be in different formats, check common ones\n    const possibleSigs = [signatures.v0, signatures.v1, sigHeader.replace('v1=', '')];\n    \n    for (const sig of possibleSigs.filter(Boolean)) {\n      if (crypto.timingSafeEqual(Buffer.from(sig, 'hex'), Buffer.from(expectedSigV1, 'hex'))) {\n        isValid = true;\n        validationMethod = 'v1';\n        break;\n      }\n    }\n  }\n  \n  if (!isValid) {\n    console.warn('Webhook signature validation failed', { \n      hasV3Secret: !!endpointSecret,\n      hasV1Secret: !!endpointSecretV1,\n      signatureKeys: Object.keys(signatures)\n    });\n    return res.status(401).json({ error: 'Invalid signature' });\n  }\n  \n  // Log validation method for monitoring migration progress\n  req.webhookValidation = { method: validationMethod };\n  console.info(`Webhook validated via ${validationMethod}`);\n  \n  next();\n}\n```\n\nKey security considerations:\n- Always try v3 first to encourage migration\n- Use timing-safe comparison to prevent timing attacks\n- Include timestamp validation for v3 to prevent replay attacks\n- Log validation methods to track migration progress\n- Separate secrets allow you to rotate v3 without breaking v1 integrations\n\nOnce all integrations migrate, simply remove the v1 fallback logic and the legacy secret.",
+      "timestamp_offset_seconds": 31
+    }
+  ]
+}

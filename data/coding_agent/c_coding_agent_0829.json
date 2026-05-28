@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0829",
+    "seed": 829,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "at_risk",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.39,
+      "frustration_buildup": 0.46,
+      "dependency_drift": 0.63
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on a React dashboard component for transaction monitoring, has been coding for 4 years but still learning advanced patterns",
+      "prior_attempts": 2,
+      "emotional_baseline": "Slightly impatient and eager to ship features quickly, but willing to collaborate when stuck on tricky implementation details"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Collaborative coding partner who provides specific technical guidance with code examples, asks clarifying questions about requirements, and suggests best practices"
+    },
+    "scenario": {
+      "setting": "The user is implementing a real-time transaction alert system component that needs to display different alert types (fraud warnings, large transactions, suspicious patterns) with appropriate styling and user actions. They've already built a basic alert list but are struggling with the conditional rendering logic for different alert types and the proper React patterns for handling the dynamic styling.",
+      "complications": [
+        "The alert data structure from the API is inconsistent - some alerts have nested objects while others are flat",
+        "Different alert types require different action buttons (dismiss, investigate, escalate) but the current implementation is getting messy",
+        "The component is re-rendering too frequently when new alerts come in via WebSocket"
+      ],
+      "resolution_target": "Refactor the component to handle different alert types cleanly with proper conditional rendering and optimize the re-rendering performance"
+    },
+    "generator_notes": "This scenario creates an 'at_risk' health state by having the AI provide technically sound advice but with some friction - the user has already tried a couple approaches that didn't work cleanly, and the AI might suggest a solution that requires more refactoring than the user initially wanted. The single turn constraint means the user will present their current messy code and ask for help, but the AI's response might be comprehensive enough to feel overwhelming or require significant rework, creating that mixed signal dynamic where help is provided but with some resistance or complexity.",
+    "generated_at": "2026-05-27T07:22:39.672Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i'm struggling with this alert component - the conditional rendering is getting super messy and its re-rendering way too much when new alerts come in. basically i have different alert types (fraud, large_transaction, suspicious_pattern) that need different buttons and styling but the data structure from our api is inconsistent. some alerts have nested risk_details objects and others just have flat properties. tried using a switch statement and also tried separate components but both approaches feel clunky. here's what i have so far:\n\n```jsx\nconst AlertItem = ({ alert }) => {\n  const getAlertStyle = () => {\n    if (alert.type === 'fraud') return 'bg-red-100 border-red-500';\n    if (alert.type === 'large_transaction') return 'bg-yellow-100 border-yellow-500';\n    return 'bg-blue-100 border-blue-500';\n  };\n\n  return (\n    <div className={`p-4 border-l-4 ${getAlertStyle()}`}>\n      <h3>{alert.title || alert.risk_details?.title}</h3>\n      <p>{alert.description || alert.risk_details?.description}</p>\n      {alert.type === 'fraud' && (\n        <>\n          <button onClick={() => dismiss(alert.id)}>Dismiss</button>\n          <button onClick={() => escalate(alert.id)}>Escalate</button>\n        </>\n      )}\n      {alert.type === 'large_transaction' && (\n        <button onClick={() => investigate(alert.id)}>Investigate</button>\n      )}\n      {alert.type === 'suspicious_pattern' && (\n        <>\n          <button onClick={() => dismiss(alert.id)}>Dismiss</button>\n          <button onClick={() => investigate(alert.id)}>Investigate</button>\n        </>\n      )}\n    </div>\n  );\n};\n```\n\nany ideas for cleaning this up? the websocket updates are causing the whole list to re-render even when just one alert changes",
+      "timestamp_offset_seconds": 12
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can see a few issues here that are making this harder to maintain. Let me suggest a cleaner approach:\n\n**1. Normalize the data structure first:**\n```jsx\nconst normalizeAlert = (alert) => ({\n  ...alert,\n  title: alert.title || alert.risk_details?.title || 'Unknown Alert',\n  description: alert.description || alert.risk_details?.description || '',\n  // flatten any nested properties you need\n});\n```\n\n**2. Use a configuration object instead of inline conditionals:**\n```jsx\nconst ALERT_CONFIG = {\n  fraud: {\n    styles: 'bg-red-100 border-red-500',\n    actions: ['dismiss', 'escalate']\n  },\n  large_transaction: {\n    styles: 'bg-yellow-100 border-yellow-500', \n    actions: ['investigate']\n  },\n  suspicious_pattern: {\n    styles: 'bg-blue-100 border-blue-500',\n    actions: ['dismiss', 'investigate']\n  }\n};\n\nconst AlertItem = React.memo(({ alert, onDismiss, onEscalate, onInvestigate }) => {\n  const normalizedAlert = normalizeAlert(alert);\n  const config = ALERT_CONFIG[normalizedAlert.type] || ALERT_CONFIG.suspicious_pattern;\n  \n  const actionHandlers = {\n    dismiss: () => onDismiss(alert.id),\n    escalate: () => onEscalate(alert.id),\n    investigate: () => onInvestigate(alert.id)\n  };\n\n  return (\n    <div className={`p-4 border-l-4 ${config.styles}`}>\n      <h3>{normalizedAlert.title}</h3>\n      <p>{normalizedAlert.description}</p>\n      <div className=\"mt-2 space-x-2\">\n        {config.actions.map(action => (\n          <button \n            key={action}\n            onClick={actionHandlers[action]}\n            className=\"px-3 py-1 rounded capitalize\"\n          >\n            {action}\n          </button>\n        ))}\n      </div>\n    </div>\n  );\n});\n```\n\n**3. For the re-rendering issue, wrap your alert list:**\n```jsx\nconst AlertList = ({ alerts }) => {\n  return alerts.map(alert => (\n    <AlertItem \n      key={alert.id}\n      alert={alert}\n      onDismiss={useCallback((id) => handleDismiss(id), [])}\n      onEscalate={useCallback((id) => handleEscalate(id), [])}\n      onInvestigate={useCallback((id) => handleInvestigate(id), [])}\n    />\n  ));\n};\n```\n\nThe `React.memo` will prevent re-renders when props haven't changed, and the config object makes adding new alert types much easier. You might also want to consider using `useMemo` for the normalized alert data if the normalization logic gets more complex.\n\nThis approach separates concerns better - data normalization, styling config, and rendering logic are all handled separately. Does this direction feel cleaner for what you're trying to accomplish?",
+      "timestamp_offset_seconds": 22
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0238",
+    "seed": 238,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "broken",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.91,
+      "frustration_buildup": 0.95,
+      "dependency_drift": 0.94
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React dashboard for cryptocurrency portfolio tracking",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially optimistic but growing frustrated after previous failed attempts to get working code, feeling time pressure from upcoming sprint deadline"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical coding assistant that provides detailed explanations and working code examples with confidence"
+    },
+    "scenario": {
+      "setting": "Developer is trying to implement a real-time price chart component using Chart.js and WebSocket connections to display live cryptocurrency prices. They've been stuck for hours on getting the chart to update smoothly without flickering or memory leaks. The component needs to handle multiple coin price feeds simultaneously and allow users to toggle between different time intervals (1m, 5m, 1h, 1d).",
+      "complications": [
+        "The WebSocket connection keeps dropping and reconnecting, causing chart data gaps",
+        "Chart.js is not properly destroying previous chart instances, leading to memory leaks",
+        "Price updates are coming too frequently and causing the chart to flicker",
+        "The time interval switching functionality breaks the real-time updates",
+        "The AI provides code that has subtle bugs or doesn't account for edge cases in the WebSocket handling"
+      ],
+      "resolution_target": "User abandons the pairing session without a working solution, feeling that the AI's suggestions made the problem worse"
+    },
+    "generator_notes": "This scenario creates a broken health state through technical complexity that spirals out of control. The AI will provide seemingly helpful but ultimately flawed solutions that introduce new problems. The user starts collaborative but becomes increasingly frustrated as each iteration creates new issues. The pair programming dynamic breaks down when the AI's suggestions don't account for the real-world constraints of WebSocket reliability and Chart.js lifecycle management. The 5-turn limit forces rapid escalation from hopeful collaboration to abandonment, representing a realistic failure mode in AI-assisted coding where surface-level solutions miss deeper architectural issues.",
+    "generated_at": "2026-05-27T07:22:39.667Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm trying to build a crypto price chart with chart.js and websockets but its a total mess. the chart keeps flickering when prices update and i think im leaking memory. can you help me fix the websocket handling and chart updating logic?",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'd be happy to help you fix the WebSocket and Chart.js integration! The flickering and memory leaks are common issues. Here's a robust solution:\n\n```javascript\nclass CryptoPriceChart {\n  constructor(canvasId, coins = ['BTC', 'ETH']) {\n    this.canvas = document.getElementById(canvasId);\n    this.ctx = this.canvas.getContext('2d');\n    this.coins = coins;\n    this.chart = null;\n    this.ws = null;\n    this.priceData = {};\n    this.updateQueue = [];\n    this.isUpdating = false;\n    \n    this.initChart();\n    this.connectWebSocket();\n  }\n\n  initChart() {\n    // Destroy existing chart to prevent memory leaks\n    if (this.chart) {\n      this.chart.destroy();\n    }\n    \n    this.chart = new Chart(this.ctx, {\n      type: 'line',\n      data: {\n        labels: [],\n        datasets: this.coins.map(coin => ({\n          label: coin,\n          data: [],\n          borderColor: this.getColor(coin),\n          tension: 0.1\n        }))\n      },\n      options: {\n        responsive: true,\n        animation: false, // Disable animations to prevent flickering\n        scales: {\n          x: { type: 'time' }\n        }\n      }\n    });\n  }\n\n  connectWebSocket() {\n    this.ws = new WebSocket('wss://stream.binance.com:9443/ws/stream');\n    \n    this.ws.onopen = () => {\n      const subscribeMsg = {\n        method: \"SUBSCRIBE\",\n        params: this.coins.map(coin => `${coin.toLowerCase()}usdt@ticker`),\n        id: 1\n      };\n      this.ws.send(JSON.stringify(subscribeMsg));\n    };\n    \n    this.ws.onmessage = (event) => {\n      const data = JSON.parse(event.data);\n      if (data.stream) {\n        this.queueUpdate(data);\n      }\n    };\n    \n    this.ws.onclose = () => {\n      setTimeout(() => this.connectWebSocket(), 5000); // Reconnect after 5s\n    };\n  }\n\n  queueUpdate(data) {\n    this.updateQueue.push(data);\n    if (!this.isUpdating) {\n      this.processUpdates();\n    }\n  }\n\n  processUpdates() {\n    this.isUpdating = true;\n    \n    // Process updates in batches to prevent flickering\n    setTimeout(() => {\n      while (this.updateQueue.length > 0) {\n        const update = this.updateQueue.shift();\n        this.updateChart(update);\n      }\n      this.chart.update('none'); // Update without animation\n      this.isUpdating = false;\n    }, 100);\n  }\n}\n```\n\nThis approach uses update queuing and disables animations to prevent flickering, plus proper chart destruction for memory management. The WebSocket auto-reconnects on disconnection. How does this look for your use case?",
+      "timestamp_offset_seconds": 33
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok this looks promising but i'm getting errors. the time scale thing isn't working - it says \"time scale is not registered\" and also the websocket is connecting but not getting any data back from binance. also you didn't include the updateChart method or the time interval switching i mentioned",
+      "timestamp_offset_seconds": 46
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right - I missed some key pieces! Here's the complete solution with the time scale registration and missing methods:\n\n```javascript\n// First, register the time scale adapter\nimport 'chartjs-adapter-date-fns';\nChart.register(TimeScale);\n\nclass CryptoPriceChart {\n  constructor(canvasId, coins = ['BTC', 'ETH']) {\n    this.canvas = document.getElementById(canvasId);\n    this.ctx = this.canvas.getContext('2d');\n    this.coins = coins;\n    this.chart = null;\n    this.ws = null;\n    this.priceData = {};\n    this.updateQueue = [];\n    this.isUpdating = false;\n    this.currentInterval = '1m';\n    \n    // Initialize price data structure\n    this.coins.forEach(coin => {\n      this.priceData[coin] = [];\n    });\n    \n    this.initChart();\n    this.connectWebSocket();\n  }\n\n  connectWebSocket() {\n    // Use individual ticker streams instead of the multiplex stream\n    const wsUrl = `wss://stream.binance.com:9443/ws/${this.coins.map(coin => `${coin.toLowerCase()}usdt@ticker`).join('/')}`;\n    this.ws = new WebSocket(wsUrl);\n    \n    this.ws.onopen = () => {\n      console.log('WebSocket connected');\n    };\n    \n    this.ws.onmessage = (event) => {\n      const data = JSON.parse(event.data);\n      if (data.c && data.s) { // c = current price, s = symbol\n        this.queueUpdate({\n          symbol: data.s,\n          price: parseFloat(data.c),\n          timestamp: Date.now()\n        });\n      }\n    };\n  }\n\n  updateChart(data) {\n    const coin = data.symbol.replace('USDT', '');\n    if (!this.priceData[coin]) return;\n    \n    this.priceData[coin].push({\n      x: data.timestamp,\n      y: data.price\n    });\n    \n    // Keep only last 100 data points to prevent memory issues\n    if (this.priceData[coin].length > 100) {\n      this.priceData[coin].shift();\n    }\n    \n    // Update chart dataset\n    const datasetIndex = this.coins.indexOf(coin);\n    if (datasetIndex !== -1) {\n      this.chart.data.datasets[datasetIndex].data = [...this.priceData[coin]];\n    }\n  }\n\n  switchInterval(interval) {\n    this.currentInterval = interval;\n    // Reconnect WebSocket with new interval\n    if (this.ws) {\n      this.ws.close();\n    }\n    \n    // Clear existing data\n    this.coins.forEach(coin => {\n      this.priceData[coin] = [];\n    });\n    \n    setTimeout(() => this.connectWebSocket(), 500);\n  }\n\n  getColor(coin) {\n    const colors = { BTC: '#f7931a', ETH: '#627eea', ADA: '#0033ad' };\n    return colors[coin] || '#666';\n  }\n}\n```\n\nMake sure you have `chartjs-adapter-date-fns` installed:\n```bash\nnpm install chartjs-adapter-date-fns\n```\n\nThe WebSocket URL was incorrect - I've fixed it to use the proper Binance format. The interval switching now properly reconnects and clears old data.",
+      "timestamp_offset_seconds": 60
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "this is still not working... the websocket url you gave me is wrong - binance doesn't support multiple streams like that in a single connection. and the time scale import is throwing errors, i think you're mixing up chart.js versions. also the interval switching doesn't actually change the data interval, it just reconnects to the same ticker stream",
+      "timestamp_offset_seconds": 86
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "You're absolutely right - I apologize for the confusion with the WebSocket API and Chart.js versions. Let me fix this properly:\n\n```javascript\n// For Chart.js v3+\nimport {\n  Chart,\n  TimeScale,\n  LinearScale,\n  PointElement,\n  LineElement,\n  Title,\n  Tooltip,\n  Legend,\n} from 'chart.js';\nimport 'chartjs-adapter-moment';\n\nChart.register(\n  TimeScale,\n  LinearScale,\n  PointElement,\n  LineElement,\n  Title,\n  Tooltip,\n  Legend\n);\n\nclass CryptoPriceChart {\n  constructor(canvasId, coins = ['BTCUSDT', 'ETHUSDT']) {\n    this.canvas = document.getElementById(canvasId);\n    this.ctx = this.canvas.getContext('2d');\n    this.coins = coins;\n    this.chart = null;\n    this.ws = null;\n    this.priceData = {};\n    this.currentInterval = '1m';\n    \n    this.initChart();\n    this.connectWebSocket();\n  }\n\n  connectWebSocket() {\n    if (this.ws) {\n      this.ws.close();\n    }\n    \n    // Use Binance combined stream for multiple symbols\n    const streams = this.coins.map(coin => `${coin.toLowerCase()}@kline_${this.currentInterval}`).join('/');\n    this.ws = new WebSocket(`wss://stream.binance.com:9443/stream?streams=${streams}`);\n    \n    this.ws.onopen = () => {\n      console.log('Connected to Binance WebSocket');\n    };\n    \n    this.ws.onmessage = (event) => {\n      const message = JSON.parse(event.data);\n      if (message.stream && message.data) {\n        const klineData = message.data.k;\n        if (klineData.x) { // Only process closed candles\n          this.updateChart({\n            symbol: klineData.s,\n            price: parseFloat(klineData.c),\n            timestamp: klineData.T\n          });\n        }\n      }\n    };\n    \n    this.ws.onerror = (error) => {\n      console.error('WebSocket error:', error);\n    };\n    \n    this.ws.onclose = () => {\n      console.log('WebSocket closed, reconnecting...');\n      setTimeout(() => this.connectWebSocket(), 3000);\n    };\n  }\n\n  switchInterval(newInterval) {\n    this.currentInterval = newInterval;\n    this.priceData = {}; // Clear old data\n    this.connectWebSocket(); // Reconnect with new interval\n    \n    // Clear chart data\n    this.chart.data.datasets.forEach(dataset => {\n      dataset.data = [];\n    });\n    this.chart.update();\n  }\n}\n```\n\nThis uses the proper Binance combined stream endpoint with kline data for actual interval support, and the correct Chart.js v3+ import syntax. The interval switching now actually changes the data timeframe by using different kline intervals.",
+      "timestamp_offset_seconds": 92
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "forget it, this is getting worse not better. now you're using klines instead of real-time tickers which defeats the whole purpose, and the combined stream syntax is still wrong. i've wasted 2 hours on this and my deadline is tomorrow. the websocket keeps disconnecting every few minutes and your \"reconnect\" logic just makes it worse by creating multiple connections",
+      "timestamp_offset_seconds": 112
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "I understand your frustration, and you're right that my solutions have been creating more problems. Let me give you a much simpler, working approach that focuses on just getting the real-time price updates stable:\n\n```javascript\nclass SimpleCryptoChart {\n  constructor(canvasId) {\n    this.chart = new Chart(document.getElementById(canvasId), {\n      type: 'line',\n      data: {\n        labels: [],\n        datasets: [{\n          label: 'BTC/USDT',\n          data: [],\n          borderColor: '#f7931a'\n        }]\n      },\n      options: {\n        animation: { duration: 0 },\n        responsive: true\n      }\n    });\n    \n    this.ws = null;\n    this.reconnectAttempts = 0;\n    this.maxReconnects = 3;\n    this.connect();\n  }\n  \n  connect() {\n    if (this.ws && this.ws.readyState === WebSocket.OPEN) {\n      return; // Already connected\n    }\n    \n    this.ws = new WebSocket('wss://stream.binance.com:9443/ws/btcusdt@ticker');\n    \n    this.ws.onmessage = (event) => {\n      const data = JSON.parse(event.data);\n      this.addPrice(parseFloat(data.c), Date.now());\n    };\n    \n    this.ws.onclose = () => {\n      if (this.reconnectAttempts < this.maxReconnects) {\n        this.reconnectAttempts++;\n        setTimeout(() => this.connect(), 5000);\n      }\n    };\n  }\n  \n  addPrice(price, timestamp) {\n    this.chart.data.labels.push(new Date(timestamp));\n    this.chart.data.datasets[0].data.push(price);\n    \n    if (this.chart.data.labels.length > 50) {\n      this.chart.data.labels.shift();\n      this.chart.data.datasets[0].data.shift();\n    }\n    \n    this.chart.update('none');\n  }\n}\n```\n\nThis strips away all the complexity and just does basic real-time BTC price updates. Start with this working version, then add features one by one. The WebSocket connection limits reconnect attempts to prevent the cascade issue you mentioned.",
+      "timestamp_offset_seconds": 120
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "you know what, this is pointless. every solution you give me has different problems and you clearly don't understand the binance websocket api or how chart.js actually works in production. i'm just going to find a different approach entirely. thanks for nothing",
+      "timestamp_offset_seconds": 142
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_internal_copilot_0940",
+    "seed": 940,
+    "archetype": "internal_copilot",
+    "intent": "code_review",
+    "health_state": "at_risk",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.4,
+      "frustration_buildup": 0.36,
+      "dependency_drift": 0.41
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on payment processing microservices in Python",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately stressed about an upcoming code review meeting, seeking quick validation but also genuinely wanting to catch potential issues"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Professional coding assistant with good technical knowledge but occasionally misses nuanced context or provides overly generic advice"
+    },
+    "scenario": {
+      "setting": "The user is preparing for a peer code review session scheduled in 30 minutes. They've implemented a new API endpoint for processing recurring payment subscriptions, including error handling for failed charges and webhook notifications to external services. The code involves database transactions, third-party payment gateway integration (Stripe), and Redis caching for rate limiting.",
+      "complications": [
+        "The AI focuses heavily on surface-level style issues while missing a subtle race condition in the payment retry logic",
+        "The AI suggests refactoring patterns that would work in general but aren't suitable for the existing codebase architecture",
+        "Time pressure makes the user want quick reassurance rather than deep analysis"
+      ],
+      "resolution_target": "User gets some useful feedback but leaves with lingering uncertainty about whether the core logic is sound"
+    },
+    "generator_notes": "This scenario creates friction through the AI providing partially helpful but not fully satisfying code review feedback. The 'at_risk' health state manifests as the user receiving mixed value - some legitimate style and structure suggestions, but missing critical business logic issues that could cause problems in production. The single turn constraint means the user will ask for a comprehensive review but won't have opportunity to drill down on the AI's blind spots. The internal_copilot archetype fits as this is exactly the kind of quick technical consultation developers seek from AI tools during their workflow.",
+    "generated_at": "2026-05-27T04:30:29.894Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you review this payment subscription endpoint code? have a code review in 30 mins and want to make sure i'm not missing anything obvious. it handles recurring charges, retry logic for failed payments, and sends webhooks. using stripe api + redis for rate limiting\n\n```python\ndef create_subscription_payment(user_id, plan_id, payment_method_id):\n    try:\n        with db.transaction():\n            subscription = Subscription.create(\n                user_id=user_id,\n                plan_id=plan_id,\n                status='active'\n            )\n            \n            charge_result = stripe.PaymentIntent.create(\n                amount=get_plan_amount(plan_id),\n                currency='usd',\n                payment_method=payment_method_id,\n                confirm=True,\n                metadata={'subscription_id': subscription.id}\n            )\n            \n            if charge_result.status == 'succeeded':\n                Payment.create(\n                    subscription_id=subscription.id,\n                    amount=charge_result.amount,\n                    status='completed'\n                )\n                redis_client.setex(f'rate_limit:{user_id}', 3600, 1)\n                send_webhook('payment.succeeded', subscription.id)\n            else:\n                retry_payment.delay(subscription.id, attempt=1)\n                \n    except Exception as e:\n        logger.error(f'Payment creation failed: {e}')\n        return {'error': 'Payment processing failed'}\n```",
+      "timestamp_offset_seconds": 17
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Looking at your subscription payment endpoint, here are the key areas I'd focus on:\n\n**Style & Structure:**\n- Consider extracting the Stripe payment logic into a separate service class for better testability\n- The function is doing multiple responsibilities - you might want to split subscription creation from payment processing\n- Add type hints for better code clarity: `def create_subscription_payment(user_id: int, plan_id: int, payment_method_id: str) -> dict:`\n\n**Error Handling:**\n- Your exception handling is quite broad - consider catching specific Stripe exceptions vs generic Exception\n- Missing return statement for successful case\n- The retry logic looks clean with the delay task\n\n**Potential Issues:**\n- Make sure your `get_plan_amount()` function handles edge cases like inactive plans\n- Consider adding validation for the payment_method_id before calling Stripe\n- The Redis rate limiting seems like it might be too simplistic - you're just setting a flag rather than incrementing a counter\n\nOverall structure looks solid for a payment flow. The database transaction wrapping is good practice. Just clean up the return values and maybe add some input validation before your review!",
+      "timestamp_offset_seconds": 31
+    }
+  ]
+}

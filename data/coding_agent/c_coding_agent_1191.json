@@ -1,0 +1,50 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1191",
+    "seed": 1191,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.12,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on modernizing legacy payment processing systems",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to sprint deadline but confident in technical abilities"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with practical experience in code migrations, direct and solution-oriented, provides concrete examples and implementation guidance"
+    },
+    "scenario": {
+      "setting": "Developer is refactoring a Node.js payment processing service that currently uses callback-based asynchronous patterns throughout the codebase. The service handles credit card transactions and needs to be modernized to use async/await patterns for better error handling and code readability. The migration affects multiple modules including payment validation, fraud detection calls, and database operations. The developer has identified a specific callback pattern that appears frequently and wants guidance on the most effective way to convert it.",
+      "complications": [
+        "The existing callback pattern includes nested error handling that needs to be preserved",
+        "Some third-party payment APIs still only support callback-based interfaces"
+      ],
+      "resolution_target": "Clear, actionable guidance on converting the specific callback pattern to async/await with proper error handling"
+    },
+    "generator_notes": "This scenario represents a healthy coding agent interaction where the user has a specific, well-defined technical question about code migration patterns. The single turn format allows for a focused question about a particular pattern conversion, which the AI can address comprehensively with concrete examples. The fintech context adds realistic complexity around error handling and third-party API constraints. The user's emotional baseline reflects typical developer focus during active development work, and their prior_attempts=0 indicates this is their first approach to this specific migration challenge.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm refactoring our payment service from callbacks to async/await and keep hitting this pattern:\n\n```js\nvalidateCard(cardData, (err, isValid) => {\n  if (err) {\n    logger.error('Validation failed', err);\n    return callback(new PaymentError('VALIDATION_FAILED', err.message));\n  }\n  if (!isValid) {\n    return callback(new PaymentError('INVALID_CARD'));\n  }\n  // continue with next step\n  processPayment(cardData, callback);\n});\n```\n\nwhat's the cleanest way to convert this to async/await while keeping the same error handling behavior? the validateCard function is from a 3rd party lib that only does callbacks",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Here's the cleanest approach for converting that pattern:\n\n```js\n// First, promisify the callback-based validateCard function\nconst { promisify } = require('util');\nconst validateCardAsync = promisify(validateCard);\n\n// Then convert your logic to async/await\nasync function handleCardValidation(cardData) {\n  try {\n    const isValid = await validateCardAsync(cardData);\n    \n    if (!isValid) {\n      throw new PaymentError('INVALID_CARD');\n    }\n    \n    // continue with next step\n    return await processPaymentAsync(cardData);\n    \n  } catch (err) {\n    // Handle validation errors from the promisified function\n    if (err.name === 'PaymentError') {\n      throw err; // Re-throw our custom errors\n    }\n    \n    // Handle original validation failures\n    logger.error('Validation failed', err);\n    throw new PaymentError('VALIDATION_FAILED', err.message);\n  }\n}\n```\n\nKey points:\n- `promisify` wraps the callback function once at module level\n- The error handling logic stays identical - validation errors get logged and wrapped, invalid cards throw directly\n- You can batch convert similar patterns by promisifying all your callback-based functions upfront\n\nFor functions you can't easily promisify, you can also wrap them manually:\n\n```js\nconst validateCardAsync = (cardData) => {\n  return new Promise((resolve, reject) => {\n    validateCard(cardData, (err, isValid) => {\n      if (err) return reject(err);\n      resolve(isValid);\n    });\n  });\n};\n```",
+      "timestamp_offset_seconds": 27
+    }
+  ]
+}

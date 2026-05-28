@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0292",
+    "seed": 292,
+    "archetype": "coding_agent",
+    "intent": "dependency_question",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.2,
+      "frustration_buildup": 0.23,
+      "dependency_drift": 0.11
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React-based trading dashboard with real-time data visualization",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately confident but seeking validation on architectural decisions, slightly concerned about making the right technical choices for scalability"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical mentor with practical experience, provides clear explanations with concrete examples and considers trade-offs between different approaches"
+    },
+    "scenario": {
+      "setting": "The user is building a real-time stock price dashboard using React and WebSocket connections. They've implemented a basic version but are now questioning whether their current state management approach (using useState and useEffect) will scale as they add more features like portfolio tracking, alerts, and historical charts. They're specifically wondering if they should refactor to use Redux, Zustand, or stick with React's built-in state management.",
+      "complications": [
+        "The dashboard needs to handle high-frequency price updates for 50+ stocks simultaneously",
+        "Team lead mentioned performance concerns during code review but didn't specify solutions",
+        "Deadline pressure exists but technical debt concerns are mounting"
+      ],
+      "resolution_target": "User gains clarity on state management trade-offs and feels confident about their chosen approach, with a clear implementation plan"
+    },
+    "generator_notes": "This scenario targets healthy dependency_question behavior where the user seeks technical guidance but maintains agency in decision-making. The coding_agent archetype allows for deep technical discussion about React state management patterns. The medium arc length (4 turns) permits exploration of trade-offs, specific implementation details, and validation of the user's technical reasoning. The complications create realistic pressure points that junior-to-mid developers face when scaling applications. The healthy state ensures the AI provides helpful guidance while encouraging the user's own technical judgment.",
+    "generated_at": "2026-05-27T07:22:39.668Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, quick q about react state management. i'm building this real-time stock dashboard that updates prices for like 50+ tickers via websocket. right now i'm just using useState/useEffect but my team lead mentioned perf concerns during review. should i be looking at redux or zustand instead? feeling a bit stuck on what's actually gonna scale here",
+      "timestamp_offset_seconds": 16
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Great question! For a real-time dashboard with 50+ tickers, your team lead's performance concerns are valid. The main issue with useState for this scenario is that each price update will trigger re-renders across components, even if they don't need those specific updates.\n\nHere's how I'd think about it:\n\n**Stick with React built-ins if:** You can implement selective subscriptions (components only re-render for stocks they care about) using useMemo/useCallback strategically, or if your update frequency is manageable (< 1-2 updates per second per ticker).\n\n**Consider Zustand if:** You want something lightweight but more structured than useState. It's great for selective subscriptions and has minimal boilerplate. Good middle ground.\n\n**Go Redux if:** You're planning complex features like time-travel debugging, need predictable state updates across a larger team, or if your company already has Redux expertise.\n\nWhat's your current update frequency looking like? And are you planning to add portfolio tracking, alerts, etc. soon?",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "updates are pretty frequent, maybe 3-5 per second per ticker during market hours. and yeah we're definitely adding portfolio tracking and alerts in the next sprint. the alerts thing is what's making me think we need something more structured since we'll need to track user preferences and trigger notifications based on price changes",
+      "timestamp_offset_seconds": 50
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Ah, 3-5 updates per second per ticker is definitely getting into territory where useState will hurt you. With 50+ stocks, that's potentially 150-250 state updates per second during peak times - React will struggle with that many re-renders.\n\nFor your specific case with alerts and portfolio tracking coming up, I'd lean toward **Zustand**. Here's why:\n\n1. **Performance**: You can create separate stores for price data vs user preferences/alerts, so alert logic doesn't re-render when prices change\n2. **Selective subscriptions**: Components can subscribe to specific slices (e.g., only AAPL price updates)\n3. **Alert architecture**: You can set up computed values that trigger when thresholds are crossed without affecting UI render cycles\n\nQuick implementation approach:\n```javascript\n// Price store - high frequency updates\nconst usePriceStore = create((set, get) => ({\n  prices: {},\n  updatePrice: (symbol, price) => set(state => ({ \n    prices: { ...state.prices, [symbol]: price }\n  }))\n}))\n\n// Alert store - separate concern\nconst useAlertStore = create((set) => ({\n  alerts: [],\n  userThresholds: {}\n}))\n```\n\nRedux would work too but feels like overkill unless you're planning significant complexity. What's your team's experience level with state management libraries?",
+      "timestamp_offset_seconds": 60
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "team's pretty mixed - i've used redux before but some of the junior devs haven't touched it. zustand looks clean from what you showed. one thing though - how would i handle the websocket connection and data flow with zustand? right now i have the ws connection in a custom hook and it's updating state directly",
+      "timestamp_offset_seconds": 81
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Perfect, Zustand will be much easier for the junior devs to pick up compared to Redux - less boilerplate and concepts to learn.\n\nFor WebSocket integration with Zustand, you can keep your custom hook pattern but have it update the store instead of local state. Here's a clean approach:\n\n```javascript\n// In your custom hook\nconst useWebSocketConnection = () => {\n  const updatePrice = usePriceStore(state => state.updatePrice);\n  const checkAlerts = useAlertStore(state => state.checkPriceAlerts);\n  \n  useEffect(() => {\n    const ws = new WebSocket('wss://your-endpoint');\n    \n    ws.onmessage = (event) => {\n      const { symbol, price } = JSON.parse(event.data);\n      updatePrice(symbol, price);\n      checkAlerts(symbol, price); // Separate concern\n    };\n    \n    return () => ws.close();\n  }, [updatePrice, checkAlerts]);\n};\n```\n\nThen your components just subscribe to what they need:\n```javascript\n// Only re-renders when AAPL price changes\nconst aaplPrice = usePriceStore(state => state.prices.AAPL);\n```\n\nThis keeps your WebSocket logic centralized while giving you the performance benefits. The beauty is that alert checking runs without causing UI re-renders, and components only update for their specific data slices.\n\nFeels like a solid path forward that balances performance with team learning curve. You comfortable with this approach?",
+      "timestamp_offset_seconds": 93
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "yeah this makes a lot of sense, especially the separate stores idea. i think zustand is the way to go. thanks for walking through the implementation - feeling way more confident about this decision now. gonna start the refactor today",
+      "timestamp_offset_seconds": 110
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Awesome! You've got a solid plan. The separate stores approach will really pay off as you scale - keeps concerns separated and performance optimized.\n\nOne quick tip for the refactor: you might want to start by migrating just the price data first, then add the alert store in your next sprint when you build that feature. Easier to validate the performance improvements that way.\n\nGood luck with the implementation! Zustand's docs are excellent if you hit any snags, and the bundle size impact will be minimal compared to Redux. Your team lead should be happy with the performance gains from those selective subscriptions.",
+      "timestamp_offset_seconds": 121
+    }
+  ]
+}

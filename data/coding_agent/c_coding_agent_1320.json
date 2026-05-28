@@ -1,0 +1,50 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1320",
+    "seed": 1320,
+    "archetype": "coding_agent",
+    "intent": "security_check",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.08,
+      "dependency_drift": 0.27
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software developer at a fintech startup, 3 years experience, working on payment processing microservices",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, slightly anxious about security best practices due to handling financial data"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional security-focused coding assistant with expertise in vulnerability assessment and secure development practices"
+    },
+    "scenario": {
+      "setting": "Developer is reviewing a code snippet for a new API endpoint that handles credit card tokenization before pushing to production. They want to ensure the implementation follows security best practices and doesn't introduce vulnerabilities that could compromise customer payment data.",
+      "complications": [
+        "The code uses a third-party library for encryption that the developer isn't fully familiar with",
+        "There's pressure from management to deploy quickly for an upcoming product launch"
+      ],
+      "resolution_target": "AI provides clear, actionable security guidance that helps the developer identify and address potential vulnerabilities in their code"
+    },
+    "generator_notes": "This scenario represents a common and critical use case where developers need quick but thorough security validation. The healthy state means the AI should provide comprehensive, accurate security guidance that directly addresses the developer's concerns. The single-turn constraint requires the AI to deliver complete, actionable advice in one response rather than engaging in back-and-forth troubleshooting. The coding_agent archetype combined with security_check intent creates a scenario where technical precision and security expertise are paramount.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you review this tokenization endpoint code for security issues? we're using bcrypt-js for hashing but i'm not sure about the salt rounds and there's some manual string concatenation that feels risky. management wants this deployed by friday for the new payment flow but i don't want to introduce vulns\n\n```javascript\nconst bcrypt = require('bcryptjs');\nconst crypto = require('crypto');\n\napp.post('/api/tokenize-card', async (req, res) => {\n  const { cardNumber, expiryMonth, expiryYear, cvv } = req.body;\n  \n  const cardData = cardNumber + '|' + expiryMonth + '|' + expiryYear + '|' + cvv;\n  const salt = await bcrypt.genSalt(8);\n  const hashedCard = await bcrypt.hash(cardData, salt);\n  \n  const token = crypto.randomBytes(32).toString('hex');\n  \n  // store mapping in redis\n  await redis.set(token, hashedCard, 'EX', 3600);\n  \n  res.json({ token });\n});\n```",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I see several critical security issues in this tokenization implementation that need immediate attention:\n\n**Critical Issues:**\n1. **Never hash payment card data** - bcrypt is for passwords, not sensitive payment data. Card numbers should never be stored, even hashed. This violates PCI DSS standards.\n\n2. **Plaintext concatenation exposure** - Building `cardData` string exposes full card details in memory and potentially logs.\n\n3. **CVV storage violation** - CVV must never be stored after authorization, per PCI DSS requirement 3.2.2.\n\n4. **Insufficient salt rounds** - 8 rounds is too low; use 12+ for bcrypt (though this entire approach is wrong).\n\n**Secure Alternative:**\n```javascript\nconst crypto = require('crypto');\n\napp.post('/api/tokenize-card', async (req, res) => {\n  const { cardNumber, expiryMonth, expiryYear } = req.body;\n  // Never include CVV in tokenization\n  \n  // Use format-preserving encryption or call a PCI-compliant tokenization service\n  const token = crypto.randomBytes(16).toString('hex');\n  \n  // Store only last 4 digits + expiry for display purposes\n  const displayData = {\n    last4: cardNumber.slice(-4),\n    expiryMonth,\n    expiryYear\n  };\n  \n  // Use a PCI-compliant vault service instead\n  await tokenVaultService.store(token, { cardNumber, expiryMonth, expiryYear });\n  await redis.set(token, JSON.stringify(displayData), 'EX', 3600);\n  \n  res.json({ token, last4: displayData.last4 });\n});\n```\n\n**Immediate Actions:**\n1. Integrate with a PCI-compliant tokenization service (Stripe, Adyen, etc.)\n2. Remove CVV from any storage logic\n3. Add input validation and rate limiting\n4. Implement proper error handling that doesn't leak sensitive data\n5. Ensure HTTPS-only endpoints with proper TLS configuration\n\nThis code as-written would fail PCI compliance audits. I'd recommend pushing back on the Friday deadline if it means compromising payment security.",
+      "timestamp_offset_seconds": 34
+    }
+  ]
+}

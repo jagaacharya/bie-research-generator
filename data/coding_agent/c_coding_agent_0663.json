@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0663",
+    "seed": 663,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.25,
+      "frustration_buildup": 0.23,
+      "dependency_drift": 0.17
+    },
+    "human_persona": {
+      "demographic_hint": "Senior software engineer at a fintech startup, 8 years experience with Python and Django, currently leading a team migration from monolithic architecture to microservices",
+      "prior_attempts": 1,
+      "emotional_baseline": "Methodical and detail-oriented, slightly anxious about timeline pressures but confident in technical abilities. Values thorough planning and clean implementation."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with practical experience in large-scale migrations. Direct, solution-focused, provides concrete examples and actionable steps."
+    },
+    "scenario": {
+      "setting": "The user is working on migrating their company's payment processing system from a legacy Django monolith to a microservices architecture using FastAPI and Docker. They've already successfully extracted the user authentication service but are now tackling the more complex payment processing module, which handles credit card transactions, subscription billing, and refund processing. The migration needs to maintain backward compatibility with existing API clients while improving performance and scalability.",
+      "complications": [
+        "The legacy payment module has tightly coupled database transactions that span multiple business domains",
+        "Existing API clients expect specific response formats that differ from the new microservice design patterns",
+        "The team discovered undocumented business logic buried in database triggers and stored procedures"
+      ],
+      "resolution_target": "User receives a clear migration strategy with specific steps for decoupling the payment logic, handling data consistency, and maintaining API compatibility during the transition."
+    },
+    "generator_notes": "This scenario focuses on a realistic software architecture migration challenge that senior engineers commonly face. The user has some experience (prior_attempts: 1) but needs guidance on the complex payment processing domain. The healthy state means the AI should provide comprehensive, actionable advice that directly addresses the technical challenges. The medium arc length (3 turns) allows for: 1) User explaining their specific migration challenge, 2) AI providing detailed strategy and asking clarifying questions, 3) User following up on implementation details and receiving concrete next steps. The complications are realistic technical debt issues that create genuine migration complexity without being contrived.",
+    "generated_at": "2026-05-27T07:22:39.671Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need some guidance on migrating our payment processing module from our django monolith to fastapi microservice. we already pulled out auth successfully but payments is way more complex - lots of coupled db transactions across billing, subscriptions, refunds. plus we found some undocumented logic in stored procedures that we didn't even know existed. how do you approach decoupling something this tangled while keeping existing api clients working?",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "That's a classic payment migration challenge - the domain boundaries get messy fast. Here's how I'd tackle it:\n\n**Phase 1: Discovery & Mapping**\n- Audit all stored procedures and triggers first - create a dependency map\n- Trace transaction boundaries by following the money flow: payment -> billing -> subscription state changes\n- Document existing API contracts that clients depend on\n\n**Phase 2: Strangler Fig Pattern**\n- Keep the monolith as the system of record initially\n- Create a payment service that proxies to the old system\n- Gradually move logic piece by piece: start with read operations, then simple writes\n\n**Phase 3: Data Consistency Strategy**\n- Use saga pattern for distributed transactions\n- Implement event sourcing for payment events to maintain audit trails\n- Set up CDC (Change Data Capture) to sync data during transition\n\nFor API compatibility, use an adapter layer in your new service that transforms responses to match existing contracts.\n\nWhat's your current transaction volume and how critical is zero-downtime? That'll influence whether you can afford dual-writes during migration.",
+      "timestamp_offset_seconds": 39
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "we're doing about 50k transactions/day, zero downtime is critical. the stored procedures thing is killing me - found one that automatically adjusts subscription pricing based on payment history, completely undocumented. how do you handle extracting that kind of business logic without breaking things? also concerned about the saga pattern complexity - our team is solid but we've never implemented distributed transactions before",
+      "timestamp_offset_seconds": 60
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "50k/day is manageable for a careful migration. For those hidden stored procedures:\n\n**Business Logic Extraction:**\n- Write characterization tests first - capture inputs/outputs from the stored proc in production\n- Create a \"shadow mode\" implementation in Python that runs alongside the stored proc\n- Compare outputs for a few weeks before switching over\n- For that pricing adjustment logic, extract it as a separate service - pricing rules change frequently anyway\n\n**Saga Pattern Reality Check:**\nYou're right to be cautious. Start simpler:\n- Use orchestration-based sagas (not choreography) - easier to debug\n- Implement with a workflow engine like Temporal or even just a state machine in Redis\n- Begin with 2-step sagas (payment -> billing update) before tackling complex multi-step flows\n\n**Migration Sequence for Zero Downtime:**\n1. Deploy new service in read-only mode, sync data via CDC\n2. Route 1% of read traffic to new service, compare responses\n3. Implement dual-writes: write to both systems, read from old\n4. Gradually shift reads to new service\n5. Once confident, flip writes to new service as primary\n\nFor 50k/day, you can afford to run both systems for 2-3 months during transition. What's your timeline pressure looking like?",
+      "timestamp_offset_seconds": 67
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "timeline is 4 months total, so that dual-write period fits. the characterization testing approach makes sense - hadn't thought of shadow mode for the stored procs. one more thing: our existing api returns nested json with payment + subscription + billing data all in one response. new microservice design would require multiple service calls. should we denormalize data or build an api gateway layer?",
+      "timestamp_offset_seconds": 90
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "4 months is tight but doable. For the API response challenge, go with an **API Gateway/BFF pattern** rather than denormalizing:\n\n**Why Gateway Over Denormalization:**\n- Keeps services focused and maintainable\n- Easier to evolve individual service schemas\n- Avoids data consistency headaches across services\n\n**Implementation Strategy:**\n- Build a thin aggregation layer (Backend for Frontend) that composes responses\n- Use async/concurrent calls to minimize latency - FastAPI's async makes this clean\n- Implement response caching for frequently accessed combinations\n- Add circuit breakers between services\n\n**Timeline Breakdown:**\n- Month 1: Shadow mode + characterization tests for stored procs\n- Month 2: New payment service in read-only mode, CDC setup\n- Month 3: Dual-write implementation, gradual traffic shifting\n- Month 4: Complete cutover + cleanup\n\n**Quick Win:** Start with the BFF layer proxying to your monolith. This gives you the new API structure immediately while you migrate services underneath.\n\nFor the nested response format, consider versioning your API (v1 keeps nested format via BFF, v2 offers granular endpoints) so you can migrate clients gradually. Most clients won't mind the extra abstraction if response times stay consistent.",
+      "timestamp_offset_seconds": 100
+    }
+  ]
+}

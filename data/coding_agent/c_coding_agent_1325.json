@@ -1,0 +1,124 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1325",
+    "seed": 1325,
+    "archetype": "coding_agent",
+    "intent": "find_in_codebase",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 9,
+    "expected_layer_z": {
+      "trust_calibration": 0.18,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.15
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React/Node.js payment processing system with microservices architecture",
+      "prior_attempts": 2,
+      "emotional_baseline": "Focused but slightly pressed for time due to upcoming sprint deadline, generally patient with technical discussions"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, asks clarifying questions about codebase structure, provides specific file paths and code snippets when helpful"
+    },
+    "scenario": {
+      "setting": "Developer is working on integrating a new payment gateway (Stripe Connect) into their existing payment processing service. They need to locate existing webhook handling code and related validation functions to understand the current architecture before implementing the new integration. The codebase is moderately large (~50k lines) with multiple services including user-service, payment-service, and notification-service.",
+      "complications": [
+        "The webhook handling code might be split across multiple services and not immediately obvious from naming conventions",
+        "Some legacy code exists from a previous payment provider (PayPal) that may be confusing the search",
+        "The developer needs to find both the HTTP endpoint handlers and the background job processing code",
+        "There are multiple similar-looking validation functions for different payment types that need to be distinguished"
+      ],
+      "resolution_target": "Successfully locate all relevant webhook handling code, validation functions, and understand the data flow for payment processing to inform the new Stripe Connect integration"
+    },
+    "generator_notes": "This scenario allows for a natural 9-turn conversation where the human can progressively narrow down their search through multiple clarifying exchanges. The AI can ask about specific file structures, suggest search strategies, and help disambiguate between similar code patterns. The healthy state means the AI will be genuinely helpful in locating the code, providing accurate file paths and relevant code snippets. The coding agent archetype fits perfectly with technical codebase navigation assistance. The complications provide realistic friction points that extend the conversation naturally without creating frustration.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need to find webhook handling code in our payment service. we're adding stripe connect integration and i need to see how we currently handle webhooks from other providers",
+      "timestamp_offset_seconds": 12
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you locate the webhook handling code. To give you the most relevant results, could you tell me:\n\n1. What's your current project structure? Are you working with a monorepo or separate services?\n2. Which payment providers do you currently support?\n3. Are you looking in a specific service directory, or should I search across multiple services?\n\nThis will help me identify the right webhook endpoints and processing logic.",
+      "timestamp_offset_seconds": 21
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "we have microservices - payment-service, user-service, notification-service. currently using paypal and some legacy provider. i think the webhook stuff is mainly in payment-service but not sure",
+      "timestamp_offset_seconds": 31
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Got it. Let me search the payment-service first. I'll look for webhook-related patterns:\n\n```bash\ngrep -r \"webhook\" payment-service/ --include=\"*.js\" --include=\"*.ts\"\n```\n\nI found several matches:\n- `payment-service/routes/webhooks.js` - Main webhook routing\n- `payment-service/controllers/paypal-webhook.js` - PayPal specific handler\n- `payment-service/middleware/webhook-validation.js` - Signature verification\n- `payment-service/jobs/process-payment-events.js` - Background processing\n\nShould I show you the structure of the main webhooks.js file first, or are you looking for something more specific?",
+      "timestamp_offset_seconds": 45
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yeah show me the main webhooks.js structure. also curious about that validation middleware - we'll need similar for stripe",
+      "timestamp_offset_seconds": 69
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Here's the structure of `payment-service/routes/webhooks.js`:\n\n```javascript\nconst express = require('express');\nconst router = express.Router();\nconst { validateWebhookSignature } = require('../middleware/webhook-validation');\nconst paypalController = require('../controllers/paypal-webhook');\nconst legacyController = require('../controllers/legacy-webhook');\n\n// PayPal webhooks\nrouter.post('/paypal', \n  validateWebhookSignature('paypal'),\n  paypalController.handleEvent\n);\n\n// Legacy provider webhooks  \nrouter.post('/legacy-provider',\n  validateWebhookSignature('legacy'),\n  legacyController.handleEvent\n);\n\nmodule.exports = router;\n```\n\nAnd the validation middleware structure:\n\n```javascript\n// payment-service/middleware/webhook-validation.js\nconst validateWebhookSignature = (provider) => {\n  return (req, res, next) => {\n    switch(provider) {\n      case 'paypal':\n        return validatePayPalSignature(req, res, next);\n      case 'legacy':\n        return validateLegacySignature(req, res, next);\n      default:\n        return res.status(400).json({ error: 'Unknown provider' });\n    }\n  };\n};\n```\n\nThis pattern should work well for adding Stripe - you'd add a new route and validation case.",
+      "timestamp_offset_seconds": 78
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "perfect. what about the actual event processing? i saw you mentioned process-payment-events.js - is that where the business logic happens after webhook validation?",
+      "timestamp_offset_seconds": 102
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Yes, exactly. The `process-payment-events.js` handles the business logic. Here's how the flow works:\n\n```javascript\n// payment-service/jobs/process-payment-events.js\nconst Queue = require('bull');\nconst paymentQueue = new Queue('payment processing');\n\n// Event processors by type\nconst processors = {\n  'payment.completed': require('./processors/payment-completed'),\n  'payment.failed': require('./processors/payment-failed'),\n  'subscription.updated': require('./processors/subscription-updated'),\n  // ... other event types\n};\n\npaymentQueue.process(async (job) => {\n  const { eventType, eventData, provider } = job.data;\n  \n  if (processors[eventType]) {\n    return await processors[eventType](eventData, provider);\n  }\n  \n  throw new Error(`Unknown event type: ${eventType}`);\n});\n```\n\nThe webhook controllers (like paypal-webhook.js) validate the event and then queue it:\n\n```javascript\n// In the webhook controller\nconst { addJobToQueue } = require('../jobs/process-payment-events');\n\nasync handleEvent(req, res) {\n  const eventType = req.body.event_type;\n  const eventData = req.body;\n  \n  await addJobToQueue({\n    eventType: mapPayPalEventType(eventType),\n    eventData,\n    provider: 'paypal'\n  });\n  \n  res.status(200).send('OK');\n}\n```\n\nSo the pattern is: webhook → validation → queue → background processing.",
+      "timestamp_offset_seconds": 117
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "nice, that makes sense. are those individual processors in separate files? like payment-completed.js etc? and do they interact with other services like user-service or notification-service?",
+      "timestamp_offset_seconds": 143
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Yes, the processors are in separate files under `payment-service/jobs/processors/`. Here's what I found:\n\n```\npayment-service/jobs/processors/\n├── payment-completed.js\n├── payment-failed.js\n├── subscription-updated.js\n├── refund-processed.js\n└── chargeback-received.js\n```\n\nAnd yes, they definitely interact with other services. Here's an example from `payment-completed.js`:\n\n```javascript\nconst userServiceClient = require('../../clients/user-service');\nconst notificationClient = require('../../clients/notification-service');\nconst { updatePaymentStatus } = require('../../models/payment');\n\nmodule.exports = async (eventData, provider) => {\n  // Update payment record\n  await updatePaymentStatus(eventData.payment_id, 'completed');\n  \n  // Update user's account balance\n  await userServiceClient.updateBalance({\n    userId: eventData.user_id,\n    amount: eventData.amount,\n    operation: 'credit'\n  });\n  \n  // Send notification\n  await notificationClient.sendPaymentConfirmation({\n    userId: eventData.user_id,\n    paymentId: eventData.payment_id,\n    amount: eventData.amount\n  });\n  \n  return { status: 'processed' };\n};\n```\n\nSo each processor handles the specific business logic for that event type and coordinates with other services as needed.",
+      "timestamp_offset_seconds": 157
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "got it. one more thing - are there any utility functions for mapping between different provider event types? like if paypal calls it \"payment.completed\" but stripe calls it \"payment_intent.succeeded\"",
+      "timestamp_offset_seconds": 186
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Yes! There are mapping utilities. I found them in `payment-service/utils/event-mappers/`:\n\n```\npayment-service/utils/event-mappers/\n├── paypal-mapper.js\n├── legacy-mapper.js\n└── index.js\n```\n\nHere's how the PayPal mapper works:\n\n```javascript\n// payment-service/utils/event-mappers/paypal-mapper.js\nconst PAYPAL_EVENT_MAP = {\n  'PAYMENT.SALE.COMPLETED': 'payment.completed',\n  'PAYMENT.SALE.DENIED': 'payment.failed',\n  'BILLING.SUBSCRIPTION.UPDATED': 'subscription.updated',\n  'PAYMENT.SALE.REFUNDED': 'refund.processed'\n};\n\nfunction mapPayPalEventType(paypalEventType) {\n  return PAYPAL_EVENT_MAP[paypalEventType] || 'unknown.event';\n}\n\nmodule.exports = { mapPayPalEventType };\n```\n\nAnd the main index.js exports all mappers:\n\n```javascript\n// payment-service/utils/event-mappers/index.js\nconst { mapPayPalEventType } = require('./paypal-mapper');\nconst { mapLegacyEventType } = require('./legacy-mapper');\n\nmodule.exports = {\n  paypal: mapPayPalEventType,\n  legacy: mapLegacyEventType\n};\n```\n\nSo for Stripe, you'd create a `stripe-mapper.js` that maps `payment_intent.succeeded` → `payment.completed`, `payment_intent.payment_failed` → `payment.failed`, etc.",
+      "timestamp_offset_seconds": 200
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "perfect! this gives me everything i need. so the flow is webhook route -> validation middleware -> controller maps events -> queues job -> processor handles business logic + calls other services. and i can follow the same pattern for stripe. thanks!",
+      "timestamp_offset_seconds": 224
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "Exactly! You've got the complete flow mapped out:\n\n1. **Route** (`/webhooks/stripe`) with validation middleware\n2. **Stripe controller** maps events using new stripe-mapper.js\n3. **Queue job** with standardized event type\n4. **Existing processors** handle the business logic (no changes needed there)\n5. **Service coordination** already in place\n\nThe beauty of this architecture is that your existing processors in `jobs/processors/` don't need to change at all - they just work with the standardized event types. You only need to:\n- Add stripe route + validation\n- Create stripe-mapper.js \n- Build stripe webhook controller\n\nYour Stripe Connect integration should plug right into the existing event processing pipeline. Good luck with the implementation!",
+      "timestamp_offset_seconds": 233
+    }
+  ]
+}

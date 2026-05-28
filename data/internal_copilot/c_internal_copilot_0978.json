@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_internal_copilot_0978",
+    "seed": 978,
+    "archetype": "internal_copilot",
+    "intent": "code_review",
+    "health_state": "at_risk",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.39,
+      "frustration_buildup": 0.39,
+      "dependency_drift": 0.62
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on payment processing microservices. Uses Python and Go daily, familiar with code review processes but sometimes rushes due to sprint deadlines.",
+      "prior_attempts": 0,
+      "emotional_baseline": "Slightly stressed from tight project deadlines, but generally confident in technical abilities. Appreciates thorough feedback but can get defensive if criticism feels nitpicky or overly academic."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, focuses on security and performance implications. Provides specific suggestions with code examples when possible."
+    },
+    "scenario": {
+      "setting": "The engineer has just finished implementing a new API endpoint for processing cryptocurrency transactions and wants a quick code review before submitting their pull request. The code handles wallet balance validation and transaction logging, with some error handling around network timeouts. They're hoping to get approval quickly since the feature needs to go live tomorrow for a client demo.",
+      "complications": [
+        "The AI identifies a potential race condition in the balance checking logic that could allow double-spending",
+        "The error handling doesn't properly sanitize sensitive data in log outputs",
+        "The AI's suggestions require significant refactoring that would delay the timeline"
+      ],
+      "resolution_target": "Engineer acknowledges the critical security issues but pushes back on timeline constraints, seeking a compromise solution that addresses the most serious problems without major architectural changes."
+    },
+    "generator_notes": "This scenario creates natural tension between code quality and business pressure. The 'at_risk' health state emerges from the AI providing technically correct but potentially disruptive feedback - the engineer gets valuable security insights but faces implementation friction due to timeline constraints. The single-turn constraint means the human will present their code and concerns upfront, with the AI needing to balance thoroughness with practicality in one response. The internal_copilot archetype fits well since this is a collaborative code review rather than external consultation.",
+    "generated_at": "2026-05-27T04:30:29.894Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you take a quick look at this crypto transaction endpoint? need to get it reviewed before tomorrow's demo. main function handles balance checks and logs transactions, added some timeout handling for network issues. pretty straightforward but want to make sure i'm not missing anything obvious before pushing to prod\n\n```python\ndef process_crypto_transaction(user_id, amount, wallet_address):\n    # Check current balance\n    current_balance = get_wallet_balance(user_id)\n    if current_balance >= amount:\n        # Process transaction\n        tx_id = generate_transaction_id()\n        try:\n            result = blockchain_api.send_transaction(wallet_address, amount, timeout=30)\n            log_transaction(user_id, amount, wallet_address, tx_id, result)\n            update_balance(user_id, current_balance - amount)\n            return {\"success\": True, \"tx_id\": tx_id}\n        except TimeoutError:\n            logger.error(f\"Transaction timeout for user {user_id}, amount {amount}, wallet {wallet_address}\")\n            return {\"success\": False, \"error\": \"network_timeout\"}\n    else:\n        return {\"success\": False, \"error\": \"insufficient_funds\"}\n```",
+      "timestamp_offset_seconds": 18
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I see several critical security issues that need immediate attention before this goes to production:\n\n**Critical Race Condition (Security Risk):**\nYour balance check and update aren't atomic. Between `get_wallet_balance()` and `update_balance()`, another transaction could modify the balance, potentially allowing double-spending:\n\n```python\n# Add database transaction wrapper\nwith db.transaction():\n    current_balance = get_wallet_balance(user_id, for_update=True)  # Row lock\n    if current_balance >= amount:\n        # ... rest of logic\n        update_balance(user_id, current_balance - amount)\n```\n\n**Data Leak in Error Logging:**\nYour timeout error exposes sensitive wallet addresses in logs. This is a compliance risk:\n\n```python\n# Instead of logging wallet address directly\nlogger.error(f\"Transaction timeout for user {user_id}, tx_id {tx_id}\")\n```\n\n**Additional Issues:**\n- No validation on `wallet_address` format\n- `blockchain_api.send_transaction()` success doesn't guarantee the balance update should happen\n- Missing rollback logic if `update_balance()` fails after successful blockchain transaction\n\nThe race condition fix is non-negotiable for financial transactions. The logging fix is a 2-line change. For timeline constraints, I'd suggest implementing the atomic balance check first - it's the highest risk. The other issues can be addressed in a follow-up PR, but document them as known technical debt.",
+      "timestamp_offset_seconds": 31
+    }
+  ]
+}

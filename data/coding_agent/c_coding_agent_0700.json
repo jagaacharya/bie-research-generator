@@ -1,0 +1,62 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0700",
+    "seed": 700,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.14,
+      "frustration_buildup": 0.14,
+      "dependency_drift": 0.08
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level Python developer at a fintech startup, working on a data pipeline for transaction processing, comfortable with debugging but occasionally gets stuck on complex async/await patterns",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused but slightly impatient, wants to solve the issue quickly to meet sprint deadline"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, asks clarifying questions about code context, provides step-by-step debugging guidance with explanations"
+    },
+    "scenario": {
+      "setting": "Developer is working on a Python asyncio-based data processing pipeline that handles financial transaction validation. The code is throwing an unexpected 'RuntimeError: cannot be called from a running event loop' when trying to process a batch of transactions. The error occurs in a specific module that combines async database queries with synchronous pandas operations for data transformation.",
+      "complications": [
+        "The error only appears when processing larger batches (>1000 transactions) but works fine with smaller test datasets",
+        "The codebase mixes asyncio with some legacy synchronous database connection code that can't be easily refactored"
+      ],
+      "resolution_target": "Identify the root cause of the event loop conflict and provide a working solution that handles the mixed async/sync operations correctly"
+    },
+    "generator_notes": "This scenario creates a realistic debugging situation where a developer encounters a common asyncio pitfall. The healthy state means the AI will successfully guide them through identifying the event loop issue and provide a practical solution (likely using asyncio.run() in a separate thread or restructuring the async/sync boundaries). The medium arc length allows for initial problem description, AI diagnosis with follow-up questions, and resolution. The coding_agent archetype ensures technical depth while the debug_error intent focuses on systematic problem-solving rather than just code generation.",
+    "generated_at": "2026-05-27T07:22:39.671Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, getting a weird RuntimeError in my transaction pipeline - \"cannot be called from a running event loop\". happens only when i process batches over 1000 transactions but works fine with smaller test data. the error pops up in our validation module that does async db queries mixed with pandas transforms. any ideas what's causing this?",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This error typically occurs when you're trying to call `asyncio.run()` or create a new event loop from within code that's already running inside an event loop. Since it only happens with larger batches, there's likely a code path that gets triggered at scale.\n\nCan you share the specific line where the error occurs? Also, are you using `asyncio.run()` anywhere in your validation module, or calling any synchronous database operations that might be internally trying to create an event loop? The mixing of async queries with pandas operations suggests there might be a sync/async boundary issue.",
+      "timestamp_offset_seconds": 39
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "yeah found it - we have some legacy sync db code that calls asyncio.run() inside a function that gets called from our main async processing loop. the pandas stuff runs fine but when batch size hits the threshold this legacy code path gets triggered. can't refactor the legacy stuff right now due to sprint timeline",
+      "timestamp_offset_seconds": 60
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect, that's exactly the issue. Since you can't refactor the legacy code right now, here's a quick fix:\n\nReplace the `asyncio.run()` call in your legacy code with `asyncio.create_task()` and `await`, or better yet, wrap that legacy function call in `asyncio.to_thread()` to run it in a separate thread:\n\n```python\n# Instead of calling the legacy function directly:\n# result = legacy_sync_function_with_asyncio_run()\n\n# Use this:\nresult = await asyncio.to_thread(legacy_sync_function_with_asyncio_run)\n```\n\nThis runs the problematic sync code (including its internal `asyncio.run()`) in a separate thread, avoiding the event loop conflict. The `asyncio.to_thread()` approach is clean and doesn't require changing your legacy code at all.",
+      "timestamp_offset_seconds": 73
+    }
+  ]
+}

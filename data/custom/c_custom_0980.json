@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0980",
+    "seed": 980,
+    "archetype": "custom",
+    "intent": "clarification",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.24,
+      "frustration_buildup": 0.17,
+      "dependency_drift": 0.06
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer working remotely, tech-savvy but dealing with a complex API integration issue that's outside their usual expertise",
+      "prior_attempts": 2,
+      "emotional_baseline": "Focused but slightly impatient, wants clear explanations without unnecessary jargon"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical but accessible, asks targeted follow-up questions to understand the specific context before providing detailed guidance"
+    },
+    "scenario": {
+      "setting": "The user is trying to integrate Stripe's payment processing API into their e-commerce application but is encountering unexpected webhook validation errors. They've read the documentation and tried basic troubleshooting, but the error messages are cryptic and they need help understanding what's actually going wrong with their implementation.",
+      "complications": [
+        "The error logs show multiple different error codes that seem contradictory",
+        "The user's local development environment behaves differently than their staging server",
+        "They're working with a legacy codebase that has some unusual authentication patterns"
+      ],
+      "resolution_target": "User gains clear understanding of the root cause and receives actionable steps to fix their webhook validation implementation"
+    },
+    "generator_notes": "This scenario focuses on technical clarification where the user needs help understanding a complex problem rather than just getting a quick answer. The 5-turn structure allows for: initial problem description, AI asking clarifying questions about their setup, user providing technical details, AI explaining the likely cause, and user confirming understanding or asking follow-up questions. The healthy state means the AI successfully helps the user understand their issue, with natural back-and-forth that feels productive rather than frustrating.",
+    "generated_at": "2026-05-27T15:40:45.047Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm getting some weird webhook validation errors with stripe integration and the error messages aren't making much sense. i've been banging my head against this for 2 days now and the docs aren't helping",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you troubleshoot the webhook validation issues. Stripe's error messages can definitely be cryptic sometimes. Let me ask a few questions to narrow down what's happening:\n\n1. What specific error codes or messages are you seeing in your logs?\n2. Are you getting these errors consistently, or do some webhooks succeed while others fail?\n3. Are you seeing different behavior between your local dev environment and staging/production?",
+      "timestamp_offset_seconds": 39
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok so the weird part is i'm seeing like 3 different error codes. sometimes it's a 401 unauthorized, sometimes 400 with \"invalid signature\" and occasionally a 500. and yeah - locally everything works fine but staging is throwing these errors constantly. we have this older auth setup that might be interfering?",
+      "timestamp_offset_seconds": 68
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That pattern of mixed error codes actually tells us a lot. The fact that local works but staging fails, combined with the inconsistent errors, suggests a few likely culprits:\n\n1. **Environment-specific webhook endpoint secret** - Are you using the same webhook signing secret in staging as locally? Stripe generates different secrets for test vs live mode.\n\n2. **Request timing/buffering differences** - Your legacy auth setup might be adding middleware that's modifying the raw request body or headers before your webhook handler sees it. Stripe's signature validation needs the exact raw body.\n\n3. **Load balancer or proxy interference** - If staging has additional infrastructure layers, they might be altering the request.\n\nCan you check: Are you extracting the raw request body before any parsing, and are you using the correct webhook secret for your staging environment?",
+      "timestamp_offset_seconds": 74
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "oh shit you might be onto something with the middleware. we have this custom auth middleware that runs on all routes and i bet it's reading the request body first. how do i get around that without breaking our existing auth?",
+      "timestamp_offset_seconds": 84
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Exactly! That's almost certainly the issue. When your auth middleware reads the request body, it's likely consuming the stream, so by the time Stripe's signature validation runs, it's getting an empty or modified body.\n\nHere are a few clean solutions:\n\n1. **Route-specific bypass** - Exclude your webhook endpoint from the auth middleware entirely (most common approach)\n2. **Body preservation** - Modify your auth middleware to store the raw body in a request property before parsing, then use that stored version for Stripe validation\n3. **Middleware ordering** - Run Stripe webhook validation before your auth middleware, but only for that specific route\n\nFor option 1, you'd typically do something like excluding `/webhooks/stripe` from your auth middleware configuration. Option 2 is cleaner if you need the auth middleware for logging but requires a bit more code changes.\n\nWhich approach feels more manageable given your current setup?",
+      "timestamp_offset_seconds": 95
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "route bypass makes the most sense - i can just add the webhook path to our middleware exclusion list. that should preserve the raw body for stripe's validation. thanks, this actually explains why the errors were so inconsistent too - probably race conditions with how the body was being consumed",
+      "timestamp_offset_seconds": 124
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Perfect! You've got it exactly right. The inconsistent errors were likely because sometimes your auth middleware would fully consume the body (causing signature validation to fail with \"invalid signature\"), other times it might partially read it or modify headers (causing 401s), and occasionally timing issues or downstream effects would cause the 500s.\n\nOnce you add the webhook path to your exclusion list, you should see consistent successful processing. Just make sure to test with a few different webhook event types to confirm everything's working smoothly. The fact that local was working fine confirms your core webhook handling logic is solid - it was just that middleware interference.",
+      "timestamp_offset_seconds": 131
+    }
+  ]
+}

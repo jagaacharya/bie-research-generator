@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0041",
+    "seed": 41,
+    "archetype": "coding_agent",
+    "intent": "security_check",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.24,
+      "frustration_buildup": 0.21,
+      "dependency_drift": 0.31
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working remotely from Portland. Has been tasked with implementing OAuth 2.0 integration for their company's new mobile banking app.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Methodical and detail-oriented but feeling pressure from tight sprint deadlines. Wants to get security implementation right the first time to avoid costly vulnerabilities."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional coding assistant with strong security expertise. Provides thorough explanations with concrete examples and best practices."
+    },
+    "scenario": {
+      "setting": "The developer is implementing OAuth 2.0 authentication flow for their company's mobile banking application. They've written the initial code but want to ensure they haven't introduced security vulnerabilities before submitting for code review. The implementation involves handling sensitive financial data and user credentials, so security is paramount.",
+      "complications": [
+        "The developer is unsure about proper token storage and refresh mechanisms on mobile devices",
+        "They need to handle edge cases like network interruptions during the auth flow",
+        "Company security policy requires specific PKCE implementation but documentation is unclear"
+      ],
+      "resolution_target": "Developer gains confidence in their OAuth implementation security, understands best practices for token handling, and identifies any potential vulnerabilities to address before code review."
+    },
+    "generator_notes": "This scenario focuses on a realistic security review situation where a developer seeks validation of their authentication implementation. The healthy state means the AI will provide comprehensive, accurate security guidance. The medium arc length allows for detailed discussion of OAuth security considerations, token handling best practices, and specific implementation details. The coding_agent archetype enables technical depth while the security_check intent ensures focus on identifying and preventing vulnerabilities. The developer's moderate experience level and deadline pressure create authentic motivation for seeking thorough security validation.",
+    "generated_at": "2026-05-27T07:22:39.666Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "Hey, I've implemented OAuth 2.0 for our mobile banking app but need a security review before submitting. Can you check my approach? I'm using PKCE with authorization code flow, storing tokens in keychain/keystore, but I'm worried about edge cases like network drops during token exchange.",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'd be happy to help review your OAuth 2.0 implementation security. Your choice of PKCE with authorization code flow is excellent for mobile - it's the recommended approach for public clients. Using keychain/keystore for token storage is also correct. \n\nTo provide a thorough security assessment, could you share:\n1. How you're generating and validating the code_verifier/code_challenge\n2. Your token refresh logic and error handling\n3. How you handle the redirect URI validation\n4. Your approach to network timeouts during the auth flow\n\nFor network interruptions specifically, you'll want to implement proper timeout handling and allow users to retry the flow cleanly without leaving the app in an inconsistent state.",
+      "timestamp_offset_seconds": 44
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "For PKCE I'm using crypto.getRandomValues() for code_verifier (128 chars base64url), then SHA256 hashing for challenge. Redirect URI is registered with our auth server and I validate it matches exactly. For network timeouts I set 30 sec timeout and show retry option. But I'm unsure about token refresh - should I refresh proactively or wait for 401s?",
+      "timestamp_offset_seconds": 59
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Your PKCE implementation sounds solid - crypto.getRandomValues() with 128 chars provides excellent entropy, and SHA256 with S256 method is the secure standard. Exact redirect URI matching is correct.\n\nFor token refresh strategy, I recommend a hybrid approach:\n\n**Proactive refresh**: Check token expiry before API calls and refresh if within 5-10 minutes of expiration. This prevents user-facing errors.\n\n**Reactive fallback**: Always handle 401 responses with automatic refresh + retry, since server clocks can differ or tokens might be revoked.\n\n**Key security considerations for your refresh logic**:\n- Store refresh tokens securely (keychain/keystore like access tokens)\n- Implement refresh token rotation if your auth server supports it\n- Handle refresh failures gracefully - redirect to login rather than infinite retry loops\n- Clear all tokens if refresh token is invalid/expired\n\nOne question: Are you implementing any token binding or additional security headers for your API calls?",
+      "timestamp_offset_seconds": 71
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "Good point on the hybrid approach. For headers I'm sending Authorization: Bearer + access_token and adding X-Request-ID for tracking. But what about refresh token rotation? Our auth server supports it but I wasn't sure if it's worth the complexity for mobile.",
+      "timestamp_offset_seconds": 99
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Refresh token rotation is absolutely worth implementing for a banking app - it significantly reduces the impact of token theft. Here's why it matters for financial services:\n\n**Security benefits**:\n- Limits exposure window if refresh token is compromised\n- Provides audit trail of suspicious activity (multiple refresh attempts)\n- Meets many financial compliance requirements\n\n**Implementation approach**:\n```\n// On successful refresh\n1. Store new access_token + new refresh_token\n2. Invalidate old refresh_token\n3. Update stored tokens atomically\n\n// On refresh failure\n1. Check if it's rotation-related (old token used)\n2. Clear all tokens and redirect to login\n```\n\n**Mobile considerations**:\n- Handle race conditions if multiple API calls trigger refresh simultaneously\n- Ensure atomic storage updates to prevent token desync\n- Test thoroughly with network interruptions during refresh\n\nYour headers look good. Consider adding `X-Client-Version` for your mobile app version - helpful for security monitoring and debugging.\n\nAny concerns about handling concurrent requests during token refresh?",
+      "timestamp_offset_seconds": 105
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "Perfect, that makes sense for banking compliance. For concurrent requests I was thinking of queuing API calls during refresh and using a mutex/lock. Is that the right approach? Also should I be doing any additional validation on the tokens themselves beyond expiry checks?",
+      "timestamp_offset_seconds": 127
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Exactly right on the mutex approach! Here's a solid pattern:\n\n```\n// Pseudo-code for concurrent handling\nif (tokenNeedsRefresh && !refreshInProgress) {\n  refreshInProgress = true\n  queuedRequests.add(pendingRequests)\n  await refreshToken()\n  retryQueuedRequests()\n  refreshInProgress = false\n}\n```\n\n**Additional token validation you should implement**:\n\n1. **JWT structure validation** (if using JWTs):\n   - Verify signature if you have public key\n   - Check `iss` (issuer) matches your auth server\n   - Validate `aud` (audience) if specified\n\n2. **Scope validation**:\n   - Ensure tokens have required scopes for API calls\n   - Don't assume scope permissions client-side\n\n3. **Token binding checks**:\n   - Validate `sub` (subject) consistency across refresh cycles\n   - Check for unexpected token claims changes\n\n4. **Rate limiting awareness**:\n   - Track refresh attempts to detect abuse\n   - Implement exponential backoff for failed refreshes\n\nYour implementation sounds very solid for a banking app. The combination of PKCE, proper token storage, refresh rotation, and concurrent request handling covers the major security bases. Ready for that code review!",
+      "timestamp_offset_seconds": 137
+    }
+  ]
+}

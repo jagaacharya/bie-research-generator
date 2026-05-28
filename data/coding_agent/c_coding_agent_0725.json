@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0725",
+    "seed": 725,
+    "archetype": "coding_agent",
+    "intent": "add_tests",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.27,
+      "frustration_buildup": 0.33,
+      "dependency_drift": 0.29
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on a Python microservices architecture for payment processing",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to upcoming sprint deadline, appreciates clear guidance and actionable suggestions"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional coding assistant with expertise in testing frameworks, provides structured guidance with concrete code examples and best practices"
+    },
+    "scenario": {
+      "setting": "The user is working on a payment validation service written in Python using FastAPI. They have a module called `transaction_validator.py` that handles credit card transaction validation logic, including amount limits, merchant verification, and fraud detection rules. The code is functional but currently has no unit tests. The user needs to add comprehensive test coverage before the code review meeting scheduled for tomorrow morning.",
+      "complications": [
+        "The validation logic includes external API calls to a fraud detection service that need to be mocked",
+        "Some validation rules depend on database lookups for merchant status that require test data setup",
+        "The user is unsure about the best testing framework choice between pytest and unittest for this specific use case"
+      ],
+      "resolution_target": "User receives clear guidance on test structure, gets working test examples for their specific validation logic, and understands how to mock external dependencies"
+    },
+    "generator_notes": "This scenario represents a common real-world situation where a developer needs to add tests to existing functional code. The healthy state means the AI will provide comprehensive, actionable guidance that directly addresses the user's needs. The coding_agent archetype allows for technical depth with code examples. The medium arc length (3 turns) allows for: 1) Initial request and context gathering, 2) Detailed guidance with code examples, 3) Follow-up questions and refinement. The complications provide realistic technical challenges that a coding AI should handle well - mocking external services, test data management, and framework selection.",
+    "generated_at": "2026-05-27T07:22:39.671Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help adding unit tests to my transaction_validator.py module. it's a fastapi service that validates credit card transactions - checks amounts, merchant verification, fraud detection etc. currently zero test coverage and i have a code review tomorrow morning. what's the best approach here?",
+      "timestamp_offset_seconds": 11
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you set up comprehensive test coverage for your transaction validator. For FastAPI services, I recommend pytest over unittest - it has better fixture support and cleaner syntax for async testing.\n\nHere's a structured approach:\n\n**1. Test Structure:**\n```python\n# tests/test_transaction_validator.py\nimport pytest\nfrom unittest.mock import Mock, patch\nfrom fastapi.testclient import TestClient\nfrom your_app.transaction_validator import TransactionValidator\n\nclass TestTransactionValidator:\n    @pytest.fixture\n    def validator(self):\n        return TransactionValidator()\n    \n    @pytest.fixture\n    def sample_transaction(self):\n        return {\n            \"amount\": 100.00,\n            \"merchant_id\": \"merch_123\",\n            \"card_number\": \"4111111111111111\",\n            \"currency\": \"USD\"\n        }\n```\n\n**2. Mock External Dependencies:**\n```python\n@patch('your_app.fraud_service.FraudDetectionAPI')\n@patch('your_app.database.get_merchant_status')\ndef test_valid_transaction(self, mock_db, mock_fraud, validator, sample_transaction):\n    # Setup mocks\n    mock_fraud.return_value.check_transaction.return_value = {\"risk_score\": 0.2}\n    mock_db.return_value = {\"status\": \"active\", \"limits\": {\"daily\": 10000}}\n    \n    result = validator.validate_transaction(sample_transaction)\n    assert result.is_valid is True\n    assert result.risk_score == 0.2\n```\n\nWhat specific validation methods do you have in your TransactionValidator class? I can provide more targeted test examples once I know the exact structure.",
+      "timestamp_offset_seconds": 23
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "nice, pytest makes sense. my main methods are validate_amount(), check_merchant_status(), and run_fraud_check(). the fraud check hits an external api and merchant status does a db lookup. also have a master validate_transaction() that calls all three. should i test each method separately or just the master method?",
+      "timestamp_offset_seconds": 40
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Test both - unit tests for individual methods AND integration tests for the master method. This gives you better debugging when things break.\n\n**Individual Method Tests:**\n```python\nclass TestTransactionValidator:\n    def test_validate_amount_success(self, validator):\n        result = validator.validate_amount(100.00, currency=\"USD\")\n        assert result.is_valid is True\n    \n    def test_validate_amount_exceeds_limit(self, validator):\n        result = validator.validate_amount(50000.00, currency=\"USD\")\n        assert result.is_valid is False\n        assert \"amount exceeds limit\" in result.error_message\n    \n    @patch('your_app.database.get_merchant_status')\n    def test_check_merchant_status_active(self, mock_db, validator):\n        mock_db.return_value = {\"status\": \"active\", \"risk_level\": \"low\"}\n        result = validator.check_merchant_status(\"merch_123\")\n        assert result.is_valid is True\n        mock_db.assert_called_once_with(\"merch_123\")\n    \n    @patch('your_app.fraud_service.FraudDetectionAPI')\n    async def test_run_fraud_check_low_risk(self, mock_fraud, validator):\n        mock_fraud.return_value.analyze.return_value = {\"risk_score\": 0.15}\n        result = await validator.run_fraud_check({\"amount\": 100, \"merchant_id\": \"test\"})\n        assert result.risk_score == 0.15\n```\n\n**Master Integration Test:**\n```python\n@patch('your_app.fraud_service.FraudDetectionAPI')\n@patch('your_app.database.get_merchant_status')\nasync def test_validate_transaction_integration(self, mock_db, mock_fraud, validator):\n    # Setup all mocks\n    mock_db.return_value = {\"status\": \"active\", \"daily_limit\": 10000}\n    mock_fraud.return_value.analyze.return_value = {\"risk_score\": 0.25}\n    \n    transaction = {\"amount\": 150.00, \"merchant_id\": \"merch_456\"}\n    result = await validator.validate_transaction(transaction)\n    \n    assert result.is_valid is True\n    assert result.amount_check.is_valid is True\n    assert result.merchant_check.is_valid is True\n    assert result.fraud_check.risk_score == 0.25\n```\n\nThis approach catches both logic errors in individual methods and integration issues. Need help with any specific edge cases or error scenarios?",
+      "timestamp_offset_seconds": 46
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "perfect, this is exactly what i needed. one quick thing - for the fraud api mock, should i mock at the class level or the requests level? the fraud service uses requests.post internally",
+      "timestamp_offset_seconds": 65
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Mock at the service class level, not requests.post. It's more maintainable and tests your actual interface.\n\n**Better approach:**\n```python\n@patch('your_app.fraud_service.FraudDetectionAPI')\ndef test_fraud_check(self, mock_fraud_service, validator):\n    # Mock the service instance and its methods\n    mock_instance = mock_fraud_service.return_value\n    mock_instance.analyze.return_value = {\"risk_score\": 0.3, \"flags\": []}\n    \n    result = validator.run_fraud_check(transaction_data)\n    assert result.risk_score == 0.3\n```\n\n**Avoid this:**\n```python\n@patch('requests.post')  # Too low-level, brittle\ndef test_fraud_check(self, mock_post):\n    mock_post.return_value.json.return_value = {...}\n```\n\nMocking at the service level means:\n- Tests survive if you switch from requests to httpx\n- Cleaner test code focused on business logic\n- Easier to test error scenarios (service timeouts, API errors)\n\nIf you need to test actual HTTP error handling, create separate tests that mock the requests layer specifically. But for your main validation logic tests, stick with service-level mocks.\n\nYou should be all set for tomorrow's review with this structure!",
+      "timestamp_offset_seconds": 75
+    }
+  ]
+}

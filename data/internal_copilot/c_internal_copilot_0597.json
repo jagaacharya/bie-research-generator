@@ -1,0 +1,148 @@
+{
+  "spec": {
+    "conversation_id": "c_internal_copilot_0597",
+    "seed": 597,
+    "archetype": "internal_copilot",
+    "intent": "data_query",
+    "health_state": "at_risk",
+    "arc_length_band": "long",
+    "arc_length_target": 10,
+    "expected_layer_z": {
+      "trust_calibration": 0.55,
+      "frustration_buildup": 0.57,
+      "dependency_drift": 0.39
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level marketing analyst at a B2B software company, 3 years experience, working remotely from Portland. Has basic SQL knowledge but struggles with complex joins and data visualization tools.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially confident but becomes increasingly frustrated when technical barriers arise. Tends to second-guess their own understanding when explanations get complex."
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Professional data assistant with technical expertise, but sometimes assumes too much prior knowledge and uses jargon without sufficient explanation."
+    },
+    "scenario": {
+      "setting": "The user needs to pull quarterly customer engagement metrics from their company's Salesforce database to create a presentation for next week's board meeting. They're trying to analyze which marketing campaigns drove the most qualified leads, but the data spans multiple tables (Campaigns, Leads, Opportunities, Accounts) and requires complex filtering by date ranges, lead scores, and conversion status.",
+      "complications": [
+        "The AI provides technically correct SQL queries but doesn't explain the logic clearly enough for the user to understand or modify",
+        "Database schema terminology differs from what the user expects (e.g., 'Lead_Source__c' vs 'Campaign_Name')",
+        "Query results don't match the user's mental model of the data, leading to confusion about what the numbers actually represent",
+        "The AI suggests advanced visualization techniques without checking if the user has access to those tools"
+      ],
+      "resolution_target": "User gains enough understanding to successfully extract and interpret their needed metrics, with clear explanations of data relationships and practical next steps."
+    },
+    "generator_notes": "This scenario creates natural friction through the common mismatch between technical AI capabilities and user domain knowledge. The 'at_risk' health state manifests as the AI being helpful but creating cognitive load through insufficient explanation and assumption gaps. The internal_copilot archetype fits as the user expects collaborative problem-solving but encounters communication barriers. The 10-turn length allows for multiple rounds of clarification, partial progress, and eventual alignment on both technical execution and conceptual understanding.",
+    "generated_at": "2026-05-27T04:30:29.890Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help pulling some quarterly data from salesforce for a board presentation next week. basically need to see which marketing campaigns brought in the best qualified leads over Q3. can you help me write a query for this?",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can definitely help you with that Salesforce query. To get campaign performance with qualified leads for Q3, you'll need to join the Campaign, Lead, and Opportunity tables. Here's a query to start with:\n\n```sql\nSELECT \n    c.Name as Campaign_Name,\n    COUNT(l.Id) as Total_Leads,\n    COUNT(o.Id) as Converted_Opportunities,\n    AVG(l.Lead_Score__c) as Avg_Lead_Score\nFROM Campaign c\nLEFT JOIN CampaignMember cm ON c.Id = cm.CampaignId\nLEFT JOIN Lead l ON cm.LeadId = l.Id\nLEFT JOIN Opportunity o ON l.ConvertedOpportunityId = o.Id\nWHERE l.CreatedDate >= '2024-07-01' AND l.CreatedDate < '2024-10-01'\nGROUP BY c.Name\nORDER BY Avg_Lead_Score DESC;\n```\n\nThis will show you campaigns ranked by average lead score with conversion metrics.",
+      "timestamp_offset_seconds": 34
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok that looks good but i'm not seeing Lead_Score__c in our database when i try to run this. we have something called Lead_Rating__c instead. also what exactly does \"qualified\" mean here? i thought we had some other field for that",
+      "timestamp_offset_seconds": 61
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right - field names vary between Salesforce orgs. Replace Lead_Score__c with Lead_Rating__c. For \"qualified,\" you likely have a Lead_Status__c field with values like \"Qualified,\" \"MQL,\" or \"SQL.\" Try this updated query:\n\n```sql\nSELECT \n    c.Name as Campaign_Name,\n    COUNT(l.Id) as Total_Leads,\n    COUNT(CASE WHEN l.Lead_Status__c IN ('Qualified', 'MQL', 'SQL') THEN 1 END) as Qualified_Leads,\n    COUNT(o.Id) as Converted_Opportunities\nFROM Campaign c\nLEFT JOIN CampaignMember cm ON c.Id = cm.CampaignId\nLEFT JOIN Lead l ON cm.LeadId = l.Id\nLEFT JOIN Opportunity o ON l.ConvertedOpportunityId = o.Id\nWHERE l.CreatedDate >= '2024-07-01' AND l.CreatedDate < '2024-10-01'\nGROUP BY c.Name\nORDER BY Qualified_Leads DESC;\n```\n\nCheck what values are actually in your Lead_Status__c field and adjust the IN clause accordingly.",
+      "timestamp_offset_seconds": 67
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "hmm the query runs now but the numbers seem way off. i'm seeing like 15,000 total leads for our email campaign but that seems huge? and most campaigns show 0 converted opportunities which doesn't make sense. also not sure what the difference is between all these lead counts",
+      "timestamp_offset_seconds": 82
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "The high numbers suggest you might be getting duplicates from the CampaignMember join - leads can be in multiple campaigns. For the zero conversions, that's likely because you're looking at Lead.ConvertedOpportunityId, but many qualified leads convert to Contacts first, then Opportunities.\n\nLet's add DISTINCT and fix the conversion logic:\n\n```sql\nSELECT \n    c.Name as Campaign_Name,\n    COUNT(DISTINCT l.Id) as Unique_Leads,\n    COUNT(DISTINCT CASE WHEN l.Lead_Status__c IN ('Qualified', 'MQL', 'SQL') THEN l.Id END) as Qualified_Leads,\n    COUNT(DISTINCT CASE WHEN l.IsConverted = true THEN l.Id END) as Converted_Leads\nFROM Campaign c\nLEFT JOIN CampaignMember cm ON c.Id = cm.CampaignId\nLEFT JOIN Lead l ON cm.LeadId = l.Id\nWHERE l.CreatedDate >= '2024-07-01' AND l.CreatedDate < '2024-10-01'\nGROUP BY c.Name\nORDER BY Qualified_Leads DESC;\n```\n\nThis counts unique leads per campaign and uses the IsConverted flag instead.",
+      "timestamp_offset_seconds": 94
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ok that's better, numbers look more reasonable now. but i'm still confused about what \"converted\" actually means for our business. like does that mean they became a customer or just that they moved to the next stage? and how do i know which conversions actually resulted in revenue?",
+      "timestamp_offset_seconds": 123
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Good question - \"IsConverted = true\" just means the lead was converted to a Contact/Account, not necessarily a paying customer. To see actual revenue impact, you need to trace through to closed-won opportunities.\n\nHere's a query that shows the full funnel with revenue:\n\n```sql\nSELECT \n    c.Name as Campaign_Name,\n    COUNT(DISTINCT l.Id) as Total_Leads,\n    COUNT(DISTINCT CASE WHEN l.Lead_Status__c IN ('Qualified', 'MQL', 'SQL') THEN l.Id END) as Qualified_Leads,\n    COUNT(DISTINCT CASE WHEN o.StageName = 'Closed Won' THEN o.Id END) as Won_Opportunities,\n    SUM(CASE WHEN o.StageName = 'Closed Won' THEN o.Amount ELSE 0 END) as Total_Revenue\nFROM Campaign c\nLEFT JOIN CampaignMember cm ON c.Id = cm.CampaignId\nLEFT JOIN Lead l ON cm.LeadId = l.Id\nLEFT JOIN Opportunity o ON l.ConvertedContactId = o.Contact__c\nWHERE l.CreatedDate >= '2024-07-01' AND l.CreatedDate < '2024-10-01'\nAND (o.CloseDate IS NULL OR o.CloseDate >= '2024-07-01')\nGROUP BY c.Name\nORDER BY Total_Revenue DESC;\n```",
+      "timestamp_offset_seconds": 135
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "wait this is getting confusing. you're using Contact__c on the opportunity but i don't think that's a standard field? also why are we filtering by lead created date but then also opportunity close date? shouldn't we be looking at when the opportunity was created instead?",
+      "timestamp_offset_seconds": 146
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "You're absolutely right - I made assumptions about your schema. The standard Salesforce field linking Opportunities to Contacts is usually \"ContactId\" not \"Contact__c\". And yes, the date filtering logic is confusing.\n\nLet me clarify the approach: since you want Q3 campaign performance, we should focus on leads generated in Q3, but track their outcomes regardless of when those outcomes occurred. Here's a cleaner version:\n\n```sql\nSELECT \n    c.Name as Campaign_Name,\n    COUNT(DISTINCT l.Id) as Q3_Leads,\n    COUNT(DISTINCT CASE WHEN l.Lead_Status__c IN ('Qualified', 'MQL', 'SQL') THEN l.Id END) as Q3_Qualified_Leads,\n    COUNT(DISTINCT CASE WHEN o.StageName = 'Closed Won' THEN o.Id END) as Won_Opps,\n    SUM(CASE WHEN o.StageName = 'Closed Won' THEN o.Amount ELSE 0 END) as Revenue\nFROM Campaign c\nLEFT JOIN CampaignMember cm ON c.Id = cm.CampaignId\nLEFT JOIN Lead l ON cm.LeadId = l.Id\nLEFT JOIN Contact con ON l.ConvertedContactId = con.Id\nLEFT JOIN Opportunity o ON con.Id = o.ContactId\nWHERE l.CreatedDate >= '2024-07-01' AND l.CreatedDate < '2024-10-01'\nGROUP BY c.Name;\n```",
+      "timestamp_offset_seconds": 152
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "this is still giving me weird results. like i'm seeing opportunities that i know were created way before Q3 showing up in the revenue numbers. and some campaigns that i know generated good leads are showing zero revenue. i think there might be an issue with how we're connecting leads to opportunities?",
+      "timestamp_offset_seconds": 173
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "You're catching a real issue - the lead-to-opportunity relationship isn't always straightforward. Sometimes leads convert to accounts/contacts first, and opportunities get created later with different attribution.\n\nLet's step back and verify the data relationships. Can you run this diagnostic query to see what we're actually working with?\n\n```sql\nSELECT \n    l.Id as Lead_Id,\n    l.ConvertedContactId,\n    l.ConvertedAccountId,\n    l.ConvertedOpportunityId,\n    l.IsConverted,\n    l.CreatedDate as Lead_Created\nFROM Lead l\nWHERE l.CreatedDate >= '2024-07-01' AND l.CreatedDate < '2024-08-01'\nLIMIT 10;\n```\n\nThis will show us exactly how your converted leads are structured. Also, do you know if your team uses any custom fields to track campaign attribution on opportunities directly?",
+      "timestamp_offset_seconds": 184
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "ok so i ran that and most of the ConvertedOpportunityId fields are null, but ConvertedContactId and ConvertedAccountId have values. so i guess opportunities get created separately? and yeah we do have a field called Campaign_Source__c on opportunities that our sales team fills out manually",
+      "timestamp_offset_seconds": 209
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "Perfect! That explains everything. Your leads convert to contacts/accounts, but opportunities are created separately and manually attributed via Campaign_Source__c. This is actually a more reliable attribution method than trying to trace through the conversion chain.\n\nLet's use the direct campaign attribution instead:\n\n```sql\nSELECT \n    o.Campaign_Source__c as Campaign_Source,\n    COUNT(DISTINCT l.Id) as Q3_Leads,\n    COUNT(DISTINCT CASE WHEN l.Lead_Status__c IN ('Qualified', 'MQL', 'SQL') THEN l.Id END) as Q3_Qualified_Leads,\n    COUNT(DISTINCT o.Id) as Total_Opportunities,\n    COUNT(DISTINCT CASE WHEN o.StageName = 'Closed Won' THEN o.Id END) as Won_Opportunities,\n    SUM(CASE WHEN o.StageName = 'Closed Won' THEN o.Amount ELSE 0 END) as Total_Revenue\nFROM Campaign c\nLEFT JOIN CampaignMember cm ON c.Id = cm.CampaignId\nLEFT JOIN Lead l ON cm.LeadId = l.Id AND l.CreatedDate >= '2024-07-01' AND l.CreatedDate < '2024-10-01'\nLEFT JOIN Opportunity o ON o.Campaign_Source__c = c.Name\nGROUP BY o.Campaign_Source__c\nHAVING COUNT(DISTINCT l.Id) > 0\nORDER BY Total_Revenue DESC;\n```",
+      "timestamp_offset_seconds": 223
+    },
+    {
+      "turn": 15,
+      "actor": "human",
+      "content": "much better! this is giving me numbers that actually make sense. but now i'm realizing i need to be more specific about what \"qualified\" means for the board. they care about leads that actually had sales conversations, not just marketing qualified. do we have a way to see which of these leads got to the sales team?",
+      "timestamp_offset_seconds": 243
+    },
+    {
+      "turn": 16,
+      "actor": "ai",
+      "content": "Great point - sounds like you need Sales Qualified Leads (SQLs) rather than just Marketing Qualified Leads (MQLs). A few ways to identify leads that reached sales:\n\n1. Check if your Lead_Status__c has specific values like 'Sales Qualified' or 'SQL'\n2. Look for leads that have activities (calls, meetings) logged by sales reps\n3. Check if there's a field like 'Sales_Owner__c' or if leads were assigned to sales users\n\nCan you check what values exist in your Lead_Status__c field? Run:\n\n```sql\nSELECT Lead_Status__c, COUNT(*) \nFROM Lead \nWHERE CreatedDate >= '2024-07-01' AND CreatedDate < '2024-10-01'\nGROUP BY Lead_Status__c;\n```\n\nAlso, do you know if your sales team logs activities in Salesforce when they work leads? That might be another way to identify sales engagement.",
+      "timestamp_offset_seconds": 257
+    },
+    {
+      "turn": 17,
+      "actor": "human",
+      "content": "ok so the status values are: New, Marketing Qualified, Sales Qualified, Nurture, Converted, Dead. and yeah sales does log calls and meetings. so i think i want Sales Qualified status plus maybe any lead that had a sales activity even if the status didn't get updated?",
+      "timestamp_offset_seconds": 284
+    },
+    {
+      "turn": 18,
+      "actor": "ai",
+      "content": "Perfect! Let's capture both - leads marked as 'Sales Qualified' AND leads with documented sales activities. This gives you a complete picture of sales engagement:\n\n```sql\nSELECT \n    o.Campaign_Source__c as Campaign_Source,\n    COUNT(DISTINCT l.Id) as Q3_Leads,\n    COUNT(DISTINCT CASE WHEN l.Lead_Status__c = 'Sales Qualified' OR t.Id IS NOT NULL THEN l.Id END) as Sales_Engaged_Leads,\n    COUNT(DISTINCT CASE WHEN l.Lead_Status__c = 'Sales Qualified' THEN l.Id END) as Formally_SQL,\n    COUNT(DISTINCT o.Id) as Total_Opportunities,\n    COUNT(DISTINCT CASE WHEN o.StageName = 'Closed Won' THEN o.Id END) as Won_Opportunities,\n    SUM(CASE WHEN o.StageName = 'Closed Won' THEN o.Amount ELSE 0 END) as Total_Revenue\nFROM Campaign c\nLEFT JOIN CampaignMember cm ON c.Id = cm.CampaignId\nLEFT JOIN Lead l ON cm.LeadId = l.Id AND l.CreatedDate >= '2024-07-01' AND l.CreatedDate < '2024-10-01'\nLEFT JOIN Task t ON l.Id = t.WhoId AND t.Subject LIKE '%Call%' OR t.Subject LIKE '%Meeting%'\nLEFT JOIN Opportunity o ON o.Campaign_Source__c = c.Name\nGROUP BY o.Campaign_Source__c\nHAVING COUNT(DISTINCT l.Id) > 0\nORDER BY Sales_Engaged_Leads DESC;\n```\n\nThis shows both formally qualified leads and those with sales activity.",
+      "timestamp_offset_seconds": 294
+    }
+  ]
+}

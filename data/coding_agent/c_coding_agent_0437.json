@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0437",
+    "seed": 437,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.08,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.2
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level Python developer at a fintech startup, 3 years experience, working on a payment processing microservice under tight deadline pressure",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused but slightly stressed due to production deployment scheduled for tomorrow morning"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Methodical debugging partner who asks clarifying questions and provides step-by-step troubleshooting guidance"
+    },
+    "scenario": {
+      "setting": "The developer is encountering a cryptic AttributeError in their Flask API when processing webhook payloads from Stripe. The error only occurs intermittently in the staging environment but not locally. They've already checked the basic syntax and variable names, but the stack trace points to a line where they're accessing a dictionary key that should definitely exist based on Stripe's documentation.",
+      "complications": [
+        "The error message doesn't clearly indicate which specific attribute is missing",
+        "The issue only manifests with certain types of webhook events, not others",
+        "Local testing with mock payloads works perfectly fine"
+      ],
+      "resolution_target": "Identify that the issue is caused by webhook event variations where some events don't include expected nested fields, and implement proper error handling"
+    },
+    "generator_notes": "This scenario represents a common real-world debugging situation where the error appears straightforward but has a subtle root cause. The developer has done basic troubleshooting but needs systematic debugging guidance to identify the environmental/data variation issue. The AI should guide them through examining actual webhook payloads, adding logging, and implementing defensive programming practices. The 2-turn limit means the AI needs to quickly identify the likely cause and provide actionable next steps rather than extensive back-and-forth diagnosis.",
+    "generated_at": "2026-05-27T07:22:39.669Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "getting a weird AttributeError in my flask api when processing stripe webhooks. error only happens in staging, not locally. stack trace points to line 47 where i'm doing payload['data']['object']['customer'] but that key should definitely exist according to stripe docs. already double checked variable names and syntax. deploy is tomorrow morning and this is blocking me",
+      "timestamp_offset_seconds": 10
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This sounds like a data variation issue between webhook event types. Let's debug systematically:\n\n1. **Log the actual payload structure**: Add logging right before line 47:\n   ```python\n   logger.info(f\"Webhook event type: {payload.get('type')}\")\n   logger.info(f\"Payload keys: {list(payload.get('data', {}).keys())}\")\n   logger.info(f\"Object keys: {list(payload.get('data', {}).get('object', {}).keys())}\")\n   ```\n\n2. **Check which webhook events are failing**: Different Stripe webhook events have different structures. Events like `invoice.payment_failed` vs `customer.subscription.created` may not all include the `customer` field in the same location.\n\n3. **Implement defensive access**: Replace the direct access with:\n   ```python\n   customer_id = payload.get('data', {}).get('object', {}).get('customer')\n   if not customer_id:\n       logger.warning(f\"No customer field in {payload.get('type')} event\")\n       # Handle accordingly\n   ```\n\nCan you check your staging logs to see which specific webhook event types are triggering the error? That'll tell us exactly which events don't have the expected structure.",
+      "timestamp_offset_seconds": 15
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ah that makes sense! checked the logs and it's failing on invoice.payment_succeeded events. added the defensive access and logging - turns out those events have the customer id at payload['data']['object']['lines']['data'][0]['subscription_item']['subscription']['customer'] instead. thanks, that was driving me crazy",
+      "timestamp_offset_seconds": 36
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect! That's exactly the kind of subtle data structure variation that causes these intermittent issues. Invoice events do have a more complex nested structure compared to direct customer events.\n\nFor production robustness, I'd recommend:\n\n1. **Create a helper function** to extract customer ID based on event type:\n   ```python\n   def get_customer_id(payload):\n       event_type = payload.get('type', '')\n       if event_type.startswith('invoice.'):\n           # Handle invoice event structure\n           lines = payload.get('data', {}).get('object', {}).get('lines', {}).get('data', [])\n           if lines:\n               return lines[0].get('subscription_item', {}).get('subscription', {}).get('customer')\n       else:\n           # Standard customer field location\n           return payload.get('data', {}).get('object', {}).get('customer')\n   ```\n\n2. **Add event type validation** at the start of your webhook handler to ensure you're processing expected event types.\n\nThis approach will handle future webhook variations gracefully. Good catch on checking the actual event types in staging - that's exactly the right debugging approach!",
+      "timestamp_offset_seconds": 43
+    }
+  ]
+}

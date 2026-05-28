@@ -1,0 +1,62 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0100",
+    "seed": 100,
+    "archetype": "coding_agent",
+    "intent": "explain_code",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.15,
+      "frustration_buildup": 0.26,
+      "dependency_drift": 0.16
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software developer at a fintech startup, 3 years experience, working remotely from Portland. Comfortable with Python and JavaScript but newer to Go.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to sprint deadline. Generally confident but seeks clarity on unfamiliar code patterns."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, uses concrete examples and breaks down complex concepts step-by-step. Friendly but professional tone."
+    },
+    "scenario": {
+      "setting": "The developer is reviewing a Go codebase for a payment processing microservice that handles cryptocurrency transactions. They've encountered a function that uses Go's context package with channels and goroutines for timeout handling, which is a pattern they haven't seen before. The code is part of a critical path for transaction validation that needs to be understood before they can implement a similar feature.",
+      "complications": [
+        "The code uses advanced Go concurrency patterns (select statements, context cancellation) that aren't immediately familiar",
+        "There are multiple nested goroutines with different timeout behaviors that interact in complex ways"
+      ],
+      "resolution_target": "User gains clear understanding of how the context timeout mechanism works and feels confident to implement similar patterns in their own code."
+    },
+    "generator_notes": "This scenario targets a healthy interaction where the coding agent successfully explains complex Go concurrency patterns. The user has some programming experience but is encountering unfamiliar territory, creating a natural learning opportunity. The fintech/crypto context adds realistic urgency and importance. The medium arc length (2 turns) allows for an initial explanation followed by a clarifying follow-up question. The complications focus on technical complexity rather than interpersonal friction, fitting the healthy state where the bot performs well and the user gets what they need.",
+    "generated_at": "2026-05-27T07:22:39.666Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you help me understand this go code? im working on a payment service and theres this function that uses context with channels and goroutines for timeouts but i havent seen this pattern before. basically it spawns multiple goroutines and each one has different timeout behavior and im not sure how they interact. the select statements are confusing me too",
+      "timestamp_offset_seconds": 11
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'd be happy to help you understand Go's context timeout patterns! This is a common and powerful pattern in Go for handling concurrent operations with timeouts.\n\nHere's how it typically works:\n\n1. **Context with timeout**: `ctx, cancel := context.WithTimeout(parentCtx, 5*time.Second)` creates a context that automatically cancels after 5 seconds\n\n2. **Select statement**: This lets a goroutine wait on multiple channel operations simultaneously:\n```go\nselect {\ncase result := <-workChan:\n    // Work completed normally\ncase <-ctx.Done():\n    // Timeout or cancellation occurred\n}\n```\n\n3. **Multiple goroutines with different timeouts**: Each goroutine can have its own context with different timeout durations. When any context times out, `ctx.Done()` becomes readable, allowing that goroutine to clean up and exit.\n\nThe key insight is that contexts form a hierarchy - if a parent context cancels, all child contexts automatically cancel too. This creates a coordinated shutdown mechanism across your concurrent operations.\n\nCould you share the specific code snippet you're looking at? I can walk through exactly how the goroutines and timeouts interact in your payment service.",
+      "timestamp_offset_seconds": 21
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok that makes more sense now. so if i have like 3 goroutines each with their own timeout context, and one times out, does that automatically cancel the other ones? or do they keep running until their own timeouts hit? in our payment validation we need to make sure all checks either complete or fail fast together",
+      "timestamp_offset_seconds": 37
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Great question! The behavior depends on how you structure the context hierarchy:\n\n**If each goroutine has independent contexts** (created from the same parent):\n```go\nctx1, cancel1 := context.WithTimeout(baseCtx, 2*time.Second)\nctx2, cancel2 := context.WithTimeout(baseCtx, 5*time.Second)\nctx3, cancel3 := context.WithTimeout(baseCtx, 3*time.Second)\n```\nThen no - when ctx1 times out after 2 seconds, ctx2 and ctx3 keep running until their own timeouts.\n\n**For payment validation where you want \"fail fast together\"**, you'll want a shared cancellation mechanism:\n```go\nbaseCtx, cancelAll := context.WithCancel(context.Background())\nctx1, _ := context.WithTimeout(baseCtx, 2*time.Second)\nctx2, _ := context.WithTimeout(baseCtx, 5*time.Second)\nctx3, _ := context.WithTimeout(baseCtx, 3*time.Second)\n\n// In any goroutine that fails/times out:\nif err != nil {\n    cancelAll() // This cancels ALL contexts immediately\n    return err\n}\n```\n\nOr use `context.WithCancel()` and manually call `cancelAll()` when any validation fails. This immediately triggers `ctx.Done()` in all goroutines, so they can clean up and return quickly.\n\nThis pattern is perfect for payment processing where you want atomic behavior - either all validations pass or everything stops immediately when any one fails.",
+      "timestamp_offset_seconds": 44
+    }
+  ]
+}

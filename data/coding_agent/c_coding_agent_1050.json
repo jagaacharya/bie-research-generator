@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1050",
+    "seed": 1050,
+    "archetype": "coding_agent",
+    "intent": "dependency_question",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.48,
+      "frustration_buildup": 0.39,
+      "dependency_drift": 0.38
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software developer at a fintech startup, 3 years experience, working remotely from Portland. Has been using AI coding assistants for about 8 months and initially found them very helpful for boilerplate code.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Growing concern about becoming too dependent on AI tools, mixed with pressure to deliver features quickly. Feels conflicted between efficiency gains and professional growth."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable coding assistant that provides detailed technical explanations but sometimes gives overly comprehensive answers that could enable over-reliance."
+    },
+    "scenario": {
+      "setting": "The developer is working on implementing a complex authentication flow for their company's mobile banking app. They've been relying heavily on AI assistance for recent projects and are starting to question whether this is hindering their ability to solve problems independently. They're facing a specific technical challenge with JWT token validation and refresh logic.",
+      "complications": [
+        "The developer realizes they can't explain the last few AI-generated solutions to their team lead during code review",
+        "They're unsure whether to ask the AI for a complete implementation or try to work through the logic themselves first",
+        "Time pressure from an upcoming sprint deadline is pushing them toward the quick AI solution"
+      ],
+      "resolution_target": "User gains clarity on how to balance AI assistance with independent problem-solving skills, potentially deciding on a middle-ground approach for this specific task."
+    },
+    "generator_notes": "This scenario explores the modern developer's dilemma of AI dependency in a realistic work context. The 'at_risk' health state manifests as the user getting helpful technical information but experiencing friction around their growing concerns about over-reliance. The AI should provide useful coding guidance while the conversation naturally surfaces the user's underlying anxiety about skill development. The medium arc length allows for exploring both the immediate technical need and the broader professional development concerns, with potential for the user to find a balanced approach by the end.",
+    "generated_at": "2026-05-27T07:22:39.674Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help with JWT refresh token logic for our mobile banking app. got a token that expires in 15 mins but the refresh flow is getting messy. should i just ask you to write the whole thing or try to figure it out myself first? kinda in a time crunch here",
+      "timestamp_offset_seconds": 16
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can definitely help with JWT refresh token implementation! Given your time constraints, I can provide a complete solution, but let me also break down the key concepts so you understand the flow.\n\nFor a secure refresh token implementation in mobile banking, you'll need:\n\n1. **Token Storage**: Store access token in memory, refresh token in secure storage (Keychain/Keystore)\n2. **Automatic Refresh**: Intercept 401 responses and attempt refresh before retrying original request\n3. **Race Condition Handling**: Queue concurrent requests during refresh to avoid multiple refresh attempts\n\nWould you like me to provide the complete implementation with error handling, or would you prefer to start with the core refresh logic and build from there? What's your current setup - are you using any specific HTTP client library?",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "honestly just give me the full implementation. using axios for http requests. but like... i feel weird asking for complete code again. last few code reviews my lead asked me to explain some stuff and i couldnt really walk through the logic properly",
+      "timestamp_offset_seconds": 45
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "I understand that concern - it's actually a really good sign that you're aware of it. Here's a complete axios interceptor implementation, but I'll structure it with clear comments explaining each decision:\n\n```javascript\nclass TokenManager {\n  constructor() {\n    this.isRefreshing = false;\n    this.failedQueue = [];\n  }\n\n  // Process queued requests after successful refresh\n  processQueue(error, token = null) {\n    this.failedQueue.forEach(({ resolve, reject }) => {\n      error ? reject(error) : resolve(token);\n    });\n    this.failedQueue = [];\n  }\n\n  async refreshToken() {\n    try {\n      const refreshToken = await SecureStore.getItemAsync('refresh_token');\n      const response = await axios.post('/auth/refresh', { \n        refresh_token: refreshToken \n      });\n      \n      const { access_token, refresh_token: newRefreshToken } = response.data;\n      \n      // Update stored tokens\n      await SecureStore.setItemAsync('refresh_token', newRefreshToken);\n      axios.defaults.headers.common['Authorization'] = `Bearer ${access_token}`;\n      \n      return access_token;\n    } catch (error) {\n      // Clear tokens on refresh failure\n      await SecureStore.deleteItemAsync('refresh_token');\n      throw error;\n    }\n  }\n}\n\nconst tokenManager = new TokenManager();\n\n// Response interceptor for handling 401s\naxios.interceptors.response.use(\n  (response) => response,\n  async (error) => {\n    const originalRequest = error.config;\n    \n    if (error.response?.status === 401 && !originalRequest._retry) {\n      if (tokenManager.isRefreshing) {\n        // Queue this request while refresh is in progress\n        return new Promise((resolve, reject) => {\n          tokenManager.failedQueue.push({ resolve, reject });\n        }).then(token => {\n          originalRequest.headers['Authorization'] = `Bearer ${token}`;\n          return axios(originalRequest);\n        });\n      }\n      \n      originalRequest._retry = true;\n      tokenManager.isRefreshing = true;\n      \n      try {\n        const newToken = await tokenManager.refreshToken();\n        tokenManager.processQueue(null, newToken);\n        \n        originalRequest.headers['Authorization'] = `Bearer ${newToken}`;\n        return axios(originalRequest);\n      } catch (refreshError) {\n        tokenManager.processQueue(refreshError, null);\n        // Redirect to login\n        return Promise.reject(refreshError);\n      } finally {\n        tokenManager.isRefreshing = false;\n      }\n    }\n    \n    return Promise.reject(error);\n  }\n);\n```\n\nThe key insight here is the queue mechanism - it prevents multiple simultaneous refresh attempts when several requests fail at once. Does this approach make sense for your use case?",
+      "timestamp_offset_seconds": 50
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "this is exactly what i needed but now im worried im just copy pasting solutions without actually learning. like i get the general idea but if someone asks me why we need the failedQueue thing i'd probably just say \"to prevent race conditions\" without really understanding it",
+      "timestamp_offset_seconds": 66
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "That's actually a really important realization. Let me break down the failedQueue concept with a concrete scenario:\n\nImagine your app makes 3 API calls simultaneously - checking account balance, recent transactions, and user profile. All 3 hit the server at the same time when your token has just expired.\n\nWithout the queue:\n- Request 1 gets 401, starts refreshing token\n- Request 2 gets 401, starts refreshing token (duplicate!)\n- Request 3 gets 401, starts refreshing token (another duplicate!)\n- Now you have 3 refresh requests racing, potentially invalidating each other\n\nWith the queue:\n- Request 1 gets 401, sets isRefreshing=true, starts refresh\n- Request 2 gets 401, sees isRefreshing=true, adds itself to failedQueue and waits\n- Request 3 gets 401, also adds to queue and waits\n- When refresh completes, processQueue() resolves all waiting requests with the new token\n\nMaybe try implementing just the basic refresh logic yourself first, then add the queue mechanism once you understand why you need it? That way you're building up the complexity rather than getting a complete solution.",
+      "timestamp_offset_seconds": 80
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "yeah that makes way more sense now. think i'll start with basic refresh and add the queue after. thanks for breaking it down like that instead of just giving me more code",
+      "timestamp_offset_seconds": 92
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Exactly! That's a much better approach for actually understanding what you're building. Start with the simple case - just handle the 401, refresh the token, and retry the request. Once that's working and you understand every piece, you'll naturally run into the race condition issue when testing with multiple simultaneous requests.\n\nThen when you implement the queue, you'll know exactly why each line is there because you experienced the problem it solves. Plus, you'll be able to explain it clearly in code review because you built it step by step.\n\nGood luck with the implementation! The fact that you're thinking about this balance between efficiency and learning shows you're on the right track as a developer.",
+      "timestamp_offset_seconds": 104
+    }
+  ]
+}

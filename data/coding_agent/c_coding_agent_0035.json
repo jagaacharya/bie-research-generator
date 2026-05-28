@@ -1,0 +1,112 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0035",
+    "seed": 35,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 6,
+    "expected_layer_z": {
+      "trust_calibration": 0.27,
+      "frustration_buildup": 0.31,
+      "dependency_drift": 0.17
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React-based trading dashboard. Comfortable with JavaScript but newer to advanced React patterns and performance optimization.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Focused and methodical, slightly impatient when stuck on technical problems but appreciates thorough explanations. Values clean, maintainable code."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical mentor with practical experience. Provides clear explanations, asks clarifying questions, and offers multiple approaches when appropriate."
+    },
+    "scenario": {
+      "setting": "The user needs to implement a real-time stock price ticker component for their trading dashboard. The component should display multiple stock symbols with live price updates, color-coded price changes (green for up, red for down), and handle WebSocket connections efficiently. They've tried using basic useState and useEffect but are running into performance issues with frequent re-renders when prices update rapidly.",
+      "complications": [
+        "The component re-renders excessively when any stock price updates, causing UI lag",
+        "WebSocket connection management needs to handle reconnection logic for network interruptions",
+        "The design requires displaying 50+ stock symbols simultaneously with smooth animations",
+        "Memory leaks are occurring from improper cleanup of event listeners"
+      ],
+      "resolution_target": "A performant React component using useMemo, useCallback, and proper WebSocket lifecycle management that efficiently handles real-time updates for multiple stocks."
+    },
+    "generator_notes": "This scenario creates a realistic coding challenge that allows for a natural 6-turn conversation flow. The user starts with a specific problem (performance issues), the AI can ask clarifying questions about their current implementation, suggest incremental improvements, provide code examples, and help debug specific issues. The fintech context provides concrete business requirements while the technical complexity justifies the longer conversation length. The 'healthy' state means the AI will successfully guide them to a working solution with good explanations at each step.",
+    "generated_at": "2026-05-27T07:22:39.666Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need help with a real-time stock ticker component in react. i'm getting major performance issues when prices update - the whole dashboard basically freezes up when we have like 50+ symbols updating every second. using basic useState/useEffect but clearly doing something wrong",
+      "timestamp_offset_seconds": 11
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "That's a common performance bottleneck with high-frequency updates. When you say \"the whole dashboard freezes,\" are you seeing this happen every time any single stock price updates, or only when multiple symbols update simultaneously? Also, can you share how you're currently structuring your state - are you storing all 50+ stocks in a single state object or individual states per symbol?",
+      "timestamp_offset_seconds": 20
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "right now i have one big state object with all stocks like `const [stocks, setStocks] = useState({})` and every websocket message calls `setStocks(prev => ({...prev, [symbol]: newData}))`. so yeah every single price update re-renders the entire component tree. i tried memo but didn't help much",
+      "timestamp_offset_seconds": 40
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Ah, that's the culprit. You're spreading the entire stocks object on every update, which React sees as a completely new reference, invalidating all memoization. Here's a better approach:\n\n1. **Use useReducer instead of useState** for the stocks state - it's more efficient for frequent updates\n2. **Split into individual stock components** that only re-render when their specific stock changes\n3. **Use React.memo with a custom comparison function**\n\nHere's the basic structure:\n\n```jsx\nconst stocksReducer = (state, action) => {\n  switch (action.type) {\n    case 'UPDATE_STOCK':\n      return { ...state, [action.symbol]: action.data };\n    default:\n      return state;\n  }\n};\n\nconst StockItem = React.memo(({ symbol, data }) => {\n  // Only re-renders when this specific stock's data changes\n  return (\n    <div className={`stock-item ${data.change >= 0 ? 'positive' : 'negative'}`}>\n      {symbol}: ${data.price}\n    </div>\n  );\n}, (prevProps, nextProps) => {\n  return prevProps.data === nextProps.data;\n});\n```\n\nAre you currently managing the WebSocket connection in the same component, or do you have it separated?",
+      "timestamp_offset_seconds": 46
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "websocket is in the same component with useEffect. but i'm also getting memory leaks i think - the connection doesn't always clean up properly when switching between pages. and sometimes it tries to reconnect multiple times when network drops",
+      "timestamp_offset_seconds": 58
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Those are classic WebSocket lifecycle issues. You need proper connection management with cleanup and reconnection logic. Here's a robust pattern using a custom hook:\n\n```jsx\nconst useStockWebSocket = (symbols, onStockUpdate) => {\n  const wsRef = useRef(null);\n  const reconnectTimeoutRef = useRef(null);\n  const [connectionStatus, setConnectionStatus] = useState('disconnected');\n\n  const connect = useCallback(() => {\n    if (wsRef.current?.readyState === WebSocket.OPEN) return;\n    \n    wsRef.current = new WebSocket('wss://your-stock-feed-url');\n    \n    wsRef.current.onopen = () => {\n      setConnectionStatus('connected');\n      // Subscribe to symbols\n      wsRef.current.send(JSON.stringify({ type: 'subscribe', symbols }));\n    };\n    \n    wsRef.current.onmessage = (event) => {\n      const data = JSON.parse(event.data);\n      onStockUpdate(data.symbol, data);\n    };\n    \n    wsRef.current.onclose = () => {\n      setConnectionStatus('disconnected');\n      // Auto-reconnect after 3 seconds\n      reconnectTimeoutRef.current = setTimeout(connect, 3000);\n    };\n    \n    wsRef.current.onerror = () => {\n      setConnectionStatus('error');\n    };\n  }, [symbols, onStockUpdate]);\n\n  useEffect(() => {\n    connect();\n    \n    return () => {\n      // Critical cleanup\n      if (reconnectTimeoutRef.current) {\n        clearTimeout(reconnectTimeoutRef.current);\n      }\n      if (wsRef.current) {\n        wsRef.current.close();\n        wsRef.current = null;\n      }\n    };\n  }, [connect]);\n\n  return connectionStatus;\n};\n```\n\nThen in your main component, you'd use it like:\n\n```jsx\nconst dispatch = useCallback((symbol, data) => {\n  dispatchStocks({ type: 'UPDATE_STOCK', symbol, data });\n}, []);\n\nconst connectionStatus = useStockWebSocket(symbolsList, dispatch);\n```\n\nThis prevents multiple connections and ensures proper cleanup. How are you currently handling the color animations for price changes?",
+      "timestamp_offset_seconds": 69
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "animations are just css transitions but they're janky when lots of updates happen. also been wondering about the 50+ symbols thing - should i be virtualizing the list or is that overkill? the ui requirements are pretty strict about smooth animations",
+      "timestamp_offset_seconds": 90
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "For 50+ symbols with strict animation requirements, virtualization might actually hurt more than help since you need all items visible and animating. Instead, focus on these optimizations:\n\n**For smooth animations, use CSS transforms instead of transitions on layout properties:**\n\n```css\n.stock-item {\n  will-change: transform; /* Promotes to GPU layer */\n  transition: transform 0.3s ease-out;\n}\n\n.stock-item.price-up {\n  transform: scale(1.05);\n  color: #00c851;\n}\n\n.stock-item.price-down {\n  transform: scale(0.95);\n  color: #ff4444;\n}\n```\n\n**Batch your updates to avoid animation conflicts:**\n\n```jsx\nconst StockItem = React.memo(({ symbol, data }) => {\n  const [animationClass, setAnimationClass] = useState('');\n  const prevPriceRef = useRef(data.price);\n  \n  useEffect(() => {\n    if (prevPriceRef.current !== data.price) {\n      const direction = data.price > prevPriceRef.current ? 'up' : 'down';\n      setAnimationClass(`price-${direction}`);\n      \n      // Clear animation class after transition\n      const timer = setTimeout(() => setAnimationClass(''), 300);\n      prevPriceRef.current = data.price;\n      \n      return () => clearTimeout(timer);\n    }\n  }, [data.price]);\n  \n  return (\n    <div className={`stock-item ${animationClass}`}>\n      <span className=\"symbol\">{symbol}</span>\n      <span className=\"price\">${data.price.toFixed(2)}</span>\n      <span className=\"change\">{data.change >= 0 ? '+' : ''}{data.change.toFixed(2)}</span>\n    </div>\n  );\n});\n```\n\n**For the WebSocket updates, consider throttling rapid updates:**\n\n```jsx\nconst useThrottledStockUpdates = () => {\n  const updateQueueRef = useRef(new Map());\n  const [stocks, dispatchStocks] = useReducer(stocksReducer, {});\n  \n  const flushUpdates = useCallback(() => {\n    const updates = Array.from(updateQueueRef.current.entries());\n    updateQueueRef.current.clear();\n    \n    updates.forEach(([symbol, data]) => {\n      dispatchStocks({ type: 'UPDATE_STOCK', symbol, data });\n    });\n  }, []);\n  \n  useEffect(() => {\n    const interval = setInterval(flushUpdates, 100); // Batch every 100ms\n    return () => clearInterval(interval);\n  }, [flushUpdates]);\n  \n  const queueUpdate = useCallback((symbol, data) => {\n    updateQueueRef.current.set(symbol, data);\n  }, []);\n  \n  return [stocks, queueUpdate];\n};\n```\n\nThis gives you smooth animations while preventing the UI from choking on rapid updates. Are you seeing any specific animation glitches, or is it more general jankiness?",
+      "timestamp_offset_seconds": 105
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "this is really helpful! the throttling approach makes sense. one thing though - in the stocksReducer you showed earlier, won't `{ ...state, [action.symbol]: action.data }` still cause the same re-render issue since we're spreading the whole state object? or does useReducer handle that differently than useState?",
+      "timestamp_offset_seconds": 129
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Great catch! You're absolutely right - useReducer doesn't magically solve the reference equality issue. The spread operation still creates a new object reference, which can trigger re-renders in child components that depend on the entire stocks object.\n\nThe key difference is in how you consume the state. With the individual `StockItem` components using React.memo, each component only cares about its specific stock data:\n\n```jsx\n// This is the critical part - pass individual stock data, not the whole state\nconst StockTicker = () => {\n  const [stocks, dispatchStocks] = useReducer(stocksReducer, {});\n  \n  return (\n    <div className=\"stock-ticker\">\n      {Object.entries(stocks).map(([symbol, data]) => (\n        <StockItem \n          key={symbol} \n          symbol={symbol} \n          data={data}  // Only this specific stock's data\n        />\n      ))}\n    </div>\n  );\n};\n\n// React.memo compares prevProps.data === nextProps.data\n// If AAPL's data hasn't changed, AAPL's component won't re-render\n// even though the stocks object reference changed\nconst StockItem = React.memo(({ symbol, data }) => {\n  // Component implementation\n}, (prevProps, nextProps) => {\n  return prevProps.data === nextProps.data; // Shallow comparison of just this stock's data\n});\n```\n\nBut you could take it further with a more sophisticated state structure that avoids the spread entirely:\n\n```jsx\nconst stocksReducer = (state, action) => {\n  switch (action.type) {\n    case 'UPDATE_STOCK':\n      // Create new Map to maintain immutability but avoid spreading large objects\n      const newState = new Map(state);\n      newState.set(action.symbol, action.data);\n      return newState;\n    default:\n      return state;\n  }\n};\n\n// Initialize with Map instead of object\nconst [stocks, dispatchStocks] = useReducer(stocksReducer, new Map());\n```\n\nThe React.memo with custom comparison is doing the heavy lifting here - each stock component only re-renders when its own data reference changes, not when the parent state object changes.",
+      "timestamp_offset_seconds": 137
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "ah ok that makes sense. the memo comparison is the key part. i think i have enough to get started refactoring this. just to confirm - with the throttled updates + individual memoized components + proper websocket cleanup, this should handle the 50+ symbols smoothly? our users are pretty sensitive to any lag in the price updates",
+      "timestamp_offset_seconds": 150
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Yes, that combination should give you smooth performance for 50+ symbols. Here's what each piece solves:\n\n- **Throttled updates (100ms batching)**: Prevents UI thrashing from rapid-fire WebSocket messages\n- **Individual memoized components**: Only re-renders the specific stocks that actually changed\n- **Proper WebSocket cleanup**: Eliminates memory leaks and connection issues\n- **CSS transforms for animations**: Uses GPU acceleration for smooth visual feedback\n\nFor fintech users who need real-time accuracy, 100ms batching is a good sweet spot - it's imperceptible to users but dramatically reduces render load. If you find 100ms too laggy, you can drop it to 50ms, but I'd start with 100ms.\n\nOne final tip: add a performance monitoring hook during development to track render counts:\n\n```jsx\nconst useRenderCount = (componentName) => {\n  const renderCount = useRef(0);\n  renderCount.current++;\n  console.log(`${componentName} rendered ${renderCount.current} times`);\n};\n```\n\nDrop this into your `StockItem` components temporarily to verify the memoization is working. You should see render counts only increment for stocks that actually receive updates.\n\nWith this architecture, you should be able to handle even more than 50 symbols if needed. The key was breaking that single state update bottleneck.",
+      "timestamp_offset_seconds": 162
+    }
+  ]
+}

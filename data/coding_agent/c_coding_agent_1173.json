@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1173",
+    "seed": 1173,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.12,
+      "frustration_buildup": 0.22,
+      "dependency_drift": 0.07
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React-based trading dashboard feature",
+      "prior_attempts": 2,
+      "emotional_baseline": "Focused and collaborative, enjoys iterative problem-solving but gets impatient with overly verbose explanations"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Direct and practical coding partner, provides concise explanations with working code examples, asks clarifying questions when needed"
+    },
+    "scenario": {
+      "setting": "Developer is implementing a real-time stock price chart component using React and Chart.js. They need to add interactive features like tooltips showing trading volume and price change percentages. The component needs to handle WebSocket data updates efficiently without causing performance issues. Previous attempts resulted in memory leaks and choppy animations.",
+      "complications": [
+        "WebSocket connection occasionally drops and needs graceful reconnection",
+        "Chart performance degrades with large datasets (1000+ data points)",
+        "Tooltip positioning breaks when chart is resized or scrolled"
+      ],
+      "resolution_target": "Working chart component with smooth real-time updates, proper memory management, and reliable interactive tooltips"
+    },
+    "generator_notes": "This scenario focuses on iterative code development with a coding agent. The human has moderate experience and specific technical challenges that require back-and-forth refinement. The healthy state means the AI will provide effective guidance and working solutions. The medium arc length allows for initial implementation, testing feedback, and iterative improvements. Complications are realistic technical issues that developers commonly face with real-time data visualization. The pair programming dynamic should feel natural with the AI suggesting code improvements and the human providing context about their specific requirements.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help with a react chart component. im using chart.js for real-time stock prices but getting memory leaks when websocket updates come in. tried a few approaches but charts getting choppy after ~5 mins of data",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Memory leaks with real-time Chart.js updates are usually from not properly cleaning up chart instances or accumulating data. Are you updating the entire dataset on each WebSocket message, or just appending new points? Also, how are you currently handling the chart updates - directly mutating the data or recreating the chart?",
+      "timestamp_offset_seconds": 40
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "currently doing this:\n\n```jsx\nuseEffect(() => {\n  ws.onmessage = (event) => {\n    const newPrice = JSON.parse(event.data);\n    setChartData(prev => [...prev, newPrice]);\n  };\n}, []);\n```\n\nand yeah the dataset just keeps growing. also need tooltips to show volume + percentage change but those break when i resize the window",
+      "timestamp_offset_seconds": 58
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Got it - you're accumulating unlimited data points and likely not cleaning up WebSocket listeners. Here's a better approach:\n\n```jsx\nconst MAX_POINTS = 200; // Keep last 200 data points\n\nuseEffect(() => {\n  const handleMessage = (event) => {\n    const newPrice = JSON.parse(event.data);\n    setChartData(prev => {\n      const updated = [...prev, newPrice];\n      return updated.length > MAX_POINTS ? updated.slice(-MAX_POINTS) : updated;\n    });\n  };\n  \n  ws.addEventListener('message', handleMessage);\n  return () => ws.removeEventListener('message', handleMessage);\n}, []);\n```\n\nFor the tooltip issue, what's your current tooltip configuration? Are you using Chart.js built-in tooltips or custom ones?",
+      "timestamp_offset_seconds": 64
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "that makes sense for the data limit. using built-in tooltips but they're pretty basic:\n\n```jsx\ntooltips: {\n  mode: 'index',\n  intersect: false,\n}\n```\n\nneed to show volume and calc percentage change from previous point. also when i scroll the page or resize browser the tooltips appear in wrong positions",
+      "timestamp_offset_seconds": 94
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "The positioning issue happens because Chart.js doesn't automatically recalculate tooltip positions on container changes. Here's a solution with custom tooltips that show volume and percentage:\n\n```jsx\nconst chartOptions = {\n  plugins: {\n    tooltip: {\n      mode: 'index',\n      intersect: false,\n      callbacks: {\n        title: (context) => {\n          const point = context[0];\n          return new Date(point.parsed.x).toLocaleTimeString();\n        },\n        label: (context) => {\n          const current = context.parsed.y;\n          const prev = context.dataset.data[context.dataIndex - 1]?.y;\n          const volume = context.raw.volume || 0;\n          const change = prev ? (((current - prev) / prev) * 100).toFixed(2) : '0.00';\n          \n          return [\n            `Price: $${current.toFixed(2)}`,\n            `Change: ${change}%`,\n            `Volume: ${volume.toLocaleString()}`\n          ];\n        }\n      }\n    }\n  },\n  maintainAspectRatio: false,\n  responsive: true\n};\n\n// Add resize listener to force chart update\nuseEffect(() => {\n  const handleResize = () => {\n    if (chartRef.current) {\n      chartRef.current.resize();\n    }\n  };\n  \n  window.addEventListener('resize', handleResize);\n  return () => window.removeEventListener('resize', handleResize);\n}, []);\n```\n\nMake sure your data includes volume: `{x: timestamp, y: price, volume: volumeValue}`",
+      "timestamp_offset_seconds": 109
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "perfect! that tooltip callback works great. one more issue - websocket connection drops sometimes and chart just stops updating. need to handle reconnection but without duplicating data or causing jumps in the chart",
+      "timestamp_offset_seconds": 130
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Here's a robust WebSocket reconnection handler that prevents data duplication:\n\n```jsx\nconst useWebSocketChart = (url) => {\n  const [chartData, setChartData] = useState([]);\n  const [connectionStatus, setConnectionStatus] = useState('connecting');\n  const wsRef = useRef(null);\n  const reconnectTimeoutRef = useRef(null);\n  const lastTimestampRef = useRef(null);\n\n  const connect = useCallback(() => {\n    wsRef.current = new WebSocket(url);\n    \n    wsRef.current.onopen = () => {\n      setConnectionStatus('connected');\n      // Request data from last known timestamp to avoid gaps\n      if (lastTimestampRef.current) {\n        wsRef.current.send(JSON.stringify({ \n          type: 'subscribe',\n          from: lastTimestampRef.current \n        }));\n      }\n    };\n    \n    wsRef.current.onmessage = (event) => {\n      const newPrice = JSON.parse(event.data);\n      const timestamp = newPrice.timestamp;\n      \n      // Prevent duplicates by checking timestamp\n      if (!lastTimestampRef.current || timestamp > lastTimestampRef.current) {\n        lastTimestampRef.current = timestamp;\n        setChartData(prev => {\n          const updated = [...prev, newPrice];\n          return updated.length > MAX_POINTS ? updated.slice(-MAX_POINTS) : updated;\n        });\n      }\n    };\n    \n    wsRef.current.onclose = () => {\n      setConnectionStatus('reconnecting');\n      reconnectTimeoutRef.current = setTimeout(connect, 3000);\n    };\n  }, [url]);\n  \n  useEffect(() => {\n    connect();\n    return () => {\n      if (wsRef.current) wsRef.current.close();\n      if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);\n    };\n  }, [connect]);\n  \n  return { chartData, connectionStatus };\n};\n```\n\nThis tracks the last timestamp to prevent duplicates and shows connection status. Your backend should support the `from` parameter to send data from a specific timestamp.",
+      "timestamp_offset_seconds": 142
+    }
+  ]
+}

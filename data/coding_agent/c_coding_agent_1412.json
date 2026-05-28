@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1412",
+    "seed": 1412,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.52,
+      "frustration_buildup": 0.44,
+      "dependency_drift": 0.43
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level Python developer at a fintech startup, working on a data pipeline for transaction processing, has 3 years experience but new to async programming patterns",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately stressed due to approaching deadline, feeling slightly overwhelmed by async/await syntax but determined to solve the issue independently"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, provides detailed explanations but sometimes assumes more background knowledge than the user has, occasionally verbose in responses"
+    },
+    "scenario": {
+      "setting": "User is debugging a Python asyncio application that processes financial transactions. The code is throwing an 'asyncio.exceptions.InvalidStateError: Operation on a future that is not done' when trying to handle multiple concurrent API calls to a payment processor. The error occurs intermittently in production but consistently in their local testing environment when processing batches of 50+ transactions.",
+      "complications": [
+        "The error traceback points to a line where they're trying to access the result of a future before it's completed",
+        "User has tried adding await keywords in several places but this created new syntax errors",
+        "The payment processor API has rate limiting that may be contributing to timing issues"
+      ],
+      "resolution_target": "User understands the root cause of the InvalidStateError and implements a working solution using proper async/await patterns with appropriate error handling"
+    },
+    "generator_notes": "This scenario creates an at_risk health state through the AI providing technically correct but overly complex explanations that assume more async programming knowledge than the user possesses. The user will get helpful information but may feel overwhelmed by the depth of technical detail. The medium arc length allows for an initial problem description, followed by a clarifying question or request for simpler explanation. The coding_agent archetype fits well with detailed technical debugging assistance, while the debug_error intent creates a concrete problem-solving context that can demonstrate both helpful and potentially frustrating interaction patterns.",
+    "generated_at": "2026-05-27T07:22:39.676Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey getting this weird asyncio error when processing payment batches. keeps throwing 'InvalidStateError: Operation on a future that is not done' but only happens with 50+ transactions. works fine for smaller batches. the traceback points to line 47 where i'm trying to get future.result() but i thought i was awaiting it properly?",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This InvalidStateError typically occurs when you're attempting to access the result of a Future object before the asynchronous operation has completed. The fact that it works with smaller batches but fails with 50+ transactions suggests a concurrency management issue combined with potential race conditions.\n\nThe most common causes are:\n1. Calling `future.result()` without ensuring the future is done\n2. Improperly structured async context managers or task groups\n3. Exception handling that masks underlying timing issues\n4. Rate limiting from your payment processor causing some futures to timeout or fail\n\nTo properly diagnose this, I need to see your async task creation and management code around line 47. Are you using `asyncio.gather()`, `asyncio.as_completed()`, or manual task creation with `asyncio.create_task()`? Also, how are you handling the rate limiting from your payment processor - are you implementing any semaphore-based throttling or exponential backoff?",
+      "timestamp_offset_seconds": 39
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok so i'm using asyncio.gather() to run all the payment calls at once. here's the relevant part:\n\n```python\ntasks = [process_payment(txn) for txn in batch]\nresults = await asyncio.gather(*tasks, return_exceptions=True)\nfor i, result in enumerate(results):\n    if not result.done():  # line 47\n        final_result = result.result()\n```\n\nwait that looks wrong now that i type it out... the result from gather should already be the actual result right? not a future?",
+      "timestamp_offset_seconds": 52
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Exactly! You've spotted the issue. When you use `await asyncio.gather(*tasks, return_exceptions=True)`, the `results` list contains the actual return values from your coroutines, not Future objects. So calling `.done()` and `.result()` on them will fail because they're just regular values or exceptions.\n\nYour code should simply be:\n```python\ntasks = [process_payment(txn) for txn in batch]\nresults = await asyncio.gather(*tasks, return_exceptions=True)\nfor i, result in enumerate(results):\n    if isinstance(result, Exception):\n        # handle the exception\n        print(f\"Transaction {i} failed: {result}\")\n    else:\n        # process the successful result\n        final_result = result\n```\n\nThe `return_exceptions=True` parameter means exceptions are returned as values in the results list rather than being raised, which is why you need the `isinstance(result, Exception)` check instead of `.done()`.",
+      "timestamp_offset_seconds": 60
+    }
+  ]
+}

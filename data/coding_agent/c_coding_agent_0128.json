@@ -1,0 +1,136 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0128",
+    "seed": 128,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 10,
+    "expected_layer_z": {
+      "trust_calibration": 0.16,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Senior software engineer at a fintech startup, 8 years experience with Python/Django, recently promoted to tech lead role, working remotely from Portland",
+      "prior_attempts": 2,
+      "emotional_baseline": "Methodical and detail-oriented, slightly perfectionist tendencies, appreciates thorough explanations and step-by-step guidance"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with practical experience, provides concrete examples and considers real-world constraints like testing and deployment"
+    },
+    "scenario": {
+      "setting": "The user needs to migrate their team's legacy Django REST API from function-based views to class-based views (CBVs) with Django REST Framework serializers. The current codebase has about 15 endpoints handling user authentication, transaction processing, and financial reporting. The migration needs to maintain backward compatibility while improving code maintainability and adding proper API versioning. The user has already attempted this migration twice but ran into issues with complex nested serializations for transaction data and custom authentication middleware integration.",
+      "complications": [
+        "Custom authentication middleware that validates JWT tokens needs to work seamlessly with DRF's authentication classes",
+        "Complex nested transaction data with foreign key relationships requires careful serializer design to avoid N+1 queries",
+        "Existing API clients expect specific response formats that must be preserved during migration",
+        "Team has mixed experience levels with DRF, so the migration approach needs to be teachable to junior developers"
+      ],
+      "resolution_target": "Complete migration strategy with working code examples, testing approach, and rollback plan that the user can implement incrementally"
+    },
+    "generator_notes": "This scenario leverages the coding_agent archetype with a migrate_pattern intent in a healthy state over a long arc. The user is experienced but facing a complex architectural challenge that requires sustained engagement. The 10-turn target allows for deep technical discussion covering migration strategy, code examples, testing approaches, and addressing specific complications. The healthy state means the AI will provide comprehensive, actionable guidance that successfully addresses the user's needs. The prior attempts (2) add realistic context for why this is challenging and allows the AI to build on previous learnings. The complications are technical but realistic - authentication integration, performance concerns, backward compatibility, and team knowledge transfer are common real-world constraints in API migrations.",
+    "generated_at": "2026-05-27T07:22:39.666Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need some help with a django rest framework migration. we've got about 15 endpoints using function-based views and need to move to CBVs with proper serializers. tried this twice already but keep hitting walls with our custom JWT auth middleware and some gnarly nested transaction serializations. any thoughts on the best approach?",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can definitely help with that migration. Given you've hit issues twice, let's approach this systematically. First, let me understand your current setup better:\n\n1. What's your current JWT middleware doing specifically? Is it just token validation or does it also handle user context setup?\n2. Can you describe the transaction data structure that's causing serialization headaches?\n3. Are you looking to maintain 100% backward compatibility during the transition?\n\nFor a 15-endpoint migration, I'd recommend an incremental approach rather than big-bang. We can start with simpler endpoints to establish patterns, then tackle the complex nested serializations once we have the auth integration working smoothly.",
+      "timestamp_offset_seconds": 34
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "the JWT middleware validates tokens and sets request.user plus some custom attributes like request.org_id and request.permissions_cache. for the transaction data - we have Transaction -> LineItem -> Product relationships, and clients expect the full nested response with product details included. we need backward compatibility since we have mobile apps that can't update immediately.\n\nwhat's the cleanest way to make DRF auth classes play nice with our existing middleware?",
+      "timestamp_offset_seconds": 60
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect, that gives me a clear picture. For the auth integration, you have a couple of clean options:\n\n**Option 1: Custom DRF Authentication Class (Recommended)**\n```python\nfrom rest_framework.authentication import BaseAuthentication\nfrom rest_framework.exceptions import AuthenticationFailed\n\nclass JWTAuthentication(BaseAuthentication):\n    def authenticate(self, request):\n        # Let your existing middleware handle the heavy lifting\n        if hasattr(request, 'user') and request.user.is_authenticated:\n            return (request.user, None)\n        return None\n    \n    def authenticate_header(self, request):\n        return 'Bearer'\n```\n\nThis way your middleware continues to work exactly as before, and DRF just recognizes the already-authenticated user.\n\n**Option 2: Wrap Your Middleware Logic**\n```python\nclass JWTAuthentication(BaseAuthentication):\n    def authenticate(self, request):\n        # Extract your existing middleware logic here\n        token = self.get_token_from_request(request)\n        if not token:\n            return None\n        \n        user, org_id, permissions = self.validate_token(token)\n        request.org_id = org_id\n        request.permissions_cache = permissions\n        return (user, token)\n```\n\nI'd go with Option 1 initially - less risky and lets you migrate incrementally. For your Transaction serialization, are you currently doing the nested queries in the view logic or using select_related/prefetch_related?",
+      "timestamp_offset_seconds": 71
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "option 1 looks good - less disruption. for the transaction queries, we're doing select_related on transaction -> line_item and prefetch_related for products, but still seeing some N+1 issues when clients request large date ranges. the current response format looks like:\n\n```json\n{\n  \"transaction_id\": 123,\n  \"amount\": \"45.67\",\n  \"line_items\": [\n    {\n      \"line_id\": 456,\n      \"quantity\": 2,\n      \"product\": {\n        \"product_id\": 789,\n        \"name\": \"Widget A\",\n        \"category\": \"electronics\"\n      }\n    }\n  ]\n}\n```\n\nhow should i structure the serializers to maintain this format and optimize the queries?",
+      "timestamp_offset_seconds": 88
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "For that nested structure with optimal queries, here's how I'd set up the serializers:\n\n```python\nclass ProductSerializer(serializers.ModelSerializer):\n    class Meta:\n        model = Product\n        fields = ['product_id', 'name', 'category']\n\nclass LineItemSerializer(serializers.ModelSerializer):\n    product = ProductSerializer(read_only=True)\n    \n    class Meta:\n        model = LineItem\n        fields = ['line_id', 'quantity', 'product']\n\nclass TransactionSerializer(serializers.ModelSerializer):\n    line_items = LineItemSerializer(many=True, read_only=True)\n    \n    class Meta:\n        model = Transaction\n        fields = ['transaction_id', 'amount', 'line_items']\n```\n\nThen in your ViewSet, optimize the queryset:\n\n```python\nclass TransactionViewSet(viewsets.ModelViewSet):\n    serializer_class = TransactionSerializer\n    \n    def get_queryset(self):\n        return Transaction.objects.select_related().prefetch_related(\n            'line_items__product'\n        ).filter(org_id=self.request.org_id)\n```\n\nThe key is `prefetch_related('line_items__product')` - this does a single additional query to grab all products for all line items in the result set. Much more efficient than your current setup.\n\nFor large date ranges, you might also want to add pagination. Are you currently paginating those large responses?",
+      "timestamp_offset_seconds": 94
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "no pagination currently - clients just pass start_date and end_date params. that's probably contributing to the performance issues. should i add pagination as part of this migration or keep it separate?\n\nalso, what's the best way to handle the incremental rollout? i'm thinking we could use url versioning like /api/v1/ vs /api/v2/ but not sure if that's overkill for this",
+      "timestamp_offset_seconds": 113
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "I'd definitely add pagination as part of this migration - it's a perfect time to fix that performance issue. DRF makes it straightforward:\n\n```python\n# settings.py\nREST_FRAMEWORK = {\n    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',\n    'PAGE_SIZE': 50  # adjust based on your typical response sizes\n}\n\n# Or custom pagination for backward compatibility\nclass TransactionPagination(PageNumberPagination):\n    page_size = 50\n    page_size_query_param = 'page_size'\n    max_page_size = 200\n```\n\nFor the incremental rollout, URL versioning might be overkill here since you're not changing the API contract - just the implementation. Instead, I'd suggest:\n\n**Feature Flag Approach:**\n```python\n# views.py\ndef transaction_list(request):\n    if getattr(settings, 'USE_DRF_TRANSACTIONS', False):\n        # New DRF CBV logic\n        return TransactionViewSet.as_view({'get': 'list'})(request)\n    else:\n        # Existing FBV logic\n        return old_transaction_list(request)\n```\n\nThis lets you:\n1. Test in staging with the flag on\n2. Roll out to production gradually (maybe start with internal tools)\n3. Quick rollback if issues arise\n4. No URL changes for clients\n\nWhich endpoints are you thinking of migrating first? I'd recommend starting with simpler ones that don't have the nested serialization complexity.",
+      "timestamp_offset_seconds": 122
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "feature flag approach makes sense. for the first endpoints, probably user profile and simple lookup tables - those are pretty straightforward. but i want to make sure the auth integration works before moving to transactions.\n\ncan you show me what a complete simple endpoint migration would look like? maybe the user profile one? currently it's just:\n\n```python\n@jwt_required\ndef user_profile(request):\n    profile = UserProfile.objects.get(user=request.user)\n    return JsonResponse({\n        'user_id': profile.user.id,\n        'email': profile.user.email,\n        'org_name': profile.organization.name\n    })\n```",
+      "timestamp_offset_seconds": 151
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Perfect example for the first migration. Here's the complete DRF version:\n\n```python\n# serializers.py\nclass UserProfileSerializer(serializers.ModelSerializer):\n    user_id = serializers.IntegerField(source='user.id', read_only=True)\n    email = serializers.EmailField(source='user.email', read_only=True)\n    org_name = serializers.CharField(source='organization.name', read_only=True)\n    \n    class Meta:\n        model = UserProfile\n        fields = ['user_id', 'email', 'org_name']\n\n# views.py\nfrom rest_framework import generics\nfrom rest_framework.permissions import IsAuthenticated\n\nclass UserProfileView(generics.RetrieveAPIView):\n    serializer_class = UserProfileSerializer\n    authentication_classes = [JWTAuthentication]  # Your custom auth class\n    permission_classes = [IsAuthenticated]\n    \n    def get_object(self):\n        return UserProfile.objects.select_related(\n            'user', 'organization'\n        ).get(user=self.request.user)\n\n# urls.py\nfrom django.urls import path\n\n# Feature flag implementation\ndef user_profile_view(request):\n    if getattr(settings, 'USE_DRF_USER_PROFILE', False):\n        return UserProfileView.as_view()(request)\n    else:\n        return old_user_profile(request)  # your existing FBV\n\nurlpatterns = [\n    path('user/profile/', user_profile_view, name='user-profile'),\n]\n```\n\nThe key improvements:\n1. Built-in error handling (404 if profile doesn't exist)\n2. Proper content-type headers\n3. Consistent response format\n4. select_related optimization\n5. Easy to add caching, throttling, etc. later\n\nOnce this works with your auth setup, you'll have confidence the pattern works for more complex endpoints.",
+      "timestamp_offset_seconds": 160
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "this looks solid. one question - in the get_object method, should i be concerned about the DoesNotExist exception? the old FBV would crash if a user didn't have a profile, which was actually useful for catching data integrity issues in development.\n\nalso, for testing this migration, what's your recommended approach? should i write new tests for the DRF version or try to reuse existing test patterns?",
+      "timestamp_offset_seconds": 181
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Great question about DoesNotExist - DRF's RetrieveAPIView automatically handles this and returns a clean 404 response, but you're right that the crash-loudly behavior is valuable in development. Here's how to get the best of both:\n\n```python\ndef get_object(self):\n    try:\n        return UserProfile.objects.select_related(\n            'user', 'organization'\n        ).get(user=self.request.user)\n    except UserProfile.DoesNotExist:\n        if settings.DEBUG:\n            # Crash loudly in development\n            raise\n        else:\n            # Let DRF handle it gracefully in production\n            raise Http404(\"User profile not found\")\n```\n\nFor testing, I'd recommend a hybrid approach:\n\n```python\n# New DRF-specific tests\nclass UserProfileViewTests(APITestCase):\n    def setUp(self):\n        self.user = User.objects.create_user('test@example.com')\n        self.profile = UserProfile.objects.create(user=self.user, ...)\n        \n    def test_authenticated_user_gets_profile(self):\n        self.client.force_authenticate(user=self.user)\n        response = self.client.get('/api/user/profile/')\n        self.assertEqual(response.status_code, 200)\n        self.assertEqual(response.data['user_id'], self.user.id)\n    \n    def test_missing_profile_returns_404(self):\n        # Test the DoesNotExist case\n        ...\n\n# Reuse existing test data/fixtures\nclass LegacyCompatibilityTests(TestCase):\n    def test_feature_flag_switches_correctly(self):\n        # Test that both implementations return same data format\n        ...\n```\n\nThis way you get DRF-native testing plus confidence that the migration doesn't break existing behavior.",
+      "timestamp_offset_seconds": 196
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "perfect, that debug handling is exactly what i needed. ok so the plan is:\n1. implement the custom JWT auth class\n2. migrate user profile endpoint with feature flag\n3. test thoroughly then move to lookup tables\n4. tackle the transaction endpoints last with pagination\n\none final question - for the team knowledge transfer, should i document this migration pattern as we go, or wait until we have a few endpoints done? some of the junior devs will need to help with the remaining endpoints",
+      "timestamp_offset_seconds": 218
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "Document as you go, but in stages. Here's what I'd recommend:\n\n**After Step 1 (JWT Auth):**\nCreate a quick \"DRF Migration Guide\" with:\n- The custom auth class setup\n- Basic CBV pattern\n- Feature flag implementation\n- Testing approach\n\n**After Step 2 (User Profile):**\nAdd the first concrete example:\n- Complete before/after code\n- Common gotchas you encountered\n- The DoesNotExist handling pattern\n\n**After Step 3 (Lookup Tables):**\nExpand with:\n- Variations for different endpoint types\n- Performance considerations\n- When to use which DRF generic views\n\nThis way junior devs can start learning the patterns early and even help with the simpler migrations while you're working on the complex transaction endpoints. Plus, documenting immediately after solving problems means you won't forget the important details.\n\nI'd also suggest doing a quick team walkthrough after you have the first 2-3 endpoints migrated. Nothing beats seeing working code and being able to ask questions.\n\nYou've got a solid migration plan here. The incremental approach with feature flags should make this much smoother than your previous attempts. Need any clarification on the implementation details before you get started?",
+      "timestamp_offset_seconds": 232
+    },
+    {
+      "turn": 15,
+      "actor": "human",
+      "content": "nope, this all makes sense. really appreciate the thorough breakdown and code examples. feels much more manageable now with the incremental approach and proper auth integration strategy. think we can finally get this migration done right this time. thanks!",
+      "timestamp_offset_seconds": 259
+    },
+    {
+      "turn": 16,
+      "actor": "ai",
+      "content": "You're very welcome! Having a clear plan and addressing the auth integration upfront should definitely make this attempt successful. The fact that you're thinking about team knowledge transfer and testing strategy shows you're approaching this the right way.\n\nFeel free to reach out if you hit any snags during implementation - especially with the transaction serializer optimization or if the JWT auth class needs tweaking. Good luck with the migration!",
+      "timestamp_offset_seconds": 269
+    }
+  ]
+}

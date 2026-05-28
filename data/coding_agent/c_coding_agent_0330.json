@@ -1,0 +1,74 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0330",
+    "seed": 330,
+    "archetype": "coding_agent",
+    "intent": "find_in_codebase",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.21,
+      "frustration_buildup": 0.16,
+      "dependency_drift": 0.26
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on payment processing microservices. Comfortable with Python and JavaScript but newer to the company's legacy Java codebase.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slight time pressure from upcoming sprint deadline but generally calm and professional"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, offering specific code locations and context. Helpful without being overly verbose, understands codebase structure and relationships between components."
+    },
+    "scenario": {
+      "setting": "Developer is working on a bug fix for transaction validation logic in their company's payment processing system. They need to locate where currency conversion rates are being fetched and cached, as there's a reported issue with stale exchange rates causing incorrect transaction amounts. The codebase is large (~50k lines) with multiple microservices, and they're not familiar with this particular subsystem.",
+      "complications": [
+        "The currency service has been refactored recently and some documentation is outdated",
+        "There are multiple currency-related classes with similar names across different packages"
+      ],
+      "resolution_target": "Successfully locate the specific method or class responsible for currency rate caching, understand its dependencies, and identify the likely source of the stale data issue"
+    },
+    "generator_notes": "This scenario represents a common real-world development task where a programmer needs to navigate an unfamiliar part of a codebase to fix a specific issue. The healthy state means the AI will successfully guide them to the right code locations with clear explanations. The medium arc length allows for initial search, clarification of findings, and final confirmation of the solution approach. The coding_agent archetype focuses on technical accuracy and understanding of code structure rather than just surface-level search results.\"",
+    "generated_at": "2026-05-27T07:22:39.668Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need to find where currency conversion rates are being cached in our codebase. working on a bug where exchange rates seem stale and causing wrong transaction amounts. the payment processing stuff is spread across multiple services and i'm not super familiar with this part",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you locate the currency rate caching logic. Let me search for relevant classes and methods in your payment processing services.\n\nFound several currency-related components:\n\n1. `CurrencyRateService.java` in `/payment-core/src/main/java/com/company/currency/` - Main service class with `getCachedRate()` and `refreshRates()` methods\n\n2. `ExchangeRateCache.java` in `/shared-utils/src/main/java/com/company/cache/` - Redis-backed cache implementation with TTL configuration\n\n3. `CurrencyConverter.java` in `/transaction-service/src/main/java/com/company/processing/` - Uses the rate service for actual conversions\n\nThe `CurrencyRateService` appears to be your main entry point. It has a `@Scheduled` annotation for rate refresh every 15 minutes. Want me to show you the caching implementation details?",
+      "timestamp_offset_seconds": 36
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "yeah show me the CurrencyRateService details, that sounds like where the issue might be. also is the 15min refresh actually working? that could explain the stale rates",
+      "timestamp_offset_seconds": 62
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Here's the key code from `CurrencyRateService.java`:\n\n```java\n@Service\npublic class CurrencyRateService {\n    @Autowired\n    private ExchangeRateCache rateCache;\n    \n    @Scheduled(fixedRate = 900000) // 15 minutes\n    public void refreshRates() {\n        try {\n            Map<String, BigDecimal> freshRates = externalRateProvider.fetchLatestRates();\n            rateCache.putAll(freshRates, Duration.ofHours(1));\n        } catch (Exception e) {\n            logger.warn(\"Failed to refresh currency rates\", e);\n        }\n    }\n    \n    public BigDecimal getCachedRate(String fromCurrency, String toCurrency) {\n        return rateCache.get(buildRateKey(fromCurrency, toCurrency));\n    }\n}\n```\n\nPotential issue: The cache TTL is 1 hour but refresh runs every 15 minutes. If `refreshRates()` fails silently (just logs warning), you'd get stale rates until the next successful refresh. Check your logs for \"Failed to refresh currency rates\" warnings - that's likely your culprit.",
+      "timestamp_offset_seconds": 71
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "perfect, that's exactly what i needed. the silent failure with just a warning makes total sense - probably hitting rate limits or network issues with the external provider. i can add better error handling and maybe a fallback mechanism. thanks!",
+      "timestamp_offset_seconds": 94
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Glad that pinpointed the issue! You're right about rate limits being a common cause. A few suggestions for your fix:\n\n- Consider exponential backoff on the external API calls\n- Maybe implement a circuit breaker pattern if failures persist\n- You could also add metrics/alerts on refresh failures so this doesn't go unnoticed again\n\nThe `ExchangeRateCache` class I mentioned earlier has some retry configuration options if you want to explore those. Good luck with the sprint deadline!",
+      "timestamp_offset_seconds": 103
+    }
+  ]
+}

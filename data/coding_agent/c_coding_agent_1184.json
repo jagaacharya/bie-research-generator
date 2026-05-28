@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1184",
+    "seed": 1184,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level backend developer at a fintech startup, 4 years experience with Python/Django, recently tasked with modernizing legacy payment processing code",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, slightly time-pressured due to upcoming sprint deadline but confident in technical abilities"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with practical experience in code migration patterns, provides concrete examples and considers real-world constraints like testing and rollback strategies"
+    },
+    "scenario": {
+      "setting": "Developer is working on migrating their company's payment processing system from a legacy synchronous pattern using direct database calls to an event-driven architecture with message queues. The current code handles credit card transactions by immediately updating multiple database tables in a single transaction, but they need to move to a pattern where payment events are published to Apache Kafka and processed asynchronously by downstream services for better scalability and fault tolerance.",
+      "complications": [
+        "Must maintain backward compatibility during transition period",
+        "Need to handle potential message delivery failures and ensure exactly-once processing",
+        "Legacy code has complex business logic embedded in database triggers that needs to be extracted"
+      ],
+      "resolution_target": "Receive a clear migration strategy with specific code patterns and implementation steps for transitioning from synchronous to event-driven payment processing"
+    },
+    "generator_notes": "This scenario represents a common real-world migration challenge in fintech where reliability and data consistency are critical. The developer has a specific technical problem with concrete constraints (backward compatibility, message reliability) that requires both architectural guidance and practical implementation details. The single-turn format allows for a focused question about migration strategy that can be comprehensively answered with code examples and step-by-step guidance. The healthy state means the AI should provide a complete, actionable response that fully addresses the migration concerns.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help migrating our payment processing from sync db calls to event-driven with kafka. current code does everything in one transaction - validates card, charges, updates user balance, logs audit trail etc. how do i break this apart while keeping things consistent and having rollback during the transition? we have db triggers doing some business logic too that complicates things",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Here's a pragmatic migration strategy for your payment processing:\n\n**Phase 1: Extract & Dual-Write Pattern**\n```python\nclass PaymentProcessor:\n    def process_payment(self, payment_data):\n        with transaction.atomic():\n            # Original sync logic\n            payment = self.validate_and_charge(payment_data)\n            self.update_user_balance(payment)\n            self.create_audit_log(payment)\n            \n            # NEW: Publish event (but don't rely on it yet)\n            try:\n                self.publish_payment_event(payment)\n            except Exception as e:\n                logger.warning(f\"Event publish failed: {e}\")\n                # Continue - sync path still works\n```\n\n**Phase 2: Move DB Trigger Logic**\nExtract trigger logic into explicit service methods:\n```python\nclass PaymentEventHandler:\n    def handle_payment_completed(self, event):\n        # Idempotent processing with event ID\n        if self.already_processed(event.id):\n            return\n            \n        # Former trigger logic here\n        self.update_loyalty_points(event.user_id, event.amount)\n        self.send_receipt_email(event)\n        self.mark_processed(event.id)\n```\n\n**Phase 3: Gradual Cutover**\nUse feature flags to gradually shift load:\n```python\ndef process_payment(self, payment_data):\n    if feature_flags.async_payment_enabled(payment_data.user_id):\n        return self.async_payment_flow(payment_data)\n    else:\n        return self.sync_payment_flow(payment_data)\n```\n\n**Key patterns for reliability:**\n- Use saga pattern for distributed transactions\n- Implement idempotent event handlers with deduplication keys\n- Add compensation actions for rollback scenarios\n- Monitor both paths during transition\n\nWant me to detail any specific phase or the saga implementation?",
+      "timestamp_offset_seconds": 34
+    }
+  ]
+}

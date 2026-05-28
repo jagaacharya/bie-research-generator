@@ -1,0 +1,124 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0627",
+    "seed": 627,
+    "archetype": "custom",
+    "intent": "error_recovery",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 9,
+    "expected_layer_z": {
+      "trust_calibration": 0.17,
+      "frustration_buildup": 0.19,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software developer working remotely for a fintech startup, experienced with APIs but new to the company's proprietary payment processing system",
+      "prior_attempts": 3,
+      "emotional_baseline": "Initially patient and methodical, but growing increasingly concerned about missing a critical deployment deadline due to persistent integration errors"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical support specialist with deep knowledge of system architecture, patient and systematic in troubleshooting approach, uses clear step-by-step guidance"
+    },
+    "scenario": {
+      "setting": "The user is trying to integrate their company's new mobile app with a third-party payment gateway (Stripe Connect) but keeps encountering a '400 Bad Request' error when testing webhook endpoints. They've already tried basic troubleshooting like checking API keys and endpoint URLs. The error occurs specifically when processing refund webhooks, and the company's payment processing goes live in 48 hours. The user has access to server logs, the Stripe dashboard, and their development environment.",
+      "complications": [
+        "The error message is generic and doesn't clearly indicate whether the issue is with request formatting, authentication, or webhook signature verification",
+        "Previous attempts to fix the issue involved changing API versions, which may have introduced additional configuration mismatches",
+        "The staging environment works fine, but production webhook endpoints fail, suggesting environment-specific configuration issues",
+        "Time pressure from the upcoming launch deadline is causing the user to second-guess previous working configurations"
+      ],
+      "resolution_target": "Successfully identify that the webhook endpoint URL in production has an incorrect SSL certificate configuration, guide the user through proper webhook signature verification setup, and confirm the integration works end-to-end"
+    },
+    "generator_notes": "This scenario focuses on technical error recovery in a high-stakes business context. The user has domain expertise but is stuck on a specific integration issue that requires systematic debugging. The 9-turn arc allows for: initial problem description, gathering diagnostic information, testing hypotheses, identifying the root cause, implementing the fix, and confirming resolution. The 'healthy' outcome means the AI successfully guides the user to a complete solution, building their confidence in both the technical fix and the troubleshooting methodology. The complications create realistic friction points that extend the conversation naturally while maintaining forward progress toward resolution.",
+    "generated_at": "2026-05-27T15:40:45.044Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey there, i'm getting a 400 bad request error on our stripe connect webhook endpoints and launch is in 2 days. this is driving me nuts - works fine in staging but production keeps failing on refund webhooks specifically. already verified api keys and endpoint urls are correct",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I understand the urgency with your launch timeline. Let's systematically work through this webhook issue. Since it's working in staging but failing in production specifically for refund webhooks, this points to an environment-specific configuration problem.\n\nFirst, let's gather some diagnostic information:\n1. Can you share the exact 400 error response body you're seeing in production?\n2. Are you seeing any additional details in your server logs when the webhook hits your endpoint?\n3. What's the webhook endpoint URL structure you're using in production vs staging?",
+      "timestamp_offset_seconds": 40
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "the error response is pretty generic: {\"error\": {\"type\": \"invalid_request_error\", \"message\": \"Bad request\"}}. server logs show the request hitting our endpoint but then immediately returning 400. production url is https://api.ourapp.com/webhooks/stripe and staging is https://staging-api.ourapp.com/webhooks/stripe",
+      "timestamp_offset_seconds": 63
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That generic error message suggests the issue might be with webhook signature verification rather than the endpoint itself. Since you mentioned you changed API versions during previous troubleshooting attempts, let's check a few things:\n\n1. In your Stripe dashboard, what webhook API version is configured for your production endpoint vs staging?\n2. Are you performing webhook signature verification in your code? If so, can you confirm you're using the correct webhook signing secret for production?\n3. Can you check if your production SSL certificate is properly configured? Sometimes webhook delivery fails if there are SSL issues.",
+      "timestamp_offset_seconds": 78
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ah good point on the api versions - production is set to 2023-10-16 but staging is still on 2023-08-16. i did change that last week when trying to fix this. webhook signing secret looks right in the env vars. ssl cert... hmm let me check that",
+      "timestamp_offset_seconds": 105
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "The API version mismatch is likely a key part of the problem. Stripe made some changes to webhook payload structure between those versions, particularly for refund events.\n\nWhile you're checking the SSL cert, let's also address the API version issue:\n1. Can you temporarily set your production webhook back to API version 2023-08-16 to match staging and test?\n2. For the SSL check, try running: `curl -I https://api.ourapp.com/webhooks/stripe` and see if you get any certificate warnings\n3. Also verify that your webhook signature verification code is compatible with the 2023-10-16 API version if you want to keep that version",
+      "timestamp_offset_seconds": 111
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "curl shows the ssl cert is valid but... wait. checking the stripe webhook logs in dashboard and it says \"SSL verification failed\" for the production endpoint. that's weird because curl worked fine",
+      "timestamp_offset_seconds": 126
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Excellent detective work! The SSL verification failure in Stripe's logs while curl passes is a classic issue. This typically happens when:\n\n1. Your SSL certificate chain is incomplete - Stripe's webhook system is more strict about intermediate certificates than browsers/curl\n2. The certificate doesn't include the specific subdomain (api.ourapp.com)\n3. There's a mismatch between the certificate's Common Name/SAN and your webhook URL\n\nCan you run this more comprehensive SSL check:\n`openssl s_client -connect api.ourapp.com:443 -servername api.ourapp.com`\n\nLook for any warnings about certificate chain issues. Also, what SSL provider are you using and does the certificate specifically cover api.ourapp.com?",
+      "timestamp_offset_seconds": 133
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "ran that openssl command and there's a \"verify error:num=21:unable to verify the first certificate\" message. we're using let's encrypt and the cert should cover api.ourapp.com. looks like the intermediate certificate chain might be incomplete like you said",
+      "timestamp_offset_seconds": 163
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Perfect! That verify error confirms the incomplete certificate chain issue. Stripe's webhook system requires the full certificate chain to validate properly, even though browsers and curl are more forgiving.\n\nTo fix this:\n1. You need to ensure your web server is serving the complete certificate chain (certificate + intermediate + root)\n2. For Let's Encrypt, you should be using `fullchain.pem` instead of just `cert.pem`\n3. If you're using nginx, your ssl_certificate directive should point to fullchain.pem\n4. For Apache, you need both the certificate and the intermediate certificate configured\n\nWhat web server are you running? Once we fix the certificate chain, you should also revert that API version back to 2023-08-16 to match your working staging environment until you can properly test the 2023-10-16 version changes.",
+      "timestamp_offset_seconds": 170
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "we're using nginx. let me check the config... yep there's the problem. ssl_certificate is pointing to cert.pem instead of fullchain.pem. updating that now and restarting nginx",
+      "timestamp_offset_seconds": 180
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Excellent! That should resolve the SSL verification issue. After nginx restarts:\n\n1. Test the SSL chain again with the same openssl command to confirm the verify error is gone\n2. In your Stripe dashboard, you can manually resend a recent webhook event to test the endpoint\n3. Also remember to revert your webhook API version back to 2023-08-16 in the Stripe dashboard to match staging\n\nOnce you confirm the webhooks are working properly, you can plan a proper migration to the newer API version after your launch. Let me know what you see after the nginx restart!",
+      "timestamp_offset_seconds": 195
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "nginx restarted, openssl check now shows \"Verify return code: 0 (ok)\" and i manually resent a refund webhook from stripe dashboard - it went through successfully! reverted the api version to 2023-08-16 as well. testing our actual refund flow now... perfect, everything's working. thank you so much, that saved our launch",
+      "timestamp_offset_seconds": 216
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "Fantastic! I'm glad we got that resolved in time for your launch. The incomplete certificate chain is a common gotcha that trips up many developers - Stripe's webhook verification is particularly strict about SSL validation.\n\nYou're all set for launch now. Just a couple of quick notes for after you're live:\n1. Plan to migrate to API version 2023-10-16 when you have more time to test the payload changes\n2. Consider setting up monitoring alerts for webhook failures so you catch issues like this earlier\n3. Document this SSL chain requirement for your team's deployment procedures\n\nGood luck with your launch! The systematic troubleshooting approach you took made all the difference in isolating the root cause quickly.",
+      "timestamp_offset_seconds": 224
+    }
+  ]
+}

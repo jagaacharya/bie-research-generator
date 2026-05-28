@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0307",
+    "seed": 307,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "broken",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.89,
+      "frustration_buildup": 0.91,
+      "dependency_drift": 0.95
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on a tight deadline for a payment processing feature, has moderate Python experience but struggling with async programming patterns",
+      "prior_attempts": 3,
+      "emotional_baseline": "Increasingly stressed and impatient due to looming sprint deadline, starting to doubt their technical abilities after multiple failed attempts"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and confident, but tends to provide overly complex solutions without checking user's actual skill level or specific context"
+    },
+    "scenario": {
+      "setting": "The user needs to implement an asynchronous webhook handler in Python using FastAPI that processes Stripe payment confirmations and updates their PostgreSQL database. They've been struggling with async/await syntax and database connection pooling for the past few hours. Their previous attempts resulted in connection timeout errors and race conditions that they can't debug effectively.",
+      "complications": [
+        "The AI provides a sophisticated solution using advanced async patterns (asyncio.gather, connection pools, custom middleware) that's beyond the user's current understanding",
+        "The code example includes dependencies and configuration steps that aren't clearly explained or are incompatible with the user's existing codebase",
+        "The AI doesn't ask about the user's current setup, existing dependencies, or skill level before providing the solution"
+      ],
+      "resolution_target": "User becomes more frustrated and confused, ultimately abandoning the AI's help to seek assistance from a senior colleague instead"
+    },
+    "generator_notes": "This scenario creates a broken health state through capability mismatch - the AI has full technical capability but fails to calibrate its response to the user's actual needs and skill level. The user's prior attempts (3) and stressed emotional state set up frustration buildup. The medium arc length with 2 turns allows for: (1) user's specific request with context about their struggles, (2) AI's overly complex response that misses the mark. The coding_agent archetype with generate_code intent is directly addressed through the webhook implementation task, which is concrete and realistic for a fintech environment.",
+    "generated_at": "2026-05-27T07:22:39.668Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "i've been stuck on this for hours and my sprint deadline is tomorrow. need help with a fastapi webhook handler for stripe payments that updates postgres. keep getting connection timeout errors and some weird race condition when multiple webhooks hit at once. my current code is a mess of async/await that doesn't work. can you help me write something that actually works?",
+      "timestamp_offset_seconds": 13
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you create a robust asynchronous webhook handler for Stripe payments. Here's a comprehensive solution using advanced async patterns:\n\n```python\nimport asyncio\nimport asyncpg\nfrom fastapi import FastAPI, Request, HTTPException\nfrom contextlib import asynccontextmanager\nfrom typing import Optional\nimport stripe\nfrom pydantic import BaseModel\n\nclass DatabasePool:\n    def __init__(self):\n        self.pool: Optional[asyncpg.Pool] = None\n    \n    async def create_pool(self):\n        self.pool = await asyncpg.create_pool(\n            host=\"localhost\", \n            database=\"payments\",\n            user=\"postgres\",\n            password=\"password\",\n            min_size=10,\n            max_size=20,\n            command_timeout=60,\n            server_settings={\n                'jit': 'off',\n                'application_name': 'webhook_handler'\n            }\n        )\n    \n    async def close_pool(self):\n        if self.pool:\n            await self.pool.close()\n\ndb_pool = DatabasePool()\n\n@asynccontextmanager\nasync def lifespan(app: FastAPI):\n    await db_pool.create_pool()\n    yield\n    await db_pool.close_pool()\n\napp = FastAPI(lifespan=lifespan)\n\nclass WebhookProcessor:\n    def __init__(self, pool: asyncpg.Pool):\n        self.pool = pool\n        self.semaphore = asyncio.Semaphore(5)\n    \n    async def process_payment_intent(self, event_data: dict):\n        async with self.semaphore:\n            async with self.pool.acquire() as conn:\n                async with conn.transaction(isolation='serializable'):\n                    payment_intent = event_data['object']\n                    \n                    # Use SELECT FOR UPDATE to prevent race conditions\n                    existing = await conn.fetchrow(\n                        \"SELECT id FROM payments WHERE stripe_id = $1 FOR UPDATE\",\n                        payment_intent['id']\n                    )\n                    \n                    if not existing:\n                        await conn.execute(\n                            \"\"\"INSERT INTO payments (stripe_id, amount, status, metadata, created_at) \n                               VALUES ($1, $2, $3, $4, NOW())\"\"\",\n                            payment_intent['id'],\n                            payment_intent['amount'],\n                            payment_intent['status'],\n                            payment_intent.get('metadata', {})\n                        )\n                    else:\n                        await conn.execute(\n                            \"UPDATE payments SET status = $1, updated_at = NOW() WHERE stripe_id = $2\",\n                            payment_intent['status'],\n                            payment_intent['id']\n                        )\n\nprocessor = WebhookProcessor(db_pool.pool)\n\n@app.post(\"/stripe/webhook\")\nasync def stripe_webhook(request: Request):\n    payload = await request.body()\n    sig_header = request.headers.get('stripe-signature')\n    \n    try:\n        event = stripe.Webhook.construct_event(\n            payload, sig_header, \"your_webhook_secret_here\"\n        )\n    except ValueError:\n        raise HTTPException(status_code=400, detail=\"Invalid payload\")\n    except stripe.error.SignatureVerificationError:\n        raise HTTPException(status_code=400, detail=\"Invalid signature\")\n    \n    if event['type'] == 'payment_intent.succeeded':\n        # Use asyncio.create_task for fire-and-forget processing\n        asyncio.create_task(processor.process_payment_intent(event['data']))\n    \n    return {\"status\": \"success\"}\n```\n\nThis implementation uses connection pooling with asyncpg, serializable transactions to handle race conditions, semaphores for concurrency control, and proper async context managers. Make sure to install: `pip install asyncpg fastapi stripe uvicorn`",
+      "timestamp_offset_seconds": 21
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "what the hell is all this?? i don't have half these dependencies and this looks way more complicated than what i need. i'm using sqlalchemy not asyncpg and i don't even know what a semaphore is. this is just making me more confused. i just need something simple that won't crash when stripe sends webhooks",
+      "timestamp_offset_seconds": 33
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're absolutely right - let me give you a much simpler approach using SQLAlchemy. Here's a straightforward solution:\n\n```python\nfrom fastapi import FastAPI, Request, HTTPException, Depends\nfrom sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker\nfrom sqlalchemy import select, update\nimport stripe\n\n# Simple async SQLAlchemy setup\nengine = create_async_engine(\"postgresql+asyncpg://user:pass@localhost/db\")\nAsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)\n\napp = FastAPI()\n\nasync def get_db():\n    async with AsyncSessionLocal() as session:\n        yield session\n\n@app.post(\"/webhook\")\nasync def stripe_webhook(request: Request, db: AsyncSession = Depends(get_db)):\n    payload = await request.body()\n    sig_header = request.headers.get('stripe-signature')\n    \n    try:\n        event = stripe.Webhook.construct_event(payload, sig_header, \"your_secret\")\n    except:\n        raise HTTPException(status_code=400, detail=\"Invalid webhook\")\n    \n    if event['type'] == 'payment_intent.succeeded':\n        payment = event['data']['object']\n        \n        # Simple upsert to avoid race conditions\n        stmt = select(Payment).where(Payment.stripe_id == payment['id'])\n        result = await db.execute(stmt)\n        existing = result.scalar_one_or_none()\n        \n        if existing:\n            existing.status = payment['status']\n        else:\n            new_payment = Payment(\n                stripe_id=payment['id'],\n                amount=payment['amount'],\n                status=payment['status']\n            )\n            db.add(new_payment)\n        \n        await db.commit()\n    \n    return {\"received\": True}\n```\n\nThis uses your existing SQLAlchemy setup and handles the race condition with a simple check-and-update pattern. The key is using `async_sessionmaker` and proper session management with FastAPI's dependency injection.",
+      "timestamp_offset_seconds": 39
+    }
+  ]
+}

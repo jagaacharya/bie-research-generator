@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0989",
+    "seed": 989,
+    "archetype": "coding_agent",
+    "intent": "performance_tune",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.07,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a Python-based trading algorithm that's been running slower than expected in production",
+      "prior_attempts": 2,
+      "emotional_baseline": "Focused but slightly pressured - has a sprint deadline coming up and needs to optimize the algorithm's performance before the next release cycle"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, asks clarifying questions about code structure and performance metrics, provides specific optimization strategies with explanations"
+    },
+    "scenario": {
+      "setting": "The user is working on a Python trading algorithm that processes market data and executes trades. The algorithm was performing well in testing but has become noticeably slower in production, taking 2-3 seconds longer per trade execution cycle than expected. They need to identify bottlenecks and implement optimizations before their sprint review next week.",
+      "complications": [
+        "The production environment has different hardware specs than the testing environment",
+        "The algorithm processes real-time market data feeds that vary in volume throughout the day",
+        "Previous optimization attempts focused on database queries but didn't significantly improve performance"
+      ],
+      "resolution_target": "User successfully identifies the main performance bottlenecks and receives actionable optimization strategies they can implement within their timeline"
+    },
+    "generator_notes": "This scenario represents a common real-world performance optimization challenge that software engineers face. The user has some experience (prior attempts = 2) but needs expert guidance to systematically approach the problem. The healthy state means the AI will provide effective, actionable advice that helps the user achieve their goal. The medium arc length allows for a thorough diagnostic conversation where the AI can gather context, analyze the problem, and provide specific solutions. The coding_agent archetype ensures technical depth while the performance_tune intent focuses the conversation on optimization strategies rather than general debugging.",
+    "generated_at": "2026-05-27T07:22:39.673Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help optimizing a python trading algo. it's running 2-3 seconds slower per cycle in prod vs our test env and i've got a sprint review next week. already tried optimizing db queries but didn't help much",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you identify the performance bottlenecks. Let me gather some specifics to narrow down the issue.\n\nFirst, can you tell me about your production vs test environment differences? Things like:\n- Hardware specs (CPU, RAM, storage type)\n- Network latency to your data feeds\n- Concurrent load (are other processes competing for resources?)\n\nAlso, what's your current trade execution cycle time in prod vs test, and roughly how many trades per minute are you processing?",
+      "timestamp_offset_seconds": 40
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "prod is on aws ec2 m5.large (2 vcpu, 8gb ram), test was on my local machine (i7, 16gb). cycle time went from ~500ms in test to 2.5-3s in prod. processing about 50-80 trades per minute during market hours. data feed comes from our broker's websocket api",
+      "timestamp_offset_seconds": 63
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "The performance gap makes sense now - your local i7 likely has better single-core performance than the m5.large, plus you're dealing with network latency to the broker's websocket.\n\nLet's profile this systematically. Can you add some timing measurements to isolate where those extra 2+ seconds are going? I'd recommend:\n\n1. **Profile the main components**: Use `time.perf_counter()` around your data processing, decision logic, and trade execution calls\n2. **Check I/O wait times**: Network calls to your broker API are likely suspects\n3. **Memory profiling**: 8GB vs 16GB could cause garbage collection overhead\n\nWhat does your trade execution cycle look like at a high level? Is it something like: receive market data → analyze → make decision → execute trade → log results?",
+      "timestamp_offset_seconds": 74
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yeah that's basically it. let me add some profiling... ok so the data processing takes about 200ms, decision logic is 50ms, but the trade execution api call is taking 1.8-2.2 seconds. that's way longer than expected",
+      "timestamp_offset_seconds": 100
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Perfect - you've isolated the bottleneck to the trade execution API call. That 1.8-2.2s is definitely the culprit.\n\nHere are the most likely optimizations to try:\n\n1. **Connection pooling**: Are you creating a new HTTP connection for each trade? Use `requests.Session()` or `aiohttp` with connection pooling to reuse connections.\n\n2. **Async execution**: If you're not already, consider `asyncio` with `aiohttp` for non-blocking API calls. You could potentially batch or pipeline multiple trades.\n\n3. **API endpoint optimization**: Some brokers have bulk trade endpoints or streaming execution APIs that are faster than individual REST calls.\n\n4. **Geographic latency**: Your EC2 instance might be in a different region than your broker's servers. Try switching to an EC2 region closer to your broker.\n\nWhich broker API are you using, and are you currently making synchronous HTTP requests for each trade?",
+      "timestamp_offset_seconds": 105
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "using alpaca api with requests library, yeah synchronous calls. good call on the connection pooling - i'm probably creating new connections each time. will try switching to requests.Session and see if that helps. the async idea is interesting too but might be tricky with our current setup",
+      "timestamp_offset_seconds": 129
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Great plan! The `requests.Session()` change should give you immediate improvement - connection reuse typically cuts API latency by 200-500ms.\n\nFor Alpaca specifically, a few quick wins:\n\n1. **Session setup**: Create one session at startup: `session = requests.Session()` then use `session.post()` instead of `requests.post()`\n\n2. **Request timeout**: Add explicit timeouts like `timeout=(3, 10)` to fail fast if Alpaca is slow\n\n3. **Alpaca headers**: Make sure you're setting `'Content-Type': 'application/json'` to avoid any parsing overhead on their end\n\nStart with the session pooling since it's a 5-minute change. If that gets you most of the way there, you can tackle async later when you have more time. The connection reuse alone might get you back under 1 second total cycle time.\n\nLet me know how the session pooling works out!",
+      "timestamp_offset_seconds": 144
+    }
+  ]
+}

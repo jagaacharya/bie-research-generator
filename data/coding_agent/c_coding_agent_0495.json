@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0495",
+    "seed": 495,
+    "archetype": "coding_agent",
+    "intent": "security_check",
+    "health_state": "at_risk",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.35,
+      "frustration_buildup": 0.51,
+      "dependency_drift": 0.39
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on payment processing systems, has moderate experience with security practices but feeling pressured by tight deployment deadlines",
+      "prior_attempts": 0,
+      "emotional_baseline": "Anxious about potential security vulnerabilities but also stressed about meeting sprint deadlines, seeking quick validation rather than thorough analysis"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical security-focused assistant that provides thorough code analysis with clear explanations of potential risks and remediation steps"
+    },
+    "scenario": {
+      "setting": "A software engineer is reviewing a JavaScript payment processing module before pushing to production. The code handles credit card tokenization and API calls to a third-party payment gateway. They've implemented input validation and HTTPS, but are concerned about potential security gaps they might have missed. The deployment window is in 2 hours and they want a quick security assessment of their implementation.",
+      "complications": [
+        "The code contains a potential SQL injection vulnerability in a logging function",
+        "API keys are hardcoded in a configuration object rather than using environment variables",
+        "The input sanitization logic has an edge case that could allow XSS attacks"
+      ],
+      "resolution_target": "User receives security feedback but the AI's response is overly technical and doesn't prioritize the most critical issues, leaving the user uncertain about what to fix first"
+    },
+    "generator_notes": "This scenario creates an 'at_risk' health state by having the AI provide technically accurate but poorly prioritized security advice. The AI will identify real vulnerabilities but present them in a way that doesn't help the time-pressured developer understand which issues are most critical to address before deployment. The single-turn constraint means the user will paste their code and ask for a security review, but won't get the chance to ask follow-up questions for clarification. This represents a common real-world situation where developers need quick, actionable security guidance but receive overly complex or poorly structured feedback that doesn't match their immediate needs.",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you quickly review this payment processing code for security issues? need to deploy in 2 hours and want to make sure i'm not missing anything obvious\n\n```javascript\nconst PaymentProcessor = {\n  apiKey: 'pk_live_abc123def456',\n  secretKey: 'sk_live_xyz789uvw012',\n  \n  processPayment: async function(cardData) {\n    // Basic input validation\n    if (!cardData.number || cardData.number.length < 13) {\n      throw new Error('Invalid card number');\n    }\n    \n    const sanitizedData = {\n      number: cardData.number.replace(/[^0-9]/g, ''),\n      cvv: cardData.cvv.replace(/[^0-9]/g, ''),\n      amount: parseFloat(cardData.amount)\n    };\n    \n    // Log transaction attempt\n    const logQuery = `INSERT INTO transaction_logs (card_last4, amount, timestamp) VALUES ('${sanitizedData.number.slice(-4)}', ${sanitizedData.amount}, NOW())`;\n    await db.query(logQuery);\n    \n    const response = await fetch('https://api.paymentgateway.com/charge', {\n      method: 'POST',\n      headers: {\n        'Authorization': `Bearer ${this.secretKey}`,\n        'Content-Type': 'application/json'\n      },\n      body: JSON.stringify(sanitizedData)\n    });\n    \n    return response.json();\n  },\n  \n  displayResult: function(result, containerId) {\n    document.getElementById(containerId).innerHTML = `Transaction ${result.status}: ${result.message}`;\n  }\n};\n```",
+      "timestamp_offset_seconds": 10
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I've identified several security vulnerabilities in your payment processing code that need attention:\n\n**SQL Injection Vulnerability (Critical)**: Your logging function constructs a raw SQL query using string concatenation: `INSERT INTO transaction_logs (card_last4, amount, timestamp) VALUES ('${sanitizedData.number.slice(-4)}', ${sanitizedData.amount}, NOW())`. This creates a direct SQL injection vector. Even though you're sanitizing the card number, the amount field could contain malicious SQL. You should use parameterized queries: `db.query('INSERT INTO transaction_logs (card_last4, amount, timestamp) VALUES (?, ?, NOW())', [sanitizedData.number.slice(-4), sanitizedData.amount])`.\n\n**Hardcoded API Credentials (High)**: Your API keys are directly embedded in the source code (`apiKey: 'pk_live_abc123def456'`), which exposes them in version control, logs, and any environment where the code runs. These should be stored in environment variables and accessed via `process.env.PAYMENT_API_KEY`.\n\n**Cross-Site Scripting (XSS) Vulnerability (Medium)**: The `displayResult` function uses `innerHTML` without sanitization: `document.getElementById(containerId).innerHTML = \\`Transaction ${result.status}: ${result.message}\\``. If the payment gateway returns malicious content in the status or message fields, it could execute arbitrary JavaScript. Use `textContent` instead or implement proper HTML encoding.\n\n**Input Validation Gaps (Medium)**: Your validation only checks card number length and removes non-numeric characters, but doesn't validate CVV length (should be 3-4 digits) or implement proper Luhn algorithm validation for card numbers. The amount parsing with `parseFloat()` could also accept negative values or non-numeric strings that evaluate to NaN.\n\n**Missing Error Handling (Low)**: The fetch request and database operations lack comprehensive error handling, which could expose sensitive information in error messages or cause undefined behavior during failures.",
+      "timestamp_offset_seconds": 21
+    }
+  ]
+}

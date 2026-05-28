@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1204",
+    "seed": 1204,
+    "archetype": "coding_agent",
+    "intent": "add_tests",
+    "health_state": "at_risk",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.34,
+      "frustration_buildup": 0.59,
+      "dependency_drift": 0.62
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on a Python microservice for payment processing, has moderate experience with pytest but struggles with mocking complex dependencies",
+      "prior_attempts": 2,
+      "emotional_baseline": "Slightly stressed due to approaching code review deadline, wants to add comprehensive tests but feeling overwhelmed by the complexity of testing database interactions and external API calls"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, provides code examples but tends to give overly complex solutions without checking if the user needs something simpler first"
+    },
+    "scenario": {
+      "setting": "User is working on a Python Flask application that handles credit card transactions. They have a function called `process_payment()` that interacts with both a PostgreSQL database (to log transactions) and the Stripe API (to actually charge the card). The function is about 30 lines long and currently has no unit tests. The user wants to add proper test coverage before their code review tomorrow morning.",
+      "complications": [
+        "The AI immediately suggests a comprehensive testing strategy with multiple mock libraries and complex fixture setups without first understanding the user's current testing knowledge level",
+        "The suggested approach involves advanced pytest features like parametrized tests and custom fixtures that may be overkill for this specific function",
+        "The AI provides a code example that uses both unittest.mock and pytest-mock simultaneously, creating confusion about which approach to use"
+      ],
+      "resolution_target": "User gets some helpful testing guidance but feels overwhelmed by the complexity and isn't sure how to implement the suggested approach in their limited timeframe"
+    },
+    "generator_notes": "This scenario creates an 'at_risk' health state by having the AI provide technically correct but overly complex advice that doesn't match the user's immediate needs and skill level. The user will get some value from the interaction but will leave feeling uncertain about implementation. The single turn constraint means the AI won't have a chance to clarify or simplify based on user feedback, leading to the mixed outcome typical of 'at_risk' scenarios. The coding_agent archetype is reflected in the AI's tendency to jump straight into technical solutions without sufficient context gathering.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need to write tests for my process_payment function before code review tomorrow. it hits our postgres db to log transactions and calls stripe api to charge cards. about 30 lines total. never written tests for something with external deps like this, any quick guidance?",
+      "timestamp_offset_seconds": 22
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you create comprehensive tests for your `process_payment` function. Here's a robust testing strategy using pytest with proper mocking:\n\n```python\nimport pytest\nfrom unittest.mock import Mock, patch, MagicMock\nimport pytest_mock\nfrom your_app import process_payment\n\n@pytest.fixture\ndef mock_db_session():\n    return MagicMock()\n\n@pytest.fixture\ndef mock_stripe_client():\n    return MagicMock()\n\n@pytest.mark.parametrize(\"amount,currency,expected_status\", [\n    (1000, \"usd\", \"succeeded\"),\n    (5000, \"eur\", \"succeeded\"),\n    (100, \"gbp\", \"succeeded\"),\n])\n@patch('your_app.stripe.PaymentIntent.create')\n@patch('your_app.db.session')\ndef test_process_payment_success_scenarios(mock_db, mock_stripe, amount, currency, expected_status, mock_db_session, mock_stripe_client):\n    # Configure stripe mock\n    mock_stripe.return_value = Mock(status=expected_status, id='pi_test123')\n    mock_db_session.commit = Mock()\n    mock_db_session.add = Mock()\n    \n    # Configure database mock with transaction logging\n    mock_db.return_value = mock_db_session\n    \n    result = process_payment(amount, currency, 'tok_visa')\n    \n    # Verify stripe was called correctly\n    mock_stripe.assert_called_once_with(\n        amount=amount,\n        currency=currency,\n        payment_method='tok_visa',\n        confirm=True\n    )\n    \n    # Verify database logging\n    mock_db_session.add.assert_called_once()\n    mock_db_session.commit.assert_called_once()\n    \n    assert result['status'] == expected_status\n\n@patch('your_app.stripe.PaymentIntent.create')\n@patch('your_app.db.session')\ndef test_process_payment_stripe_failure(mock_db, mock_stripe):\n    # Configure stripe to raise an exception\n    mock_stripe.side_effect = stripe.error.CardError('Card declined', None, 'card_declined')\n    \n    with pytest.raises(stripe.error.CardError):\n        process_payment(1000, 'usd', 'tok_visa_debit')\n    \n    # Verify rollback was called\n    mock_db.rollback.assert_called_once()\n```\n\nYou'll also want to set up fixtures for different test scenarios and consider using `pytest-mock` alongside `unittest.mock` for more flexible mocking capabilities. Make sure to test edge cases like network timeouts, database connection failures, and invalid payment methods. You should also implement integration tests with a test database and Stripe's test mode for end-to-end validation.",
+      "timestamp_offset_seconds": 28
+    }
+  ]
+}

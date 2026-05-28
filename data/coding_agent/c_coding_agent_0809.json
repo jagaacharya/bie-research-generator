@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0809",
+    "seed": 809,
+    "archetype": "coding_agent",
+    "intent": "add_tests",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.06,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on a payment processing microservice in Python. Has solid coding fundamentals but relatively new to comprehensive testing strategies.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly anxious about code quality after a recent production bug. Eager to improve testing practices but wants to understand the reasoning behind recommendations."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable coding mentor who provides specific, actionable guidance with clear explanations of testing best practices and concrete code examples."
+    },
+    "scenario": {
+      "setting": "The human is working on a Python module called `payment_validator.py` that handles credit card validation and fraud detection scoring for their company's payment API. The module has three main functions: `validate_card_format()`, `calculate_fraud_score()`, and `process_payment_request()`. Currently there are no unit tests, and after a recent bug slipped through to production that incorrectly flagged legitimate transactions as fraudulent, the team lead has mandated that all new code must have comprehensive test coverage.",
+      "complications": [
+        "The fraud scoring algorithm uses external API calls to a third-party risk assessment service",
+        "Some validation logic depends on current date/time for expiration checking",
+        "The module handles sensitive financial data that needs to be properly mocked in tests"
+      ],
+      "resolution_target": "Human successfully understands how to structure unit tests for their payment validation module, including proper mocking strategies for external dependencies and time-sensitive operations."
+    },
+    "generator_notes": "This scenario focuses on a realistic software engineering situation where testing is crucial due to the sensitive nature of financial data processing. The human has some experience but needs guidance on testing best practices, particularly around mocking external dependencies. The healthy state means the AI should provide comprehensive, helpful guidance that addresses the specific challenges of testing payment processing code. The medium arc length allows for initial question, follow-up on specific testing concerns, and final clarification, which fits naturally into 3 human turns. The complications around external APIs, time dependencies, and sensitive data provide concrete technical challenges that require thoughtful testing approaches.",
+    "generated_at": "2026-05-27T07:22:39.672Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need help adding tests to my payment_validator.py module. we had a production bug last week where legit transactions got flagged as fraud and my team lead is now requiring test coverage for everything. the module has validate_card_format, calculate_fraud_score, and process_payment_request functions but i'm not sure how to test them properly since they call external APIs and check card expiration dates",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can definitely help you set up comprehensive tests for your payment validator! Given the sensitive nature of payment processing and the external dependencies you mentioned, you'll want to focus on three key testing strategies:\n\n**1. Mock External API Calls**\nFor your `calculate_fraud_score()` function that calls the third-party risk service, use `unittest.mock` to simulate responses:\n\n```python\nimport unittest\nfrom unittest.mock import patch, Mock\nfrom payment_validator import calculate_fraud_score\n\nclass TestFraudScoring(unittest.TestCase):\n    @patch('payment_validator.requests.post')  # assuming you use requests\n    def test_calculate_fraud_score_low_risk(self, mock_post):\n        # Mock the external API response\n        mock_response = Mock()\n        mock_response.json.return_value = {'risk_score': 0.2, 'status': 'success'}\n        mock_post.return_value = mock_response\n        \n        result = calculate_fraud_score({'card_number': '4111111111111111'})\n        self.assertEqual(result, 0.2)\n```\n\n**2. Mock Time-Dependent Logic**\nFor expiration date validation, use `freezegun` or mock datetime:\n\n```python\nfrom freezegun import freeze_time\n\nclass TestCardValidation(unittest.TestCase):\n    @freeze_time(\"2024-01-15\")\n    def test_validate_card_format_expired(self):\n        result = validate_card_format('4111111111111111', '12', '2023')\n        self.assertFalse(result['valid'])\n        self.assertIn('expired', result['error'])\n```\n\n**3. Test Edge Cases & Error Handling**\nMake sure to test what happens when the external API is down, returns errors, or times out.\n\nWhat specific challenges are you running into with any of these functions? I can provide more targeted examples.",
+      "timestamp_offset_seconds": 41
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "this is really helpful! the fraud scoring part is tricky because our external API sometimes returns different response formats depending on the risk level. like for high risk it includes extra fields like 'flagged_patterns' and 'confidence_level' but for low risk it's just the basic score. how should I structure tests to cover all these response variations without making it super complex?",
+      "timestamp_offset_seconds": 52
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Great question! Variable API response formats are common in fraud detection systems. Here's how to structure your tests cleanly using parameterized tests and helper methods:\n\n```python\nimport unittest\nfrom unittest.mock import patch, Mock\nfrom parameterized import parameterized\n\nclass TestFraudScoring(unittest.TestCase):\n    \n    def _create_mock_response(self, response_data):\n        \"\"\"Helper to create consistent mock responses\"\"\"\n        mock_response = Mock()\n        mock_response.json.return_value = response_data\n        mock_response.status_code = 200\n        return mock_response\n    \n    @parameterized.expand([\n        # (test_name, mock_response, expected_score, expected_flags)\n        (\"low_risk_basic\", \n         {'risk_score': 0.1, 'status': 'success'}, \n         0.1, None),\n        (\"high_risk_with_patterns\", \n         {'risk_score': 0.8, 'status': 'success', 'flagged_patterns': ['velocity', 'location'], 'confidence_level': 0.95}, \n         0.8, ['velocity', 'location']),\n        (\"medium_risk_partial_data\", \n         {'risk_score': 0.5, 'status': 'success', 'confidence_level': 0.7}, \n         0.5, None),\n    ])\n    @patch('payment_validator.requests.post')\n    def test_calculate_fraud_score_variations(self, name, response_data, expected_score, expected_flags, mock_post):\n        mock_post.return_value = self._create_mock_response(response_data)\n        \n        result = calculate_fraud_score({'card_number': '4111111111111111'})\n        \n        self.assertEqual(result['score'], expected_score)\n        if expected_flags:\n            self.assertEqual(result.get('patterns'), expected_flags)\n```\n\nThis approach gives you:\n- **Clear test cases** for each response variation\n- **Reusable mock helper** to reduce duplication\n- **Easy to add new cases** as you discover more API response formats\n- **Explicit expectations** for what your code should extract from each response type\n\nYou should also add separate tests for error scenarios (API timeouts, malformed JSON, etc.). Does your `calculate_fraud_score` function currently handle these different response formats gracefully?",
+      "timestamp_offset_seconds": 63
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "perfect, that parameterized approach is exactly what i needed! one last thing - for the process_payment_request function that ties everything together, it calls both validate_card_format and calculate_fraud_score internally. should i mock those internal calls or test the whole flow end-to-end? i'm worried about the tests getting too coupled but also want to make sure the integration works",
+      "timestamp_offset_seconds": 76
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Excellent question - this is a classic testing dilemma! You should do **both**, but in separate test classes with different purposes:\n\n**Unit Tests (Mock Internal Calls)**\n```python\nclass TestProcessPaymentRequestUnit(unittest.TestCase):\n    @patch('payment_validator.calculate_fraud_score')\n    @patch('payment_validator.validate_card_format')\n    def test_process_payment_request_valid_low_risk(self, mock_validate, mock_fraud):\n        # Mock the internal function returns\n        mock_validate.return_value = {'valid': True}\n        mock_fraud.return_value = {'score': 0.2}\n        \n        result = process_payment_request({\n            'card_number': '4111111111111111',\n            'amount': 100.00\n        })\n        \n        self.assertTrue(result['approved'])\n        self.assertEqual(result['fraud_score'], 0.2)\n```\n\n**Integration Tests (Real Flow, Mock External APIs Only)**\n```python\nclass TestProcessPaymentRequestIntegration(unittest.TestCase):\n    @patch('payment_validator.requests.post')  # Only mock external API\n    @freeze_time(\"2024-06-15\")\n    def test_full_payment_flow_approved(self, mock_api):\n        mock_api.return_value = self._create_mock_response({'risk_score': 0.3})\n        \n        result = process_payment_request({\n            'card_number': '4111111111111111',\n            'exp_month': '12',\n            'exp_year': '2025',\n            'amount': 50.00\n        })\n        \n        self.assertTrue(result['approved'])\n        # Verify the actual validation logic ran\n        mock_api.assert_called_once()\n```\n\n**Why both?**\n- **Unit tests**: Fast, focused on `process_payment_request` logic (risk thresholds, decision making)\n- **Integration tests**: Catch issues where functions don't work together, closer to real usage\n- **External APIs**: Always mocked in both (you don't want tests hitting real fraud detection services)\n\nThis gives you confidence in both the individual function behavior and the end-to-end flow without making your tests brittle or slow.",
+      "timestamp_offset_seconds": 85
+    }
+  ]
+}

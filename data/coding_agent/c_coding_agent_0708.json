@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0708",
+    "seed": 708,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "broken",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.81,
+      "frustration_buildup": 0.95,
+      "dependency_drift": 0.91
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on a tight deadline for a payment processing feature, has moderate Python experience but struggles with async programming patterns",
+      "prior_attempts": 2,
+      "emotional_baseline": "Stressed and impatient due to looming project deadline, feeling frustrated after previous failed attempts to get working code"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and confident but tends to provide overly complex solutions without considering the user's actual skill level or immediate needs"
+    },
+    "scenario": {
+      "setting": "The user needs to implement an async function in Python that processes payment webhooks from Stripe. They've been stuck for hours trying to get the async/await syntax right for handling multiple concurrent webhook requests. Their previous attempts resulted in blocking behavior that caused timeouts in their test environment. The deployment is scheduled for tomorrow morning.",
+      "complications": [
+        "The AI provides a sophisticated solution using asyncio.gather() and custom exception handling that's far more complex than needed",
+        "The code snippet includes advanced concepts like semaphores and connection pooling that the user hasn't worked with before",
+        "The AI assumes familiarity with async context managers and doesn't explain the basic async/await flow"
+      ],
+      "resolution_target": "User abandons the conversation without getting working code, likely to seek help elsewhere or use a simpler synchronous approach"
+    },
+    "generator_notes": "This scenario creates a broken health state through capability mismatch - the AI has full technical capability but fails to calibrate its response to the user's actual skill level and immediate needs. The user's stress and time pressure make them particularly vulnerable to abandoning the interaction when presented with overly complex solutions. The single turn constraint means the AI gets one chance to either help or overwhelm the user, and in this broken scenario, it chooses complexity over clarity. The coding domain allows for realistic technical complications that feel authentic to developers who have experienced similar frustrations with AI coding assistants.",
+    "generated_at": "2026-05-27T07:22:39.671Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "i need help with async python for stripe webhooks. keep getting blocking behavior and timeouts. have a function that needs to handle multiple webhook requests at once but my await syntax is wrong somewhere. deployment is tomorrow morning and ive been stuck on this for 3 hours",
+      "timestamp_offset_seconds": 13
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you implement a robust async webhook handler for Stripe. Here's a production-ready solution using asyncio.gather() with proper concurrency control:\n\n```python\nimport asyncio\nimport aiohttp\nfrom contextlib import asynccontextmanager\nfrom typing import List, Dict, Any\n\nclass WebhookProcessor:\n    def __init__(self, max_concurrent: int = 10):\n        self.semaphore = asyncio.Semaphore(max_concurrent)\n        self.session_pool = None\n    \n    @asynccontextmanager\n    async def get_session(self):\n        if not self.session_pool:\n            connector = aiohttp.TCPConnector(\n                limit=100,\n                limit_per_host=20,\n                keepalive_timeout=30\n            )\n            self.session_pool = aiohttp.ClientSession(connector=connector)\n        yield self.session_pool\n    \n    async def process_webhook_batch(self, webhooks: List[Dict[str, Any]]) -> List[Dict]:\n        async with asyncio.TaskGroup() as tg:\n            tasks = []\n            for webhook in webhooks:\n                task = tg.create_task(self._process_single_webhook(webhook))\n                tasks.append(task)\n        \n        return [task.result() for task in tasks]\n    \n    async def _process_single_webhook(self, webhook_data: Dict[str, Any]) -> Dict:\n        async with self.semaphore:\n            try:\n                async with self.get_session() as session:\n                    # Your webhook processing logic here\n                    result = await self._handle_stripe_event(session, webhook_data)\n                    return {\"status\": \"success\", \"webhook_id\": webhook_data.get(\"id\"), \"result\": result}\n            except asyncio.TimeoutError as e:\n                return {\"status\": \"timeout\", \"webhook_id\": webhook_data.get(\"id\"), \"error\": str(e)}\n            except Exception as e:\n                return {\"status\": \"error\", \"webhook_id\": webhook_data.get(\"id\"), \"error\": str(e)}\n    \n    async def _handle_stripe_event(self, session: aiohttp.ClientSession, webhook_data: Dict) -> Any:\n        # Implement your specific Stripe webhook handling here\n        event_type = webhook_data.get('type')\n        \n        match event_type:\n            case 'payment_intent.succeeded':\n                return await self._process_payment_success(session, webhook_data)\n            case 'payment_intent.payment_failed':\n                return await self._process_payment_failure(session, webhook_data)\n            case _:\n                return await self._process_generic_event(session, webhook_data)\n```\n\nThis uses TaskGroup for structured concurrency, connection pooling for efficiency, and semaphores to prevent resource exhaustion. The async context manager ensures proper session lifecycle management.",
+      "timestamp_offset_seconds": 25
+    }
+  ]
+}

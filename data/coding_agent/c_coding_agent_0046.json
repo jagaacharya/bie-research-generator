@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0046",
+    "seed": 46,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "broken",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.9,
+      "frustration_buildup": 0.95,
+      "dependency_drift": 0.84
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on a tight deadline for a payment processing feature. Has 3 years of Python experience but new to async programming patterns.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Stressed and under pressure from project manager. Growing increasingly frustrated with technical roadblocks that are delaying the sprint delivery."
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical assistant that provides code examples but struggles with context retention and gives inconsistent advice across multiple interactions."
+    },
+    "scenario": {
+      "setting": "The user needs to implement an asynchronous webhook handler in Python using FastAPI that processes Stripe payment confirmations and updates their PostgreSQL database. They've been stuck for hours trying to get the async/await syntax right while handling database transactions properly. Previous attempts resulted in connection pool errors and race conditions.",
+      "complications": [
+        "The AI provides code snippets that work in isolation but don't integrate well with the user's existing codebase architecture",
+        "Database connection handling advice conflicts between responses, causing connection leaks",
+        "The AI fails to account for the user's specific FastAPI version and dependency constraints"
+      ],
+      "resolution_target": "User abandons the AI assistance and seeks help from a senior colleague or Stack Overflow, feeling that the AI wasted their time with inconsistent guidance."
+    },
+    "generator_notes": "This scenario captures a broken health state where the coding agent fails to provide coherent, contextually-aware assistance. The user starts with a legitimate technical need but the AI's inconsistent responses and failure to maintain context across the conversation leads to frustration and abandonment. The medium arc length allows for initial hope followed by growing disappointment as the AI's limitations become apparent. The specific technical details (FastAPI, Stripe webhooks, PostgreSQL) ground the scenario in realistic development work while the async programming complexity provides a believable pain point for the AI to struggle with.",
+    "generated_at": "2026-05-27T07:22:39.666Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "I need help with a FastAPI webhook handler for Stripe payments. Keep getting connection pool errors when trying to update postgres after processing the webhook. Using asyncpg and sqlalchemy async but something's wrong with my async/await setup",
+      "timestamp_offset_seconds": 10
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you with that! Here's a basic FastAPI webhook handler pattern for Stripe:\n\n```python\nfrom fastapi import FastAPI, Request\nimport asyncpg\n\napp = FastAPI()\n\n@app.post(\"/webhook\")\nasync def stripe_webhook(request: Request):\n    payload = await request.body()\n    # Process Stripe event\n    conn = await asyncpg.connect(\"postgresql://user:pass@localhost/db\")\n    await conn.execute(\"UPDATE payments SET status = 'confirmed' WHERE id = $1\", payment_id)\n    await conn.close()\n    return {\"status\": \"success\"}\n```\n\nThis should handle the basic webhook processing with async database updates. Make sure you're properly closing connections!",
+      "timestamp_offset_seconds": 16
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "that's not gonna work, im using sqlalchemy async session not raw asyncpg connections. also you're not even validating the stripe signature. i need this to work with my existing db session management",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right! Here's an updated version with SQLAlchemy async sessions:\n\n```python\nfrom fastapi import FastAPI, Request, Depends\nfrom sqlalchemy.ext.asyncio import AsyncSession\nfrom your_db import get_async_session\n\n@app.post(\"/stripe-webhook\")\nasync def handle_stripe_webhook(request: Request, db: AsyncSession = Depends(get_async_session)):\n    payload = await request.body()\n    \n    # Your existing session should work here\n    async with db.begin():\n        result = await db.execute(text(\"UPDATE payments SET status = 'paid'\"))\n        await db.commit()\n    \n    return {\"received\": True}\n```\n\nFor signature validation, you can add Stripe's webhook signature verification in the dependency or as middleware. The key is using your existing session dependency pattern.",
+      "timestamp_offset_seconds": 39
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "dude this is all over the place. first you say close connections manually then you say use dependency injection but you're still calling commit() inside begin() which makes no sense. and you completely ignored the connection pool errors i mentioned. this is wasting my time",
+      "timestamp_offset_seconds": 50
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "I apologize for the confusion. You're absolutely right about the inconsistencies. For connection pool errors, try setting up your async engine with proper pool settings:\n\n```python\nfrom sqlalchemy.ext.asyncio import create_async_engine, AsyncSession\n\nengine = create_async_engine(\n    \"postgresql+asyncpg://user:pass@localhost/db\",\n    pool_size=10,\n    max_overflow=20,\n    pool_pre_ping=True\n)\n\n@app.post(\"/webhook\")\nasync def webhook_handler(request: Request):\n    async with AsyncSession(engine) as session:\n        # Process webhook\n        await session.execute(your_update_query)\n        await session.commit()\n```\n\nThis should resolve the pool management issues. Make sure you're not mixing sync and async database calls in your codebase.",
+      "timestamp_offset_seconds": 57
+    }
+  ]
+}

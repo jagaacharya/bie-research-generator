@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0785",
+    "seed": 785,
+    "archetype": "coding_agent",
+    "intent": "security_check",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.11,
+      "frustration_buildup": 0.13,
+      "dependency_drift": 0.2
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software developer at a fintech startup, working on payment processing systems, has 3 years experience with Python and Django",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, slightly concerned about getting security implementation right on first try"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, security-focused coding assistant that provides actionable guidance with clear explanations"
+    },
+    "scenario": {
+      "setting": "Developer is implementing OAuth 2.0 authentication for their company's new customer portal API. They're integrating with Auth0 as the identity provider and need to validate their token verification implementation before deploying to staging. The code handles sensitive customer financial data access, so security is critical.",
+      "complications": [
+        "Multiple token types need different validation approaches (access tokens vs refresh tokens)",
+        "Rate limiting considerations for token validation calls to Auth0",
+        "Proper error handling for expired or malformed tokens without exposing system details"
+      ],
+      "resolution_target": "AI provides clear security checklist and identifies any vulnerabilities in the token validation approach"
+    },
+    "generator_notes": "This scenario focuses on a common real-world security implementation task where developers need expert guidance to avoid vulnerabilities. The single-turn constraint means the human will present their specific token validation code or approach, and the AI needs to provide comprehensive security feedback in one response. The 'healthy' state indicates the AI will successfully identify key security considerations and provide actionable guidance. The coding_agent archetype allows for technical depth in discussing OAuth flows, JWT validation, and API security best practices. Complications are realistic technical challenges that require security-minded solutions rather than just functional code.",
+    "generated_at": "2026-05-27T07:22:39.671Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need a quick security review on my oauth token validation before i push to staging. we're using auth0 and i'm handling both access + refresh tokens but want to make sure i'm not missing anything critical since this touches customer payment data. here's my validation function:\n\n```python\ndef validate_token(token, token_type='access'):\n    try:\n        if token_type == 'access':\n            payload = jwt.decode(token, verify=False)\n            # check exp claim\n            if payload.get('exp', 0) < time.time():\n                return None\n            # verify with auth0\n            resp = requests.get(f'{AUTH0_DOMAIN}/userinfo', \n                              headers={'Authorization': f'Bearer {token}'})\n            return payload if resp.status_code == 200 else None\n        else:  # refresh token\n            return jwt.decode(token, verify=False)\n    except:\n        return None\n```\n\nwhat am i missing here? feels like there should be more validation",
+      "timestamp_offset_seconds": 14
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Your instinct is right - there are several critical security issues here that need immediate attention before staging:\n\n**Critical vulnerabilities:**\n1. **`verify=False` is dangerous** - You're completely bypassing JWT signature verification. Always verify signatures using Auth0's public keys from their JWKS endpoint\n2. **No audience (aud) validation** - Missing check that token was issued for your API\n3. **No issuer (iss) validation** - Should verify token came from your Auth0 tenant\n4. **Refresh token handling is wrong** - Never decode refresh tokens client-side; they're opaque to your API\n\n**Security checklist for your fix:**\n- Use `PyJWT` with proper key fetching: `jwt.decode(token, key=get_auth0_public_key(), algorithms=['RS256'], audience=YOUR_API_IDENTIFIER, issuer=AUTH0_DOMAIN)`\n- Implement JWKS caching with TTL to avoid rate limits on Auth0's `/.well-known/jwks.json`\n- For refresh tokens: only send to Auth0's `/oauth/token` endpoint, never decode locally\n- Add rate limiting on your validation endpoint (recommend 100 req/min per IP)\n- Return generic \"Invalid token\" errors - don't expose whether token was expired, malformed, etc.\n- Consider adding scope validation if using fine-grained permissions\n\n**For payment data access specifically:**\n- Validate required scopes like `read:financial_data` in token claims\n- Log all token validation attempts (success/failure) for audit trails\n- Implement token blacklisting for immediate revocation capability\n\nWant me to show you the corrected validation function?",
+      "timestamp_offset_seconds": 22
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1336",
+    "seed": 1336,
+    "archetype": "coding_agent",
+    "intent": "performance_tune",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.09,
+      "frustration_buildup": 0.13,
+      "dependency_drift": 0.09
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React-based trading dashboard that's experiencing lag during high-volume market periods",
+      "prior_attempts": 2,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to upcoming sprint deadline, but generally patient with technical troubleshooting"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, offering specific actionable solutions with code examples and performance metrics when relevant"
+    },
+    "scenario": {
+      "setting": "The user is working on optimizing a React component that renders real-time stock price data in a trading dashboard. The component updates every 500ms with new price data from a WebSocket feed, but during market open hours with high trading volume, the UI becomes sluggish and sometimes drops frames. The user has already tried basic React.memo() optimization and moving some calculations to useCallback, but performance issues persist during peak trading times.",
+      "complications": [
+        "The component needs to handle 200+ stock symbols simultaneously during market hours",
+        "Some price calculations involve complex mathematical operations that may be blocking the main thread",
+        "The WebSocket feed occasionally sends bursts of updates faster than the 500ms interval"
+      ],
+      "resolution_target": "Identify specific performance bottlenecks and implement effective optimization strategies that maintain smooth UI performance even during high-volume trading periods"
+    },
+    "generator_notes": "This scenario represents a realistic performance optimization challenge that many React developers face when building real-time financial applications. The user has some experience (prior_attempts: 2) but needs expert guidance to solve a complex performance issue. The healthy state means the AI will provide comprehensive, actionable solutions that successfully address the performance problems. The medium arc length (4 turns) allows for: 1) Initial problem description and context gathering, 2) AI analysis and first set of recommendations, 3) User feedback on implementation and any remaining issues, 4) Final optimization suggestions and verification of success. The coding_agent archetype ensures technical depth with specific code examples and performance measurement strategies.\"",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help with a performance issue in my react trading dashboard. we're rendering real-time price data for 200+ stocks updating every 500ms via websocket, but during market open the ui gets super sluggish and drops frames. already tried React.memo() and useCallback for some calculations but still having issues during peak volume",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This sounds like a classic performance bottleneck with high-frequency updates. Let me help you identify the root cause and optimize it.\n\nFirst, let's gather some data:\n\n1. **Profile the renders**: Use React DevTools Profiler during peak times to see which components are re-rendering unnecessarily\n\n2. **Check for expensive calculations**: Are you doing any mathematical operations (like technical indicators, percentage changes, etc.) in the render cycle?\n\n3. **WebSocket burst handling**: You mentioned the feed sometimes sends updates faster than 500ms - are you throttling/debouncing these updates?\n\nHere's an immediate optimization strategy to try:\n\n```javascript\n// Throttle WebSocket updates to prevent UI flooding\nconst useThrottledUpdates = (data, delay = 500) => {\n  const [throttledData, setThrottledData] = useState(data);\n  \n  useEffect(() => {\n    const handler = setTimeout(() => {\n      setThrottledData(data);\n    }, delay);\n    \n    return () => clearTimeout(handler);\n  }, [data, delay]);\n  \n  return throttledData;\n};\n```\n\nCan you share what specific calculations you're doing per stock symbol, and whether you're using any virtualization for the list rendering?",
+      "timestamp_offset_seconds": 34
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "good call on the profiler - seeing tons of rerenders. for calculations we're doing price change %, moving averages, and some volatility metrics in each stock row component. no virtualization yet since we thought 200 items wouldn't be that bad. the websocket thing is interesting, didn't think about throttling those updates",
+      "timestamp_offset_seconds": 46
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect! You've identified the main culprits. 200 items doing complex math every 500ms is definitely causing the performance hit. Here's a targeted optimization approach:\n\n**1. Move calculations out of render cycle:**\n```javascript\n// Create a separate worker or use useMemo with proper dependencies\nconst StockRow = memo(({ symbol, price, historicalData }) => {\n  const metrics = useMemo(() => {\n    const priceChange = calculatePriceChange(price, historicalData);\n    const movingAvg = calculateMovingAverage(historicalData);\n    const volatility = calculateVolatility(historicalData);\n    return { priceChange, movingAvg, volatility };\n  }, [price, historicalData]); // Only recalc when data actually changes\n  \n  return <div>{/* render with metrics */}</div>;\n});\n```\n\n**2. Implement virtualization (huge impact for 200+ items):**\n```javascript\nimport { FixedSizeList as List } from 'react-window';\n\n<List\n  height={600}\n  itemCount={stocks.length}\n  itemSize={50}\n  itemData={throttledStocks}\n>\n  {StockRow}\n</List>\n```\n\n**3. Batch WebSocket updates:**\n```javascript\nconst useBatchedUpdates = (socketData) => {\n  const [batchedData, setBatchedData] = useState({});\n  \n  useEffect(() => {\n    const batch = {};\n    const timeoutId = setTimeout(() => {\n      setBatchedData(prev => ({ ...prev, ...batch }));\n    }, 100); // Batch updates every 100ms instead of immediate\n    \n    batch[socketData.symbol] = socketData;\n    \n    return () => clearTimeout(timeoutId);\n  }, [socketData]);\n};\n```\n\nTry the virtualization first - that alone should give you a massive performance boost. Are your moving average calculations using a sliding window or recalculating from scratch each time?",
+      "timestamp_offset_seconds": 52
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "implemented the virtualization and batching - holy shit that made a huge difference! ui is way smoother now. the moving averages were recalculating from scratch each time (oops), switched to sliding window approach and that helped too. still seeing some frame drops during the absolute peak times though, maybe 1-2 seconds of lag when volume spikes really hard",
+      "timestamp_offset_seconds": 76
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Excellent progress! The remaining lag during absolute peak times suggests you need one more layer of optimization. Here are the final performance tweaks:\n\n**1. Web Workers for heavy calculations:**\n```javascript\n// worker.js\nself.onmessage = function(e) {\n  const { prices, historicalData } = e.data;\n  const results = prices.map(stock => ({\n    symbol: stock.symbol,\n    metrics: calculateAllMetrics(stock, historicalData[stock.symbol])\n  }));\n  self.postMessage(results);\n};\n\n// In your component\nconst worker = useRef(new Worker('/worker.js'));\nuseEffect(() => {\n  worker.current.postMessage({ prices: batchedData, historicalData });\n}, [batchedData]);\n```\n\n**2. Priority-based updates during spikes:**\n```javascript\nconst usePriorityUpdates = (stocks) => {\n  return useMemo(() => {\n    // During high volume, only update top movers/user watchlist\n    if (isHighVolumeTime()) {\n      return stocks.filter(stock => \n        stock.volumeSpike > 2.0 || userWatchlist.includes(stock.symbol)\n      );\n    }\n    return stocks;\n  }, [stocks, isHighVolumeTime()]);\n};\n```\n\n**3. Emergency throttling:**\n```javascript\nconst adaptiveThrottle = useMemo(() => {\n  const frameRate = performance.now();\n  return frameRate < 60 ? 1000 : 500; // Slower updates if dropping frames\n}, []);\n```\n\nThe Web Worker approach should eliminate those final frame drops by moving calculations off the main thread. How's your memory usage looking during peak times? Any signs of memory leaks from the historical data accumulation?",
+      "timestamp_offset_seconds": 88
+    }
+  ]
+}

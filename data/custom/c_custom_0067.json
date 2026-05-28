@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0067",
+    "seed": 67,
+    "archetype": "custom",
+    "intent": "domain_specific_action",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.19,
+      "frustration_buildup": 0.16,
+      "dependency_drift": 0.12
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, Oregon. Has experience with Python and JavaScript but newer to data science workflows.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly impatient when tools don't work as expected but generally optimistic about finding solutions."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, offering step-by-step guidance with concrete examples. Balances thoroughness with efficiency."
+    },
+    "scenario": {
+      "setting": "The user is trying to set up automated data pipeline monitoring for their company's transaction processing system using Apache Airflow. They need to configure email alerts when DAG failures occur, specifically for their payment reconciliation workflows that run every 4 hours. They've already installed Airflow but are struggling with the SMTP configuration and alert routing setup.",
+      "complications": [
+        "The company uses Office 365 for email with multi-factor authentication enabled",
+        "Previous attempt resulted in authentication errors that weren't clearly documented",
+        "Need to ensure alerts go to both the engineering team and the finance team for payment-related failures"
+      ],
+      "resolution_target": "Successfully configure Airflow email alerts with proper SMTP settings and routing rules for the payment reconciliation DAGs."
+    },
+    "generator_notes": "This scenario focuses on a domain-specific technical task (DevOps/data engineering) that's concrete and realistic. The user has some prior experience but needs guidance on a specific configuration challenge. The healthy state means the AI should be able to provide clear, actionable steps that lead to success. The medium arc length allows for troubleshooting a specific authentication issue, walking through configuration steps, and testing the setup. The complications add realistic friction without making the problem unsolvable.",
+    "generated_at": "2026-05-27T15:40:45.035Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm trying to get airflow email alerts working for our payment reconciliation DAGs but keep hitting smtp auth errors with our office 365 setup. tried following the docs but getting \"authentication failed\" even though the creds are correct. any ideas?",
+      "timestamp_offset_seconds": 16
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Office 365 with MFA can be tricky for SMTP authentication. The issue is likely that you need an app password instead of your regular password, even if the credentials look correct.\n\nFirst, let's verify your airflow.cfg SMTP configuration. You'll need:\n\n```\n[smtp]\nsmtp_host = smtp.office365.com\nsmtp_starttls = True\nsmtp_ssl = False\nsmtp_user = your-email@company.com\nsmtp_password = <app-password-here>\nsmtp_port = 587\nsmtp_mail_from = your-email@company.com\n```\n\nTo generate an app password: Go to Office 365 Security settings > Additional security verification > App passwords > Create new app password. Use that instead of your regular password.\n\nWhat does your current SMTP config look like?",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ah that makes sense about the app password. let me check... yeah i was using my regular password. generated an app password and updated the config but now i'm getting a different error - something about \"sender not authorized\" when the test email tries to send",
+      "timestamp_offset_seconds": 53
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That \"sender not authorized\" error usually means Office 365 is blocking the sending attempt due to security policies. A few things to check:\n\n1. **SMTP Authentication setting**: Make sure `smtp_user` and `smtp_mail_from` are the SAME email address - they must match exactly\n\n2. **Office 365 SMTP AUTH**: Your admin might need to enable SMTP AUTH for your mailbox. In Exchange Admin Center > Recipients > Mailboxes > [your mailbox] > Mail Flow Settings > make sure \"Authenticated SMTP\" is enabled\n\n3. **Test the connection directly** first:\n```bash\ntelnet smtp.office365.com 587\n# Then try manual SMTP commands to isolate the issue\n```\n\nCan you verify that smtp_user and smtp_mail_from match in your config? And do you have admin access to check the SMTP AUTH settings?",
+      "timestamp_offset_seconds": 67
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "good catch - smtp_mail_from was set to a generic noreply address. fixed that and got our admin to enable smtp auth. test email works now! \n\nbut now i need to set up the routing so payment DAG failures go to both engineering and finance teams. how do i configure different recipients for specific DAGs?",
+      "timestamp_offset_seconds": 85
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great progress! For DAG-specific email routing, you'll want to configure this at the DAG level rather than globally. Here's how to set up different recipients for your payment reconciliation DAGs:\n\n**Option 1: DAG-level email configuration (recommended)**\n```python\n# In your payment reconciliation DAG file\ndefault_args = {\n    'owner': 'data-team',\n    'email': ['engineering@company.com', 'finance@company.com'],\n    'email_on_failure': True,\n    'email_on_retry': False,\n    'retries': 2,\n}\n\ndag = DAG(\n    'payment_reconciliation',\n    default_args=default_args,\n    schedule_interval='0 */4 * * *',  # Every 4 hours\n    catchup=False\n)\n```\n\n**Option 2: Task-level override for specific critical tasks**\n```python\ncritical_task = PythonOperator(\n    task_id='reconcile_payments',\n    python_callable=your_function,\n    email=['engineering@company.com', 'finance@company.com', 'alerts@company.com'],\n    email_on_failure=True,\n    dag=dag\n)\n```\n\nThis way your other DAGs use the default SMTP settings, but payment DAGs have their own recipient list. Are your payment reconciliation DAGs already defined, or do you need help with the DAG structure too?",
+      "timestamp_offset_seconds": 90
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "perfect, that's exactly what i needed. the DAGs are already set up so i just need to add the email config to the default_args. one last thing - is there a way to test that the routing works without actually failing a DAG? want to make sure finance gets the alerts before we go live",
+      "timestamp_offset_seconds": 102
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Absolutely! Here are a couple of ways to test the email routing without breaking your production DAGs:\n\n**Option 1: Manual task failure test**\n```bash\n# Mark a specific task instance as failed to trigger email\nairflow tasks state payment_reconciliation reconcile_payments 2024-01-15T10:00:00 --subdir /path/to/dag\nairflow tasks set-failed payment_reconciliation reconcile_payments 2024-01-15T10:00:00\n```\n\n**Option 2: Create a temporary test DAG** (cleaner approach)\n```python\n# test_email_dag.py\nfrom airflow import DAG\nfrom airflow.operators.python import PythonOperator\nfrom datetime import datetime\n\ndef intentional_failure():\n    raise Exception(\"Test email alert - please ignore\")\n\ntest_args = {\n    'owner': 'data-team',\n    'email': ['engineering@company.com', 'finance@company.com'],\n    'email_on_failure': True,\n    'start_date': datetime(2024, 1, 1),\n}\n\ntest_dag = DAG('email_test', default_args=test_args, schedule_interval=None)\n\nfail_task = PythonOperator(\n    task_id='test_failure',\n    python_callable=intentional_failure,\n    dag=test_dag\n)\n```\n\nThen run: `airflow dags trigger email_test`\n\nRemember to delete the test DAG file after confirming the emails work. Both teams should receive the failure notification with DAG details.",
+      "timestamp_offset_seconds": 115
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0542",
+    "seed": 542,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.18,
+      "frustration_buildup": 0.23,
+      "dependency_drift": 0.31
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React/Node.js payment processing system under tight deadline pressure",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused but slightly stressed due to production deployment timeline, confident in general coding abilities but hitting a specific technical roadblock"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical debugging assistant, asks clarifying questions, provides step-by-step analysis with code examples"
+    },
+    "scenario": {
+      "setting": "The user is debugging a mysterious TypeError in their payment processing API that only occurs in production environment when processing credit card transactions above $500. The error message 'Cannot read property 'amount' of undefined' appears intermittently in their Express.js middleware, but they can't reproduce it locally with test data. They've already checked basic null checks and logging, but the stack trace points to a Stripe webhook handler that processes successful payments.",
+      "complications": [
+        "The error only happens with real transactions above a certain threshold, making it hard to test safely",
+        "Production logs show the error occurs roughly 15% of the time for qualifying transactions",
+        "The user suspects it might be related to webhook timing or race conditions but isn't sure how to verify"
+      ],
+      "resolution_target": "User successfully identifies the root cause as a race condition in async webhook processing and implements a proper solution with appropriate error handling"
+    },
+    "generator_notes": "This scenario creates a realistic debugging situation that requires methodical analysis rather than quick fixes. The healthy state means the AI will provide effective guidance leading to resolution within 2 turns. The production-only nature of the bug adds realistic complexity while keeping the scope manageable. The specific technical details (Stripe webhooks, payment thresholds, async race conditions) provide concrete debugging paths the AI can explore systematically.",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm getting a really weird TypeError in production that's driving me crazy. \"Cannot read property 'amount' of undefined\" in our stripe webhook handler, but only for transactions over $500 and only like 15% of the time. works fine locally with test data. any ideas what could cause this intermittent behavior?",
+      "timestamp_offset_seconds": 14
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "That's a classic race condition pattern, especially with webhook handlers. Let me walk through the most likely causes:\n\n1. **Webhook delivery timing**: Stripe can send webhooks before your database transaction commits, so you might be querying for a payment record that doesn't exist yet.\n\n2. **Concurrent webhook processing**: If you're not deduplicating webhooks, multiple instances might process the same event simultaneously.\n\nCan you share your webhook handler code? Specifically:\n- How are you extracting the `amount` property?\n- Are you doing any database lookups based on the webhook data?\n- Do you have webhook deduplication implemented?\n\nAlso, what's the exact webhook event type you're handling? The $500 threshold suggests this might be related to Stripe's risk evaluation triggering different webhook sequences for higher-value transactions.",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "oh shit you might be onto something with the race condition. we're handling payment_intent.succeeded and doing a db lookup for the user's payment record before updating it. no deduplication either... here's the relevant code:\n\n```js\napp.post('/webhook/stripe', async (req, res) => {\n  const event = req.body;\n  if (event.type === 'payment_intent.succeeded') {\n    const paymentIntent = event.data.object;\n    const payment = await Payment.findOne({stripe_id: paymentIntent.id});\n    // error happens on this line occasionally\n    const fee = calculateFee(payment.amount);\n    await payment.update({status: 'completed', fee});\n  }\n  res.status(200).send();\n});\n```\n\nwait... could stripe be sending webhooks before our initial payment record gets created?",
+      "timestamp_offset_seconds": 49
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Exactly! You've identified the issue. Stripe can definitely send `payment_intent.succeeded` webhooks before your application creates the Payment record in your database, especially for higher-value transactions that might trigger additional processing delays.\n\nHere's how to fix it:\n\n```js\napp.post('/webhook/stripe', async (req, res) => {\n  const event = req.body;\n  if (event.type === 'payment_intent.succeeded') {\n    const paymentIntent = event.data.object;\n    \n    // Add retry logic with exponential backoff\n    let payment = null;\n    let attempts = 0;\n    const maxAttempts = 3;\n    \n    while (!payment && attempts < maxAttempts) {\n      payment = await Payment.findOne({stripe_id: paymentIntent.id});\n      if (!payment) {\n        attempts++;\n        await new Promise(resolve => setTimeout(resolve, 1000 * attempts));\n      }\n    }\n    \n    if (!payment) {\n      console.error(`Payment record not found for ${paymentIntent.id}`);\n      return res.status(200).send(); // Still return 200 to avoid retries\n    }\n    \n    const fee = calculateFee(payment.amount);\n    await payment.update({status: 'completed', fee});\n  }\n  res.status(200).send();\n});\n```\n\nThis adds proper null checking with retry logic. The 15% failure rate makes perfect sense - it's the cases where the webhook arrives before your payment creation transaction commits.",
+      "timestamp_offset_seconds": 62
+    }
+  ]
+}

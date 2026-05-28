@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_1108",
+    "seed": 1108,
+    "archetype": "custom",
+    "intent": "domain_specific_action",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.18,
+      "frustration_buildup": 0.27,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, has moderate experience with API integrations but new to cryptocurrency trading platforms",
+      "prior_attempts": 2,
+      "emotional_baseline": "Focused and methodical, slightly impatient when technical documentation is unclear, appreciates step-by-step guidance"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional technical support specialist with expertise in cryptocurrency APIs, patient and thorough in explanations, uses concrete examples"
+    },
+    "scenario": {
+      "setting": "The user is trying to integrate their company's portfolio management software with the Coinbase Pro API to automatically fetch real-time cryptocurrency prices for their clients' investment dashboards. They've successfully set up API credentials and made basic connection tests, but are struggling with implementing proper rate limiting and handling the specific data format for batch price requests across multiple trading pairs (BTC-USD, ETH-USD, ADA-USD, DOT-USD). Their previous attempts resulted in either rate limit errors or malformed JSON responses.",
+      "complications": [
+        "The API documentation shows conflicting examples for batch requests versus individual calls",
+        "Their current implementation occasionally returns stale price data during high volatility periods",
+        "The company's compliance team requires specific timestamp formatting for audit trails"
+      ],
+      "resolution_target": "Successfully implement a robust batch price fetching solution with proper rate limiting, error handling, and compliant timestamp formatting"
+    },
+    "generator_notes": "This scenario focuses on a concrete technical implementation challenge that requires domain-specific knowledge of cryptocurrency APIs and software integration. The user has some technical background but needs guidance on best practices for this specific use case. The 5-turn arc allows for: 1) clarifying current implementation approach, 2) diagnosing rate limiting issues, 3) explaining proper batch request formatting, 4) addressing timestamp compliance requirements, 5) confirming successful implementation. The healthy outcome means the user will get working code and understand the underlying principles for future maintenance.",
+    "generated_at": "2026-05-27T15:40:45.048Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm having issues with the coinbase pro api for batch price requests. getting rate limited even though i'm well under the documented limits. my implementation fetches btc-usd, eth-usd, ada-usd, dot-usd every 30 seconds but keeps hitting 429 errors after like 10 minutes. the docs show different examples for batch vs individual calls and i'm not sure which approach is actually recommended",
+      "timestamp_offset_seconds": 23
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you resolve those rate limiting issues. The 429 errors after 10 minutes suggests you might be hitting the burst limits rather than the sustained rate limits. \n\nFirst, let me clarify the batch vs individual approach: For multiple trading pairs, you should use individual GET requests to `/products/{product-id}/ticker` rather than trying to batch them into a single call. The Coinbase Pro API doesn't have a true batch endpoint for ticker data.\n\nCan you share how you're currently structuring your requests? Specifically:\n1. Are you making 4 simultaneous requests every 30 seconds, or sequencing them?\n2. Are you implementing any delay between individual requests?\n3. What rate limiting headers are you seeing in the responses before the 429 errors start?\n\nThe burst limit is typically 10 requests per second, so if you're firing all 4 requests simultaneously every 30 seconds, you should be fine - but there might be other factors at play.",
+      "timestamp_offset_seconds": 35
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "yeah i'm making all 4 requests simultaneously with Promise.all(). not seeing any rate limit headers in the responses before it fails, which is weird. here's basically what i'm doing:\n\n```js\nconst pairs = ['BTC-USD', 'ETH-USD', 'ADA-USD', 'DOT-USD'];\nconst requests = pairs.map(pair => \n  fetch(`https://api.pro.coinbase.com/products/${pair}/ticker`, {\n    headers: { 'CB-ACCESS-KEY': key, 'CB-ACCESS-SIGN': signature, ... }\n  })\n);\nconst responses = await Promise.all(requests);\n```\n\nrunning this every 30sec with setInterval. also sometimes getting stale data during high volatility - prices that are like 2-3 minutes old even though the request just completed",
+      "timestamp_offset_seconds": 62
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "I see two issues here that are likely causing your problems:\n\n1. **Authentication on ticker endpoints**: The `/ticker` endpoint is actually public and doesn't require authentication. By including your API credentials, you're unnecessarily consuming your private API rate limits. Remove the authentication headers for ticker requests:\n\n```js\nconst requests = pairs.map(pair => \n  fetch(`https://api.pro.coinbase.com/products/${pair}/ticker`)\n  // No auth headers needed\n);\n```\n\n2. **Stale data during volatility**: This happens because the ticker endpoint can cache data for up to 1-2 minutes during high traffic. For real-time prices during volatile periods, you should use the WebSocket feed instead of REST polling.\n\nFor your current REST approach, add a small delay between requests to be extra safe:\n\n```js\nconst fetchWithDelay = async (pair, delay) => {\n  await new Promise(resolve => setTimeout(resolve, delay));\n  return fetch(`https://api.pro.coinbase.com/products/${pair}/ticker`);\n};\n\nconst requests = pairs.map((pair, index) => \n  fetchWithDelay(pair, index * 100) // 100ms between each\n);\n```\n\nTry removing the auth headers first - that should immediately resolve your 429 errors.",
+      "timestamp_offset_seconds": 75
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "oh wow that makes sense about the auth headers! didn't realize ticker was public. let me try that. \n\nbut for the stale data issue - our compliance team actually requires us to log the exact timestamp when we received each price for audit purposes. if i switch to websockets how do i ensure the timestamps are properly formatted? they want ISO 8601 with timezone info for regulatory compliance",
+      "timestamp_offset_seconds": 98
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great question on the compliance timestamps. For audit trails, you'll want to capture both the API's timestamp and your receipt timestamp.\n\nWith REST API, you can do this:\n\n```js\nconst responses = await Promise.all(requests);\nconst priceData = await Promise.all(\n  responses.map(async (response, index) => {\n    const data = await response.json();\n    return {\n      pair: pairs[index],\n      price: data.price,\n      api_timestamp: data.time, // Coinbase's timestamp\n      received_timestamp: new Date().toISOString(), // Your receipt time\n      audit_timestamp: new Date().toISOString().replace('Z', '+00:00') // Explicit timezone\n    };\n  })\n);\n```\n\nFor WebSocket (better for real-time), the compliance logging would look like:\n\n```js\nws.on('message', (message) => {\n  const data = JSON.parse(message);\n  if (data.type === 'ticker') {\n    const auditRecord = {\n      pair: data.product_id,\n      price: data.price,\n      api_timestamp: data.time,\n      received_timestamp: new Date().toISOString().replace('Z', '+00:00'),\n      sequence: data.sequence // For message ordering\n    };\n    // Log to your compliance system\n  }\n});\n```\n\nThe `.replace('Z', '+00:00')` ensures explicit UTC timezone notation that most compliance systems prefer over the 'Z' suffix.",
+      "timestamp_offset_seconds": 111
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "perfect! removed the auth headers and added the timestamp formatting. running much smoother now - no more 429s and the compliance team is happy with the audit trail format. \n\none last thing - should i implement any exponential backoff for the occasional network hiccups, or is the 30-second interval sufficient buffer for coinbase's infrastructure?",
+      "timestamp_offset_seconds": 140
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Definitely implement exponential backoff for production reliability. Even with the 30-second interval, you'll still hit occasional network issues, Coinbase maintenance windows, or brief API hiccups.\n\nHere's a simple but effective approach:\n\n```js\nconst fetchWithRetry = async (url, maxRetries = 3) => {\n  for (let attempt = 0; attempt <= maxRetries; attempt++) {\n    try {\n      const response = await fetch(url);\n      if (response.ok) return response;\n      \n      if (response.status === 429 || response.status >= 500) {\n        if (attempt < maxRetries) {\n          const delay = Math.min(1000 * Math.pow(2, attempt), 10000); // Cap at 10s\n          await new Promise(resolve => setTimeout(resolve, delay));\n          continue;\n        }\n      }\n      throw new Error(`HTTP ${response.status}`);\n    } catch (error) {\n      if (attempt === maxRetries) throw error;\n      const delay = Math.min(1000 * Math.pow(2, attempt), 10000);\n      await new Promise(resolve => setTimeout(resolve, delay));\n    }\n  }\n};\n```\n\nThis handles both network failures and API errors (429, 5xx) with exponential backoff capped at 10 seconds. For your compliance logging, make sure to record retry attempts:\n\n```js\naudit_metadata: {\n  attempt_count: attempt + 1,\n  total_request_duration: Date.now() - startTime\n}\n```\n\nThe 30-second polling interval gives you plenty of buffer for retries without impacting your data freshness requirements.",
+      "timestamp_offset_seconds": 147
+    }
+  ]
+}

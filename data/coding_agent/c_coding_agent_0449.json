@@ -1,0 +1,112 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0449",
+    "seed": 449,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 6,
+    "expected_layer_z": {
+      "trust_calibration": 0.17,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working remotely from Portland. Comfortable with Python and JavaScript but newer to React hooks and state management patterns.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Mildly frustrated but determined. Has been stuck on this bug for about an hour and tried a couple of Stack Overflow solutions that didn't work. Still optimistic that it's solvable."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Methodical and thorough debugging partner. Asks clarifying questions, walks through code systematically, and explains the reasoning behind each diagnostic step."
+    },
+    "scenario": {
+      "setting": "The user is building a React dashboard component for displaying real-time cryptocurrency price data. They're getting an intermittent 'Cannot read property of undefined' error that only appears when certain coins are selected from a dropdown menu. The error seems related to async data fetching and component re-rendering, but the exact cause isn't clear. The user has the browser dev tools open and has been console.logging various values.",
+      "complications": [
+        "The error only occurs with specific cryptocurrency symbols (like 'DOGE' and 'SHIB') but not others",
+        "The API response structure varies slightly between different coin types, with some having nested 'market_data' objects",
+        "There's a race condition between the dropdown selection and the API call completion",
+        "The user initially suspects it's a React hooks dependency issue but the real problem is deeper"
+      ],
+      "resolution_target": "Identify that the error stems from inconsistent API response schemas and implement proper null checking and conditional rendering to handle the varying data structures gracefully."
+    },
+    "generator_notes": "This scenario creates a realistic debugging session that requires multiple turns to fully resolve. The user will need to share code snippets, describe the error behavior, and work through systematic debugging steps. The AI can demonstrate good debugging methodology by asking for specific information (error messages, code snippets, API responses), suggesting targeted logging, and eventually identifying the root cause. The 'healthy' state means the conversation should progress smoothly toward resolution, with the AI providing helpful guidance at each step. The complications provide natural conversation branches and opportunities for the AI to show expertise in both React patterns and API integration challenges.",
+    "generated_at": "2026-05-27T07:22:39.669Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i'm getting this weird error in my react crypto dashboard - \"Cannot read property of undefined\" but it only happens with certain coins like doge and shib. other coins work fine. been stuck for like an hour, any ideas?",
+      "timestamp_offset_seconds": 19
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "That's an interesting pattern - the fact that it only affects specific coins suggests there might be differences in the API response structure for those particular cryptocurrencies. Let's debug this systematically.\n\nCan you share:\n1. The exact error message from the browser console (including the line number)\n2. A code snippet of how you're handling the API response and rendering the data\n3. An example of the API response for a working coin vs a failing one (DOGE/SHIB)\n\nThis will help us identify if there are schema differences causing the undefined property access.",
+      "timestamp_offset_seconds": 34
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok here's the error: TypeError: Cannot read property 'price_change_24h' of undefined at CoinDashboard.js:47\n\nand here's the relevant code:\n```jsx\nconst [coinData, setCoinData] = useState(null);\n\nuseEffect(() => {\n  if (selectedCoin) {\n    fetchCoinData(selectedCoin).then(data => {\n      setCoinData(data);\n    });\n  }\n}, [selectedCoin]);\n\nreturn (\n  <div>\n    <h2>{coinData?.name}</h2>\n    <p>Price: ${coinData?.market_data.current_price.usd}</p>\n    <p>24h Change: {coinData?.market_data.price_change_24h}%</p>\n  </div>\n);\n```",
+      "timestamp_offset_seconds": 56
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "I can see the issue! You're using optional chaining (`?.`) for `coinData` but not for the nested `market_data` property. When `coinData.market_data` is undefined (which seems to be the case for DOGE and SHIB), accessing `price_change_24h` on undefined throws the error.\n\nThe fix is to extend the optional chaining deeper:\n\n```jsx\n<p>24h Change: {coinData?.market_data?.price_change_24h}%</p>\n```\n\nBut before we implement that fix, let's confirm the root cause. Can you:\n1. Add a console.log right after `setCoinData(data)` to log the full response for both a working coin and DOGE/SHIB\n2. Check if `market_data` exists in the failing responses\n\nThis will help us understand if the API returns a different structure for certain coins or if there's a timing issue.",
+      "timestamp_offset_seconds": 62
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "good catch! added the console.log and you're right - for bitcoin i get:\n```\n{\n  name: \"Bitcoin\",\n  market_data: {\n    current_price: { usd: 43250 },\n    price_change_24h: 2.4\n  }\n}\n```\n\nbut for doge:\n```\n{\n  name: \"Dogecoin\",\n  current_price: { usd: 0.08 },\n  price_change_24h: -1.2\n}\n```\n\nso doge doesn't have the market_data wrapper at all. why would the api do this??",
+      "timestamp_offset_seconds": 91
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Ah, that explains it perfectly! You've discovered an inconsistent API response schema - some coins return data nested under `market_data` while others return it at the root level. This is unfortunately common with cryptocurrency APIs, especially when they serve data from different sources or have legacy endpoints.\n\nHere's how to handle both structures gracefully:\n\n```jsx\nconst getCurrentPrice = (data) => {\n  return data?.market_data?.current_price?.usd || data?.current_price?.usd;\n};\n\nconst getPriceChange = (data) => {\n  return data?.market_data?.price_change_24h || data?.price_change_24h;\n};\n\nreturn (\n  <div>\n    <h2>{coinData?.name}</h2>\n    <p>Price: ${getCurrentPrice(coinData)}</p>\n    <p>24h Change: {getPriceChange(coinData)}%</p>\n  </div>\n);\n```\n\nThis approach checks both possible locations for the data. Which API are you using, by the way? This might help explain why certain coins have different schemas.",
+      "timestamp_offset_seconds": 99
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "using coingecko api. that helper function approach looks clean but wondering if there's a more elegant way? also just realized another issue - when i switch between coins quickly the old data flashes briefly before new data loads",
+      "timestamp_offset_seconds": 113
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "For the schema issue, you could create a data normalizer function that standardizes the response:\n\n```jsx\nconst normalizeCoinData = (rawData) => {\n  // Handle both nested and flat structures\n  const marketData = rawData.market_data || rawData;\n  \n  return {\n    name: rawData.name,\n    current_price: marketData.current_price?.usd,\n    price_change_24h: marketData.price_change_24h\n  };\n};\n\n// Then in your useEffect:\nfetchCoinData(selectedCoin).then(data => {\n  setCoinData(normalizeCoinData(data));\n});\n```\n\nFor the flashing issue - that's a race condition. You're seeing stale data from the previous coin while the new API call is in flight. Add a loading state and clear the old data:\n\n```jsx\nconst [coinData, setCoinData] = useState(null);\nconst [isLoading, setIsLoading] = useState(false);\n\nuseEffect(() => {\n  if (selectedCoin) {\n    setIsLoading(true);\n    setCoinData(null); // Clear old data immediately\n    \n    fetchCoinData(selectedCoin).then(data => {\n      setCoinData(normalizeCoinData(data));\n      setIsLoading(false);\n    });\n  }\n}, [selectedCoin]);\n```\n\nThis prevents the flash and gives you a proper loading state to show a spinner if needed.",
+      "timestamp_offset_seconds": 123
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "perfect! that normalization approach is much cleaner and the loading state fix works great. one last thing - should i be worried about memory leaks if users switch coins rapidly? i've heard about cleanup with useEffect",
+      "timestamp_offset_seconds": 142
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Great question! Yes, you should add cleanup to prevent potential issues. If a user switches coins rapidly, you could have multiple API calls in flight, and the responses might arrive out of order, causing newer data to be overwritten by older responses.\n\nHere's the cleanup pattern:\n\n```jsx\nuseEffect(() => {\n  if (selectedCoin) {\n    setIsLoading(true);\n    setCoinData(null);\n    \n    let cancelled = false;\n    \n    fetchCoinData(selectedCoin).then(data => {\n      if (!cancelled) {\n        setCoinData(normalizeCoinData(data));\n        setIsLoading(false);\n      }\n    }).catch(error => {\n      if (!cancelled) {\n        setIsLoading(false);\n        // handle error\n      }\n    });\n    \n    return () => {\n      cancelled = true;\n    };\n  }\n}, [selectedCoin]);\n```\n\nThe cleanup function sets `cancelled = true`, so if the component re-renders or unmounts before the API call completes, the stale response won't update the state. This prevents both race conditions and the potential memory leak from trying to update unmounted components.\n\nIf your `fetchCoinData` function returns a cancelable promise or uses AbortController, you could also cancel the actual network request in the cleanup function.",
+      "timestamp_offset_seconds": 157
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "awesome that makes total sense. implemented all the changes and everything's working perfectly now - no more crashes with doge/shib and the rapid switching is smooth. thanks for the systematic debugging approach, learned a lot about handling inconsistent apis!",
+      "timestamp_offset_seconds": 179
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Excellent! You've implemented a really solid solution. The combination of data normalization, proper loading states, and cleanup handling will make your dashboard much more robust.\n\nYou've learned some key patterns here:\n- Always expect API inconsistencies (especially with crypto APIs)\n- Normalize data at the boundary to keep your components clean\n- Handle race conditions in async operations\n- Use cleanup functions to prevent stale state updates\n\nThese patterns will serve you well beyond just this crypto dashboard. CoinGecko's API is particularly notorious for schema variations between different coin types, so your normalization approach was spot-on. Happy coding!",
+      "timestamp_offset_seconds": 185
+    }
+  ]
+}

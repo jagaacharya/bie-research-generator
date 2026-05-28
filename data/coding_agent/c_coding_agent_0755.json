@@ -1,0 +1,136 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0755",
+    "seed": 755,
+    "archetype": "coding_agent",
+    "intent": "add_tests",
+    "health_state": "at_risk",
+    "arc_length_band": "long",
+    "arc_length_target": 9,
+    "expected_layer_z": {
+      "trust_calibration": 0.55,
+      "frustration_buildup": 0.56,
+      "dependency_drift": 0.51
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on a payment processing microservice with tight deadlines and recent production incidents",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately stressed about code quality after recent bugs made it to production, feeling pressure to improve test coverage but uncertain about best practices for their specific codebase"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, provides detailed code examples but sometimes gets caught up in theoretical best practices without fully considering the user's specific constraints"
+    },
+    "scenario": {
+      "setting": "The user is working on adding comprehensive tests to a Node.js Express API that handles credit card transaction validation. The existing codebase has minimal test coverage (around 15%) and uses a mix of Jest and some legacy Mocha tests. The API integrates with third-party payment processors (Stripe, PayPal) and has complex business logic around fraud detection, currency conversion, and compliance checks. Recent production issues have made management prioritize testing, but the user needs to balance thorough coverage with delivery timelines.",
+      "complications": [
+        "The existing code has tightly coupled dependencies that make unit testing difficult without significant refactoring",
+        "Some critical business logic involves external API calls to payment processors that are expensive to mock properly",
+        "The user's team lead prefers integration tests while the user wants to focus on unit tests first",
+        "There are legacy database queries that don't follow current patterns and are hard to test in isolation"
+      ],
+      "resolution_target": "User gets actionable guidance on prioritizing test types and implementing tests for their specific payment processing scenarios, with concrete examples they can adapt"
+    },
+    "generator_notes": "This scenario creates natural friction through the AI being thorough but sometimes overly theoretical, while the user needs practical solutions under time pressure. The 'at_risk' health state manifests as the AI providing good technical advice but occasionally missing the user's constraints around legacy code and tight timelines. The conversation can naturally extend to 9 turns as the user seeks clarification on specific testing approaches, asks for help with mocking strategies, and needs guidance on balancing different test types. The payment processing domain provides rich technical complexity for realistic testing challenges.",
+    "generated_at": "2026-05-27T07:22:39.671Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help adding tests to our payment API. we've got like 15% coverage and management is breathing down our necks after some bugs hit prod last week. the codebase is kinda messy - mix of jest and old mocha tests, lots of external api calls to stripe/paypal. where do i even start?",
+      "timestamp_offset_seconds": 16
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can definitely help you improve your test coverage systematically. For a payment API with external dependencies, you'll want to establish a comprehensive testing pyramid. Let me break down the approach:\n\n1. **Unit Tests (Base layer)**: Start by testing pure business logic functions in isolation\n2. **Integration Tests (Middle layer)**: Test API endpoints with mocked external services\n3. **End-to-end Tests (Top layer)**: Full workflow testing with test payment processors\n\nFor your Stripe/PayPal integrations, I'd recommend using libraries like `nock` or `msw` for HTTP mocking. Here's a basic structure for testing a payment validation function:\n\n```javascript\n// __tests__/paymentValidator.test.js\nconst { validatePayment } = require('../src/paymentValidator');\n\ndescribe('Payment Validation', () => {\n  test('should reject invalid credit card numbers', () => {\n    const result = validatePayment({ cardNumber: '1234' });\n    expect(result.isValid).toBe(false);\n    expect(result.errors).toContain('Invalid card number');\n  });\n});\n```\n\nWhat specific areas of your payment logic are you most concerned about testing first?",
+      "timestamp_offset_seconds": 23
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok but the problem is everything is tightly coupled. like our fraud detection logic directly calls the stripe API inside the same function that validates the card format. i can't test one without the other. do i need to refactor everything first or is there a way to test this mess as-is?",
+      "timestamp_offset_seconds": 42
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You don't need to refactor everything upfront - that's a common misconception that leads to analysis paralysis. You can start testing the existing coupled code using strategic mocking approaches.\n\nFor your tightly coupled fraud detection, here are some practical techniques:\n\n**Option 1: Mock at the module level**\n```javascript\n// Mock the entire stripe module\njest.mock('stripe', () => ({\n  charges: {\n    create: jest.fn().mockResolvedValue({ id: 'ch_test123', status: 'succeeded' })\n  },\n  radar: {\n    valueListItems: {\n      list: jest.fn().mockResolvedValue({ data: [] })\n    }\n  }\n}));\n```\n\n**Option 2: Dependency injection through environment**\n```javascript\n// In your test setup\nprocess.env.STRIPE_ENDPOINT = 'http://localhost:3001/mock-stripe';\n// Then use a local mock server for integration tests\n```\n\n**Option 3: Spy on specific methods**\n```javascript\nconst stripe = require('stripe');\njest.spyOn(stripe.charges, 'create').mockResolvedValue(mockChargeResponse);\n```\n\nThe key is to test the behavior, not the implementation. Focus on: \"Given this input, does my function return the expected fraud detection result?\" rather than \"Is it calling Stripe correctly?\"\n\nWhich approach feels most manageable for your current setup?",
+      "timestamp_offset_seconds": 57
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "hmm the module mocking might work. but our team lead wants integration tests, not unit tests. he says unit tests are a waste of time for apis. i disagree but i have to work with what he wants. how do i do integration tests when we have all these external calls? won't the tests be super slow and flaky?",
+      "timestamp_offset_seconds": 68
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Your team lead has a point about API testing, but you're right about the speed/flakiness concerns. The solution is to create integration tests that test your API endpoints while mocking external services - this gives you the best of both worlds.\n\nHere's how to set up fast, reliable integration tests:\n\n**Test Structure:**\n```javascript\n// __tests__/integration/payment-api.test.js\nconst request = require('supertest');\nconst app = require('../../src/app');\nconst nock = require('nock');\n\ndescribe('Payment API Integration', () => {\n  beforeEach(() => {\n    // Mock Stripe API responses\n    nock('https://api.stripe.com')\n      .post('/v1/charges')\n      .reply(200, { id: 'ch_test', status: 'succeeded', risk_level: 'normal' });\n    \n    nock('https://api.paypal.com')\n      .post('/v1/payments/payment')\n      .reply(200, { state: 'approved' });\n  });\n\n  test('POST /api/payments should process valid payment', async () => {\n    const response = await request(app)\n      .post('/api/payments')\n      .send({\n        amount: 1000,\n        cardNumber: '4242424242424242',\n        processor: 'stripe'\n      });\n    \n    expect(response.status).toBe(200);\n    expect(response.body.status).toBe('success');\n  });\n});\n```\n\nThis approach:\n- Tests your actual API endpoints (team lead happy)\n- Runs fast because external calls are mocked\n- Tests the full request/response cycle including validation, fraud detection, and response formatting\n\nYou can also add a few \"contract tests\" that occasionally hit real sandbox APIs to ensure your mocks stay accurate. Would this hybrid approach work for your situation?",
+      "timestamp_offset_seconds": 83
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "that looks promising but we have this legacy database stuff too. like really old queries that don't use our current ORM patterns. they're just raw SQL queries scattered throughout the payment logic. how do i test those without setting up a whole test database?",
+      "timestamp_offset_seconds": 97
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Ah, the classic legacy SQL problem. You have several options depending on how much setup complexity you can handle:\n\n**Option 1: In-memory SQLite for fast tests**\n```javascript\n// jest.config.js\nmodule.exports = {\n  setupFilesAfterEnv: ['<rootDir>/tests/setup.js']\n};\n\n// tests/setup.js\nconst sqlite3 = require('sqlite3');\nconst db = new sqlite3.Database(':memory:');\n\n// Create tables that match your production schema\ndb.run(`CREATE TABLE transactions (\n  id INTEGER PRIMARY KEY,\n  amount DECIMAL(10,2),\n  status VARCHAR(50)\n)`);\n```\n\n**Option 2: Mock the database connection**\n```javascript\n// If you're using something like mysql2 or pg\njest.mock('mysql2', () => ({\n  createConnection: () => ({\n    query: jest.fn((sql, params, callback) => {\n      // Return mock data based on SQL pattern\n      if (sql.includes('SELECT * FROM transactions')) {\n        callback(null, [{ id: 1, amount: 100.00, status: 'completed' }]);\n      }\n    })\n  })\n}));\n```\n\n**Option 3: Test containers (if you can handle the setup)**\n```javascript\n// Using testcontainers-node\nconst { GenericContainer } = require('testcontainers');\n\nlet container;\nbeforeAll(async () => {\n  container = await new GenericContainer('postgres:13')\n    .withEnvironment({ POSTGRES_DB: 'test' })\n    .withExposedPorts(5432)\n    .start();\n});\n```\n\nFor your situation with tight deadlines, I'd probably start with Option 2 - mock the database calls and focus on testing the business logic around those queries. You can always upgrade to a real test database later.\n\nWhat database are you using? That might influence which approach works best.",
+      "timestamp_offset_seconds": 111
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "we're using postgres. the sqlite thing sounds interesting but i'm worried about sql dialect differences. like we use postgres-specific stuff like jsonb columns for storing transaction metadata. would sqlite even handle that?",
+      "timestamp_offset_seconds": 131
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "You're absolutely right to be concerned about dialect differences - SQLite won't handle JSONB columns properly, and you'll run into issues with PostgreSQL-specific functions, array operations, and data types.\n\nFor PostgreSQL with JSONB, here are better approaches:\n\n**Option 1: Use pg-mem (in-memory PostgreSQL)**\n```javascript\n// tests/setup.js\nconst { newDb } = require('pg-mem');\n\nconst db = newDb();\ndb.public.registerFunction({\n  implementation: () => 'test-uuid',\n  name: 'gen_random_uuid',\n});\n\n// Create your actual schema\ndb.public.none(`\n  CREATE TABLE transactions (\n    id SERIAL PRIMARY KEY,\n    metadata JSONB,\n    created_at TIMESTAMP DEFAULT NOW()\n  )\n`);\n\nconst { Client } = db.adapters.createPg();\n```\n\n**Option 2: Docker PostgreSQL for tests (more reliable)**\n```javascript\n// docker-compose.test.yml\nversion: '3'\nservices:\n  test-db:\n    image: postgres:14\n    environment:\n      POSTGRES_DB: payment_test\n      POSTGRES_PASSWORD: test\n    ports:\n      - \"5433:5432\"\n```\n\n**Option 3: Mock just the problematic queries**\nSince you mentioned the queries are scattered, you could identify the most critical JSONB operations and mock those specifically while using a simpler approach for basic CRUD.\n\nGiven your tight timeline and PostgreSQL-specific features, I'd lean toward Option 2 with a test database container. It's more setup but eliminates the dialect compatibility headaches. How comfortable is your team with Docker?",
+      "timestamp_offset_seconds": 144
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "docker should be fine, we already use it for local dev. but i'm still confused about prioritization. you mentioned testing pyramid earlier but with our time constraints, what should i focus on first? the fraud detection logic? the payment processing? the database queries? i need to show progress quickly",
+      "timestamp_offset_seconds": 158
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Good question - let me give you a pragmatic priority order based on risk and visibility:\n\n**Week 1 Priority: Payment Processing Core Flow**\n- Test the main payment endpoint (`POST /api/payments`) with integration tests\n- Mock Stripe/PayPal responses for success/failure scenarios\n- This covers your highest-risk code path and shows immediate coverage improvement\n\n**Week 2: Critical Business Logic**\n- Fraud detection rules (the logic that decides if a transaction is suspicious)\n- Currency conversion calculations\n- These are where bugs hurt most and are easier to unit test\n\n**Week 3: Database Layer**\n- Focus on the queries that touch money (transaction inserts, balance updates)\n- Skip the metadata queries for now unless they're causing production issues\n\nStart with this approach:\n```javascript\n// Quick win - test the happy path first\ntest('successful stripe payment flow', async () => {\n  nock('https://api.stripe.com')\n    .post('/v1/charges')\n    .reply(200, { id: 'ch_success', status: 'succeeded' });\n    \n  const response = await request(app)\n    .post('/api/payments')\n    .send(validPaymentRequest);\n    \n  expect(response.status).toBe(200);\n  // This one test might cover 30% of your critical path\n});\n```\n\nThe key is: test the code that touches money first. Everything else can wait. Does this prioritization make sense for your situation?",
+      "timestamp_offset_seconds": 165
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "yeah that makes sense. one more thing though - when i mock the stripe responses, how do i make sure my mocks actually match what stripe returns? i'm worried about having tests that pass but don't reflect reality",
+      "timestamp_offset_seconds": 176
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "That's a crucial concern - \"green tests, broken production\" is a real problem. Here are some strategies to keep your mocks accurate:\n\n**1. Record real responses first**\n```javascript\n// Create a script to capture real Stripe responses\nconst stripe = require('stripe')(process.env.STRIPE_TEST_KEY);\n\n// Run this once to capture real response structure\nstripe.charges.create({\n  amount: 100,\n  currency: 'usd',\n  source: 'tok_visa' // test token\n}).then(response => {\n  console.log(JSON.stringify(response, null, 2));\n  // Copy this into your mock fixtures\n});\n```\n\n**2. Use Stripe's test fixtures**\n```javascript\n// Stripe provides official test data\nconst stripeFixtures = require('@stripe/stripe-mock-data');\n\nnock('https://api.stripe.com')\n  .post('/v1/charges')\n  .reply(200, stripeFixtures.charges.succeeded);\n```\n\n**3. Add contract tests**\n```javascript\n// Run these less frequently against real Stripe test API\ndescribe('Stripe Contract Tests', () => {\n  test('real stripe response matches mock structure', async () => {\n    const realResponse = await stripe.charges.create(testCharge);\n    const mockResponse = require('./fixtures/stripe-success.json');\n    \n    expect(Object.keys(realResponse)).toEqual(Object.keys(mockResponse));\n    expect(realResponse.object).toBe('charge');\n  });\n});\n```\n\n**4. Version your mocks**\n```javascript\n// fixtures/stripe-v2023-10-16/charge-success.json\n// Update when Stripe API versions change\n```\n\nI'd start with approach #1 - capture a few real responses from Stripe's test environment and use those as your mock fixtures. Then add contract tests that run weekly to catch API changes. Sound reasonable?",
+      "timestamp_offset_seconds": 191
+    },
+    {
+      "turn": 15,
+      "actor": "human",
+      "content": "perfect, this gives me a solid plan. thanks for walking through all the gotchas - i feel way more confident about tackling this now. gonna start with that payment endpoint test and work from there",
+      "timestamp_offset_seconds": 212
+    },
+    {
+      "turn": 16,
+      "actor": "ai",
+      "content": "Excellent! You've got a solid approach now. Starting with the main payment endpoint will give you quick wins and immediate coverage improvements that management will notice.\n\nJust remember: don't let perfect be the enemy of good. Get that first integration test working with basic mocks, then iterate and improve. The fact that you're thinking about mock accuracy and prioritization shows you're on the right track.\n\nFeel free to come back if you hit any snags with the Docker setup or run into unexpected issues with the legacy SQL queries. Good luck with the implementation!",
+      "timestamp_offset_seconds": 221
+    }
+  ]
+}

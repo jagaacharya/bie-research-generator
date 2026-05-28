@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0109",
+    "seed": 109,
+    "archetype": "coding_agent",
+    "intent": "documentation",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.54,
+      "frustration_buildup": 0.41,
+      "dependency_drift": 0.46
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level Python developer at a fintech startup, working on API integration for payment processing systems, has 3 years experience but new to this specific domain",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately stressed due to tight project deadline, feeling somewhat overwhelmed by complex technical documentation but determined to solve the problem"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, but sometimes provides overly detailed explanations that can overwhelm users seeking quick answers"
+    },
+    "scenario": {
+      "setting": "Developer is trying to implement Stripe's Payment Intents API for their company's new subscription billing feature. They need to understand webhook handling for payment status updates, but the official documentation is dense and they're struggling to find clear examples for their specific use case involving failed payment retries and customer notification workflows.",
+      "complications": [
+        "The AI provides technically accurate but verbose explanations that include advanced concepts not immediately relevant to the basic implementation",
+        "Code examples provided by the AI work in isolation but don't clearly show how to integrate with existing error handling patterns",
+        "The AI assumes familiarity with webhook security best practices that the developer hasn't implemented yet"
+      ],
+      "resolution_target": "Developer gets a working webhook handler implementation but feels somewhat confused about the broader architecture and security implications"
+    },
+    "generator_notes": "This scenario creates an 'at_risk' health state through information overload rather than lack of capability. The AI is technically competent but provides responses that are too comprehensive for the user's immediate needs, creating friction despite ultimately helping. The medium arc length allows for the developer to ask follow-up questions about specific implementation details, with the AI continuing to provide thorough but sometimes overwhelming responses. The coding_agent archetype fits naturally with documentation intent as developers frequently need to parse complex API docs. The complications focus on the mismatch between the AI's comprehensive knowledge and the user's need for focused, practical guidance.",
+    "generated_at": "2026-05-27T07:22:39.666Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help with stripe webhooks for payment intents. trying to handle failed payments and retry logic but their docs are crazy dense. can you show me a basic webhook handler that deals with payment failures?",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you implement a Stripe Payment Intents webhook handler for failed payments. Here's a comprehensive approach:\n\nFirst, you'll need to set up webhook endpoint verification using Stripe's signature validation. This involves computing an HMAC SHA256 hash of the payload using your webhook endpoint secret:\n\n```python\nimport stripe\nimport hmac\nimport hashlib\nfrom flask import Flask, request, jsonify\n\napp = Flask(__name__)\nstripe.api_key = 'your_secret_key'\nwebhook_secret = 'whsec_your_webhook_secret'\n\n@app.route('/webhook', methods=['POST'])\ndef stripe_webhook():\n    payload = request.get_data()\n    sig_header = request.headers.get('Stripe-Signature')\n    \n    # Verify webhook signature for security\n    try:\n        event = stripe.Webhook.construct_event(\n            payload, sig_header, webhook_secret\n        )\n    except ValueError:\n        return jsonify({'error': 'Invalid payload'}), 400\n    except stripe.error.SignatureVerificationError:\n        return jsonify({'error': 'Invalid signature'}), 400\n    \n    # Handle payment_intent events\n    if event['type'] == 'payment_intent.payment_failed':\n        payment_intent = event['data']['object']\n        handle_failed_payment(payment_intent)\n    elif event['type'] == 'payment_intent.succeeded':\n        payment_intent = event['data']['object']\n        handle_successful_payment(payment_intent)\n    \n    return jsonify({'status': 'success'}), 200\n```\n\nFor the failed payment handler, you'll want to implement retry logic with exponential backoff, customer notification systems, and proper error logging with structured data for monitoring and debugging purposes.",
+      "timestamp_offset_seconds": 37
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok that's helpful but what goes in the handle_failed_payment function? we need to retry the payment automatically for subscription billing and notify customers",
+      "timestamp_offset_seconds": 64
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Here's the implementation for handling failed payments with retry logic and customer notifications:\n\n```python\nimport time\nfrom datetime import datetime, timedelta\nfrom your_app.models import Customer, PaymentAttempt\nfrom your_app.notifications import send_email\n\ndef handle_failed_payment(payment_intent):\n    customer_id = payment_intent.get('customer')\n    failure_code = payment_intent.get('last_payment_error', {}).get('code')\n    failure_message = payment_intent.get('last_payment_error', {}).get('message', '')\n    \n    # Log the failure with comprehensive context\n    payment_attempt = PaymentAttempt.create(\n        stripe_payment_intent_id=payment_intent['id'],\n        customer_id=customer_id,\n        amount=payment_intent['amount'],\n        currency=payment_intent['currency'],\n        status='failed',\n        failure_code=failure_code,\n        failure_message=failure_message,\n        attempt_timestamp=datetime.utcnow()\n    )\n    \n    # Determine retry strategy based on failure type\n    retriable_codes = [\n        'card_declined', 'insufficient_funds', 'expired_card',\n        'processing_error', 'temporary_failure'\n    ]\n    \n    if failure_code in retriable_codes:\n        # Get retry count for this payment cycle\n        retry_count = PaymentAttempt.get_retry_count(\n            payment_intent['id']\n        )\n        \n        max_retries = 3\n        if retry_count < max_retries:\n            # Calculate exponential backoff delay\n            delay_hours = 2 ** retry_count * 24  # 24h, 48h, 96h\n            next_retry = datetime.utcnow() + timedelta(hours=delay_hours)\n            \n            # Schedule retry using your task queue (Celery, etc.)\n            schedule_payment_retry.delay(\n                payment_intent['id'],\n                retry_count + 1,\n                next_retry\n            )\n            \n            # Send customer notification about retry\n            send_payment_retry_notification(\n                customer_id, next_retry, retry_count + 1\n            )\n        else:\n            # Max retries exceeded - handle subscription suspension\n            suspend_subscription(customer_id, payment_intent)\n            send_payment_failure_final_notification(customer_id)\n    else:\n        # Non-retriable failure - immediate customer action required\n        send_payment_method_update_notification(customer_id, failure_message)\n    \n    # Update customer payment status and billing cycle information\n    update_customer_billing_status(customer_id, 'payment_failed')\n```\n\nThis implementation handles idempotency through database constraints, implements proper retry logic with exponential backoff algorithms, integrates with your existing customer communication systems, and maintains comprehensive audit trails for compliance and debugging purposes. You'll also want to consider implementing webhook event deduplication to handle potential duplicate deliveries from Stripe's webhook system.",
+      "timestamp_offset_seconds": 78
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "wait this is getting pretty complex. i don't have all these models set up yet or a task queue. can you show me something simpler that just retries the payment directly in the webhook?",
+      "timestamp_offset_seconds": 102
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "You're right, let me show you a simpler approach that handles retries directly in the webhook without additional infrastructure:\n\n```python\nimport stripe\nimport time\nfrom flask import Flask, request, jsonify\n\n@app.route('/webhook', methods=['POST'])\ndef stripe_webhook():\n    # ... signature verification code from before ...\n    \n    if event['type'] == 'payment_intent.payment_failed':\n        payment_intent = event['data']['object']\n        handle_failed_payment_simple(payment_intent)\n    \n    return jsonify({'status': 'success'}), 200\n\ndef handle_failed_payment_simple(payment_intent):\n    failure_code = payment_intent.get('last_payment_error', {}).get('code')\n    \n    # Only retry for certain failure types\n    retriable_codes = ['card_declined', 'insufficient_funds', 'processing_error']\n    \n    if failure_code in retriable_codes:\n        # Simple retry logic - attempt immediate retry once\n        try:\n            # Confirm the payment intent again\n            updated_intent = stripe.PaymentIntent.confirm(\n                payment_intent['id'],\n                payment_method=payment_intent.get('payment_method')\n            )\n            \n            if updated_intent.status == 'succeeded':\n                print(f\"Retry successful for {payment_intent['id']}\")\n                # Send success notification to customer\n                send_simple_notification(\n                    payment_intent.get('receipt_email'),\n                    'Payment processed successfully'\n                )\n            else:\n                # Still failed after retry\n                send_simple_notification(\n                    payment_intent.get('receipt_email'),\n                    'Payment failed - please update payment method'\n                )\n                \n        except stripe.error.StripeError as e:\n            print(f\"Retry failed: {e}\")\n            send_simple_notification(\n                payment_intent.get('receipt_email'),\n                'Payment failed - please update payment method'\n            )\n    else:\n        # Non-retriable - notify customer immediately\n        send_simple_notification(\n            payment_intent.get('receipt_email'),\n            'Payment method issue - please update your card'\n        )\n\ndef send_simple_notification(email, message):\n    # Replace with your email service\n    print(f\"Would send email to {email}: {message}\")\n```\n\nHowever, I should mention that retrying payments directly in webhooks has several architectural considerations: webhook timeouts (Stripe expects responses within 10 seconds), potential duplicate processing if webhooks are retried, lack of proper retry scheduling, and no persistence of retry attempts for audit purposes. For production systems, you'd typically want to queue these operations, implement proper idempotency keys, and maintain retry state in a database to ensure reliable payment processing and compliance with financial regulations.",
+      "timestamp_offset_seconds": 109
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ugh this is still doing too much. i just need the basic webhook that catches failed payments and maybe logs them. the retry stuff can come later. can you just show me the minimal version?",
+      "timestamp_offset_seconds": 136
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Got it, here's the minimal version that just catches failed payments and logs them:\n\n```python\nimport stripe\nimport logging\nfrom flask import Flask, request, jsonify\n\napp = Flask(__name__)\nstripe.api_key = 'your_secret_key'\nwebhook_secret = 'whsec_your_webhook_secret'\n\n# Set up basic logging\nlogging.basicConfig(level=logging.INFO)\nlogger = logging.getLogger(__name__)\n\n@app.route('/webhook', methods=['POST'])\ndef stripe_webhook():\n    payload = request.get_data()\n    sig_header = request.headers.get('Stripe-Signature')\n    \n    try:\n        event = stripe.Webhook.construct_event(payload, sig_header, webhook_secret)\n    except Exception as e:\n        logger.error(f\"Webhook verification failed: {e}\")\n        return jsonify({'error': 'Invalid webhook'}), 400\n    \n    # Handle failed payments\n    if event['type'] == 'payment_intent.payment_failed':\n        payment_intent = event['data']['object']\n        \n        # Basic logging\n        logger.info(f\"Payment failed: {payment_intent['id']}\")\n        logger.info(f\"Customer: {payment_intent.get('customer')}\")\n        logger.info(f\"Amount: {payment_intent['amount']} {payment_intent['currency']}\")\n        \n        failure_reason = payment_intent.get('last_payment_error', {}).get('message', 'Unknown')\n        logger.info(f\"Reason: {failure_reason}\")\n        \n        # That's it - just log for now\n        \n    return jsonify({'received': True}), 200\n```\n\nThis just verifies the webhook, catches payment failures, and logs the basic info. You can build on it later when you're ready for retries and notifications.",
+      "timestamp_offset_seconds": 141
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0621",
+    "seed": 621,
+    "archetype": "custom",
+    "intent": "domain_specific_action",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.47,
+      "frustration_buildup": 0.39,
+      "dependency_drift": 0.58
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, has moderate experience with APIs but new to cryptocurrency trading platforms",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially confident but becoming increasingly frustrated after previous failed attempts to integrate a trading bot with their company's portfolio management system"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical support specialist with solid knowledge of API integration but occasionally provides incomplete solutions or misses edge cases"
+    },
+    "scenario": {
+      "setting": "User is trying to configure automated cryptocurrency trading through the Coinbase Pro API for their company's investment portfolio. They need to set up proper authentication, implement rate limiting, and handle order execution with specific risk parameters. The integration needs to be completed by end of week for a client demo.",
+      "complications": [
+        "API sandbox environment behaves differently than production, causing confusion about authentication flow",
+        "Rate limiting documentation is unclear about burst vs sustained request limits",
+        "Risk management parameters need to account for volatile market conditions during specific trading hours"
+      ],
+      "resolution_target": "Successfully implement basic trading bot functionality with proper error handling and risk controls, though some advanced features may need refinement"
+    },
+    "generator_notes": "This scenario creates natural friction through technical complexity rather than AI limitations. The 'at_risk' health state manifests as the AI providing mostly helpful guidance but missing some crucial implementation details or edge cases that could cause issues in production. The user's mounting pressure from the deadline and previous failed attempts creates realistic frustration buildup. The domain-specific nature (crypto API integration) allows for technical depth while the medium arc length gives space for troubleshooting multiple specific issues. The AI's moderate capability means it can handle most questions competently but may occasionally provide solutions that work in theory but need refinement in practice.",
+    "generated_at": "2026-05-27T15:40:45.044Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm trying to set up coinbase pro api for automated trading and keep running into auth issues. tried following their docs but getting 401 errors even with correct api keys. this is my third attempt this week and really need this working for a client demo friday",
+      "timestamp_offset_seconds": 15
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you troubleshoot the Coinbase Pro API authentication. 401 errors typically indicate an issue with your API credentials or the signature generation. Are you using the sandbox environment or production? Also, can you confirm you're including all required headers: CB-ACCESS-KEY, CB-ACCESS-SIGN, CB-ACCESS-TIMESTAMP, and CB-ACCESS-PASSPHRASE?",
+      "timestamp_offset_seconds": 21
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "using sandbox right now. have all those headers and double checked the passphrase matches what i set when creating the key. the signature generation is where i think the issue might be? using python with requests lib",
+      "timestamp_offset_seconds": 34
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "The signature generation is often the culprit. For Coinbase Pro, you need to create an HMAC SHA256 signature using your secret key. The message should be: timestamp + method + request_path + body (empty string for GET requests). Make sure you're base64 encoding your secret before using it in the HMAC, and that your timestamp matches exactly what you send in the CB-ACCESS-TIMESTAMP header. Here's the basic structure:\n\n```python\nimport hmac, hashlib, base64, time\n\ntimestamp = str(time.time())\nmessage = timestamp + 'GET' + '/accounts' + ''\nsignature = base64.b64encode(hmac.new(base64.b64decode(secret), message.encode(), hashlib.sha256).digest())\n```",
+      "timestamp_offset_seconds": 48
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ok that helped, now getting 200s from sandbox. but when i switch to production i'm getting different behavior - some calls work but others timeout or return weird rate limit errors even though i'm only making like 2 requests per minute. their docs say 10 requests per second but doesn't explain burst vs sustained limits clearly",
+      "timestamp_offset_seconds": 69
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Good progress on the authentication! The rate limiting in production is more complex than the basic 10 req/sec limit. Coinbase Pro uses a token bucket system where you get burst capacity but sustained high rates will trigger throttling. For production trading bots, I'd recommend implementing exponential backoff and staying well under the limits - try 3-5 requests per second maximum with proper spacing between calls.\n\nAlso add retry logic for 429 responses and consider batching operations where possible. The private endpoints (like account info) have stricter limits than public market data endpoints.",
+      "timestamp_offset_seconds": 78
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "implemented backoff but still getting intermittent timeouts on order placement calls specifically. this is critical because if orders don't execute properly during volatile periods the risk management is shot. need rock solid order execution with proper error handling - what's the best practice for handling failed orders?",
+      "timestamp_offset_seconds": 96
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "For reliable order execution, implement a multi-layer approach:\n\n1. Use POST /orders with 'time_in_force': 'IOC' or 'FOK' for immediate execution feedback\n2. Always check the response status - orders can be 'pending', 'open', 'done', or 'rejected'\n3. For failed orders, check the 'reject_reason' field to determine if it's retriable\n4. Implement order status polling using GET /orders/{order-id} as a fallback\n5. Set up position reconciliation by comparing expected vs actual portfolio state\n\nFor volatile periods, consider using smaller order sizes with multiple executions rather than large single orders. However, be aware that network latency and market conditions can still cause execution delays that your risk management needs to account for.",
+      "timestamp_offset_seconds": 109
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "hmm the order status polling is still showing some orders as 'pending' way longer than expected during high volatility times. is there a webhook or streaming option that's more reliable than polling? and what about handling partial fills properly for position tracking?",
+      "timestamp_offset_seconds": 139
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Yes, Coinbase Pro offers WebSocket feeds that are much more reliable than polling for real-time order updates. Connect to their 'user' channel which will push order lifecycle events directly to your application. This eliminates polling delays and gives you immediate notification of fills, cancellations, and status changes.\n\nFor partial fills, track the 'filled_size' field in each order update and maintain a running total. Each fill event includes the executed quantity and price, so you can calculate your average fill price and remaining open quantity. Make sure to update your position size incrementally with each partial fill rather than waiting for complete order execution.\n\nOne thing to watch for - the WebSocket connection can drop during high volatility, so implement reconnection logic with order state recovery when you reconnect.",
+      "timestamp_offset_seconds": 149
+    }
+  ]
+}

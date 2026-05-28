@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1423",
+    "seed": 1423,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.07,
+      "frustration_buildup": 0.18,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software developer at a fintech startup, 3 years experience, working on a React/Node.js payment processing system",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused but slightly pressed for time due to upcoming sprint deadline"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, asks clarifying questions to understand context, provides step-by-step debugging guidance"
+    },
+    "scenario": {
+      "setting": "Developer is working on integrating Stripe payment webhooks into their Node.js backend. They're getting a persistent 400 Bad Request error when their webhook endpoint tries to verify the Stripe signature. The error started appearing after they deployed to their staging environment, though it worked fine locally. They have the basic webhook handler set up and are using the stripe npm package version 12.18.0.",
+      "complications": [
+        "The error only occurs in the staging environment, not locally",
+        "The Stripe webhook signature verification is failing with cryptic error messages",
+        "Time pressure from an upcoming sprint demo where payment flow needs to be working"
+      ],
+      "resolution_target": "Successfully identify the root cause of the webhook signature verification failure and provide a working solution"
+    },
+    "generator_notes": "This scenario represents a common real-world debugging situation where environment differences cause issues that work locally but fail in deployment. The 2-turn structure allows for: (1) initial problem description with error details, and (2) follow-up with additional context or clarification after the AI provides initial debugging steps. The healthy state means the AI will successfully guide them to the solution (likely related to environment variables, raw body parsing, or webhook endpoint configuration differences between local and staging). The coding_agent archetype fits perfectly as this requires technical debugging expertise.",
+    "generated_at": "2026-05-27T07:22:39.676Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm getting a 400 bad request error on my stripe webhook endpoint in staging but it works perfectly locally. the error happens during signature verification - \"No signatures found matching the expected signature for payload\" - i'm using stripe npm package 12.18.0 and the webhook handler looks standard. any ideas what could be different between local and staging?",
+      "timestamp_offset_seconds": 15
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This signature verification error typically stems from environment differences affecting how the raw request body is processed. Let me walk through the most common causes:\n\n1. **Raw body parsing**: Stripe signature verification requires the raw request body, but many staging environments have middleware that parses the body before your webhook handler sees it. Are you using `express.raw()` or similar for your webhook route?\n\n2. **Environment variables**: Double-check that your `STRIPE_WEBHOOK_SECRET` in staging matches the webhook endpoint secret from your Stripe dashboard (not your API keys).\n\n3. **Request headers**: Some reverse proxies or load balancers modify headers. Can you log the `stripe-signature` header value in staging?\n\nCan you share your webhook handler code and confirm how you're handling body parsing? Also, what's your staging deployment setup - are you using any reverse proxy like nginx or a service like Heroku?",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ah good catch on the body parsing. i'm using express.json() globally but i think i need to exclude the webhook route from that. let me check the staging setup too - we're on heroku with some custom middleware. the webhook secret looks right in the env vars. should i use express.raw() specifically for the webhook endpoint?",
+      "timestamp_offset_seconds": 51
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Exactly! That's almost certainly the issue. `express.json()` parses the body into a JavaScript object, but Stripe's signature verification needs the raw buffer.\n\nHere's the fix:\n\n```javascript\n// Apply express.raw() before express.json() for webhook route\napp.use('/webhook/stripe', express.raw({type: 'application/json'}));\napp.use(express.json()); // This will now skip the webhook route\n\n// Your webhook handler\napp.post('/webhook/stripe', (req, res) => {\n  const sig = req.get('stripe-signature');\n  let event;\n  \n  try {\n    event = stripe.webhooks.constructEvent(req.body, sig, process.env.STRIPE_WEBHOOK_SECRET);\n  } catch (err) {\n    return res.status(400).send(`Webhook signature verification failed: ${err.message}`);\n  }\n  // ... rest of handler\n});\n```\n\nThe order matters - put the `express.raw()` middleware before `express.json()`. This ensures your webhook gets the raw buffer while other routes still get parsed JSON. This should resolve the signature verification in staging.",
+      "timestamp_offset_seconds": 64
+    }
+  ]
+}

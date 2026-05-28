@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1134",
+    "seed": 1134,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.16,
+      "dependency_drift": 0.15
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React dashboard for transaction monitoring",
+      "prior_attempts": 2,
+      "emotional_baseline": "Focused and collaborative, enjoys iterative problem-solving but gets impatient with overly verbose explanations"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Direct and technical, provides concrete code suggestions with brief explanations, asks clarifying questions to understand requirements"
+    },
+    "scenario": {
+      "setting": "The user is implementing a data visualization component that displays transaction volume trends over time using Chart.js. They have a working basic line chart but want to add interactive features like tooltips showing transaction details and the ability to filter by transaction type (credit/debit). The current implementation has performance issues when rendering large datasets (10k+ transactions).",
+      "complications": [
+        "The tooltip callback function is causing memory leaks when hovering rapidly over data points",
+        "Filtering by transaction type requires restructuring the data format, which breaks existing chart animations",
+        "The chart becomes unresponsive when loading more than 5000 transactions due to inefficient data processing"
+      ],
+      "resolution_target": "Implement efficient data filtering, fix memory leaks in tooltips, and optimize chart rendering for large datasets while maintaining smooth animations"
+    },
+    "generator_notes": "This scenario creates a realistic pair programming session where the user has a concrete technical problem with multiple interconnected issues. The 5-turn arc allows for: 1) Initial problem description, 2) AI suggests tooltip fix, 3) User implements but asks about filtering, 4) AI provides filtering solution with data restructuring, 5) User asks about performance optimization. The healthy state means the AI provides working solutions and the user successfully implements them with good back-and-forth collaboration. The coding_agent archetype fits perfectly as this involves iterative code improvement with technical depth.",
+    "generated_at": "2026-05-27T07:22:39.674Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, working on this chart.js component for transaction data and running into some issues. got a basic line chart working but when i hover over points rapidly the tooltips are causing memory leaks. also need to add filtering by transaction type but worried it'll break my animations. any ideas?",
+      "timestamp_offset_seconds": 16
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Memory leaks in Chart.js tooltips usually happen when event listeners aren't cleaned up properly. Try this approach:\n\n```javascript\nconst chartConfig = {\n  options: {\n    plugins: {\n      tooltip: {\n        external: function(context) {\n          // Clean up previous tooltip\n          if (this.previousTooltip) {\n            this.previousTooltip.remove();\n          }\n          // Create new tooltip logic here\n        }\n      }\n    },\n    onDestroy: function() {\n      // Cleanup on chart destroy\n      if (this.tooltip) this.tooltip.destroy();\n    }\n  }\n};\n```\n\nFor filtering without breaking animations, what's your current data structure? Are you using datasets array or single dataset with mixed transaction types?",
+      "timestamp_offset_seconds": 28
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok that tooltip cleanup looks good, will try it. for data structure i have a single dataset with transaction objects like `{date: '2024-01-15', amount: 250, type: 'credit'}`. when i filter i'm currently rebuilding the whole dataset which kills the animations",
+      "timestamp_offset_seconds": 46
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Right, rebuilding kills animations. Instead, use Chart.js's built-in filtering with data visibility:\n\n```javascript\n// Keep original data, use filtering function\nconst filterByType = (type) => {\n  const filteredData = originalData.map(item => \n    item.type === type ? item.amount : null\n  );\n  \n  chart.data.datasets[0].data = filteredData;\n  chart.update('active'); // Smooth animation mode\n};\n\n// Or better - use multiple datasets with show/hide:\nconst setupDatasets = () => {\n  const creditData = originalData.filter(t => t.type === 'credit');\n  const debitData = originalData.filter(t => t.type === 'debit');\n  \n  return {\n    datasets: [\n      { label: 'Credit', data: creditData, hidden: false },\n      { label: 'Debit', data: debitData, hidden: false }\n    ]\n  };\n};\n```\n\nSecond approach preserves animations better. How many transactions are you typically rendering?",
+      "timestamp_offset_seconds": 58
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "usually around 10k transactions, sometimes more. the chart gets really sluggish above 5k. that multi-dataset approach looks cleaner but wondering about performance with that much data",
+      "timestamp_offset_seconds": 68
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "10k points will definitely cause performance issues. Here's a few optimizations:\n\n```javascript\n// 1. Data decimation - sample data based on zoom level\nconst decimateData = (data, maxPoints = 1000) => {\n  if (data.length <= maxPoints) return data;\n  const step = Math.ceil(data.length / maxPoints);\n  return data.filter((_, index) => index % step === 0);\n};\n\n// 2. Use Chart.js decimation plugin\nconst chartConfig = {\n  options: {\n    scales: {\n      x: {\n        type: 'time',\n      }\n    },\n    plugins: {\n      decimation: {\n        enabled: true,\n        algorithm: 'lttb', // Largest Triangle Three Buckets\n        samples: 1000\n      }\n    },\n    // Disable animations for large datasets\n    animation: data.length > 5000 ? false : {\n      duration: 750\n    }\n  }\n};\n\n// 3. Virtual scrolling approach - load data in chunks\nconst loadDataChunk = (startDate, endDate) => {\n  const chunk = transactions.filter(t => \n    t.date >= startDate && t.date <= endDate\n  );\n  return decimateData(chunk);\n};\n```\n\nLTTB algorithm is great for time series data - maintains visual shape while reducing points. Want me to show the chunked loading implementation?",
+      "timestamp_offset_seconds": 78
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "perfect! the LTTB decimation is exactly what i needed. implemented it with the tooltip cleanup and multi-dataset filtering - everything's running smooth now even with 15k transactions. chart loads fast and animations work great. thanks for the help!",
+      "timestamp_offset_seconds": 95
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Awesome! LTTB is really effective for preserving the visual characteristics of time series data while keeping performance smooth. The combination of proper tooltip cleanup, dataset-based filtering, and decimation should handle even larger datasets well. Good call on testing with 15k transactions - that's a solid stress test. If you need to handle even more data later, the chunked loading approach can help with initial load times.",
+      "timestamp_offset_seconds": 105
+    }
+  ]
+}

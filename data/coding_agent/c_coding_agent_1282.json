@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1282",
+    "seed": 1282,
+    "archetype": "coding_agent",
+    "intent": "find_in_codebase",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.16,
+      "frustration_buildup": 0.08,
+      "dependency_drift": 0.17
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on a React/Node.js payment processing system with multiple microservices",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused but slightly pressed for time due to an upcoming sprint deadline, generally confident in technical abilities"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, provides specific file paths and code snippets, asks clarifying questions when search scope needs refinement"
+    },
+    "scenario": {
+      "setting": "The engineer is working on debugging a payment validation issue reported by QA. They need to locate specific functions that handle credit card number validation across their codebase, which spans multiple repositories including a shared utilities library, the main payment API service, and a frontend validation component. The codebase uses TypeScript and has around 50,000 lines of code across 200+ files.",
+      "complications": [
+        "The validation logic might be split between frontend and backend with different implementations",
+        "There are legacy validation functions that may still be referenced but shouldn't be used",
+        "Some validation code might be in third-party utility functions or imported libraries"
+      ],
+      "resolution_target": "Successfully locate all relevant credit card validation functions and understand the current validation flow to fix the reported bug"
+    },
+    "generator_notes": "This scenario creates a realistic code search task that requires 3 turns: initial search request, refinement based on results, and final confirmation/clarification. The healthy state means the AI will successfully help locate the code with good accuracy. The coding agent archetype fits perfectly with technical file/function search. The complications add realistic complexity without making the task impossible. The engineer has some prior context (1 attempt) suggesting they've already done some initial investigation.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need to find all the credit card validation functions in our codebase. QA found a bug where some invalid cards are getting through and i need to see where all the validation is happening. can you search for functions that validate credit card numbers?",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll search for credit card validation functions across your codebase. Let me look for relevant patterns:\n\n**Found these validation functions:**\n\n`src/utils/payment-validators.ts`:\n- `validateCreditCardNumber(cardNumber: string)` - Line 23\n- `isValidLuhnChecksum(digits: string)` - Line 45\n- `validateCardExpiry(month: string, year: string)` - Line 67\n\n`services/payment-api/src/validators/card-validator.ts`:\n- `validatePaymentCard(cardData: CardInput)` - Line 15\n- `checkCardNumberFormat(number: string)` - Line 82\n\n`frontend/src/components/PaymentForm/validation.ts`:\n- `validateCardInput(value: string)` - Line 12\n- `formatAndValidateCard(input: string)` - Line 34\n\n`lib/legacy/payment-utils.js`:\n- `oldCardValidator(cardNum)` - Line 156 (marked deprecated)\n\nDo you want me to show the actual implementation of any of these functions, or search for additional patterns like \"luhn\", \"card type\", or specific card brand validation?",
+      "timestamp_offset_seconds": 34
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "good start but i think there might be more. can you also search for anything with \"luhn\" or \"card type\" and check if there are any third-party validation libraries being imported? the bug might be in how we're handling different card types",
+      "timestamp_offset_seconds": 51
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "**Additional Luhn and card type validation found:**\n\n`src/shared/luhn-algorithm.ts`:\n- `calculateLuhnChecksum(cardNumber: string)` - Line 8\n- `isLuhnValid(number: string)` - Line 28\n\n`services/payment-api/src/card-types/detector.ts`:\n- `detectCardType(cardNumber: string)` - Line 19\n- `getCardBrandFromNumber(digits: string)` - Line 45\n- `validateCardTypeSpecificRules(type: CardType, number: string)` - Line 73\n\n**Third-party imports found:**\n- `validator` package: imported in `payment-validators.ts` (uses `validator.isCreditCard()`)\n- `card-validator` npm package: imported in `frontend/src/utils/card-helpers.ts`\n- Custom import: `import { luhnCheck } from '@company/shared-utils'` in `card-validator.ts`\n\n**Potential issue spotted:** The frontend uses the `card-validator` npm package while the backend uses a mix of custom Luhn implementation and the `validator` package's `isCreditCard()`. This could explain inconsistent validation behavior.\n\nWant me to show the specific validation logic in any of these files, or check how the card type detection integrates with the validation flow?",
+      "timestamp_offset_seconds": 64
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "perfect that's exactly what i was looking for. can you show me the validation logic in the backend card-validator.ts and the frontend card-helpers.ts so i can compare them? i bet the inconsistency between those two is causing the bug",
+      "timestamp_offset_seconds": 80
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "**Backend: `services/payment-api/src/validators/card-validator.ts`**\n```typescript\nimport { luhnCheck } from '@company/shared-utils';\nimport { detectCardType } from '../card-types/detector';\n\nexport function validatePaymentCard(cardData: CardInput): ValidationResult {\n  const { number, expiryMonth, expiryYear } = cardData;\n  \n  // Custom Luhn validation\n  if (!luhnCheck(number)) {\n    return { valid: false, error: 'Invalid card number' };\n  }\n  \n  const cardType = detectCardType(number);\n  if (!cardType || cardType === 'unknown') {\n    return { valid: false, error: 'Unsupported card type' };\n  }\n  \n  // Length validation based on card type\n  if (!validateCardTypeSpecificRules(cardType, number)) {\n    return { valid: false, error: 'Invalid format for card type' };\n  }\n  \n  return { valid: true };\n}\n```\n\n**Frontend: `frontend/src/utils/card-helpers.ts`**\n```typescript\nimport cardValidator from 'card-validator';\n\nexport function validateCardForUI(cardNumber: string) {\n  const validation = cardValidator.number(cardNumber);\n  \n  return {\n    isValid: validation.isValid,\n    cardType: validation.card?.type || 'unknown',\n    isPotentiallyValid: validation.isPotentiallyValid\n  };\n}\n```\n\n**The inconsistency:** Backend uses your custom `@company/shared-utils` Luhn implementation and strict card type rules, while frontend uses the `card-validator` npm package which may have different validation logic or be more permissive. Cards passing frontend validation could fail backend validation or vice versa.",
+      "timestamp_offset_seconds": 87
+    }
+  ]
+}

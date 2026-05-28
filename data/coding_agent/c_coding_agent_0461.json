@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0461",
+    "seed": 461,
+    "archetype": "coding_agent",
+    "intent": "add_tests",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.49,
+      "frustration_buildup": 0.56,
+      "dependency_drift": 0.38
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working remotely from Portland. Has been tasked with improving test coverage on a legacy Python codebase before a major client demo next week.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately stressed due to tight deadline, somewhat frustrated with inherited code quality, but generally methodical and detail-oriented in approach to problem-solving."
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical and helpful, but occasionally provides incomplete solutions or makes assumptions about project structure without asking clarifying questions first."
+    },
+    "scenario": {
+      "setting": "The user is working on adding unit tests to a Python payment processing module that handles credit card transactions. The existing code has minimal test coverage and uses an older testing framework (unittest) mixed with some pytest. The module interacts with external APIs (Stripe, PayPal) and has complex validation logic for different card types and international transactions. The user needs to write comprehensive tests but is running into issues with mocking external dependencies and testing edge cases.",
+      "complications": [
+        "The AI suggests test approaches that don't account for the mixed testing framework setup",
+        "Mock recommendations don't properly handle the async API calls in the payment module",
+        "The AI provides generic test examples that miss critical edge cases specific to payment processing"
+      ],
+      "resolution_target": "User gets partial help with test structure and some useful mocking patterns, but still needs to adapt the suggestions significantly for their specific codebase and requirements."
+    },
+    "generator_notes": "This scenario creates an 'at_risk' health state by having the AI provide moderately helpful but incomplete guidance. The user will get some value (basic test structure, general mocking concepts) but will encounter friction due to the AI's assumptions and generic responses. The coding_agent archetype is maintained through technical focus, while the add_tests intent drives the specific testing challenges. The 3-turn arc allows for: initial request → partial AI response with gaps → user clarification/pushback → improved but still imperfect AI guidance. The payment processing domain adds realistic complexity that justifies why generic solutions fall short.\"",
+    "generated_at": "2026-05-27T07:22:39.669Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help writing tests for a payment module in python. we have this legacy code that processes credit cards through stripe and paypal apis and it's a mess - barely any test coverage and we're mixing unittest and pytest. need to get this done before demo next week",
+      "timestamp_offset_seconds": 16
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you add comprehensive test coverage for your payment module! Here's a structured approach:\n\n1. **Test Organization**: I'd recommend standardizing on pytest since it's more flexible. You can run unittest-style tests with pytest too.\n\n2. **Basic Test Structure**:\n```python\nimport pytest\nfrom unittest.mock import Mock, patch\nfrom your_module import PaymentProcessor\n\nclass TestPaymentProcessor:\n    def test_process_stripe_payment(self):\n        processor = PaymentProcessor()\n        # Mock the Stripe API call\n        with patch('stripe.Charge.create') as mock_charge:\n            mock_charge.return_value = {'id': 'ch_123', 'status': 'succeeded'}\n            result = processor.process_payment('stripe', amount=100)\n            assert result['status'] == 'success'\n```\n\n3. **Key areas to test**: Card validation, different payment providers, error handling, and amount calculations.\n\nWhat specific payment flows are you most concerned about testing?",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok but this doesn't handle our async setup - most of our api calls are async/await and you're showing sync mocking. also we have this weird validation chain for international cards that checks country codes and currency conversion rates. the existing tests are half unittest.TestCase classes and half pytest functions so i can't just switch everything",
+      "timestamp_offset_seconds": 51
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right, let me adjust for async and your mixed framework situation.\n\nFor async API mocking:\n```python\nimport pytest\nfrom unittest.mock import AsyncMock, patch\n\n@pytest.mark.asyncio\nasync def test_async_stripe_payment():\n    with patch('your_module.stripe_client.create_charge') as mock_charge:\n        mock_charge.return_value = AsyncMock(return_value={'id': 'ch_123'})\n        processor = PaymentProcessor()\n        result = await processor.process_stripe_payment(amount=100)\n        assert result['charge_id'] == 'ch_123'\n```\n\nFor the mixed framework issue - you can keep your existing unittest.TestCase classes and just add new pytest functions alongside them. Pytest will run both.\n\nFor international validation testing:\n```python\ndef test_international_card_validation():\n    processor = PaymentProcessor()\n    # Test different country/currency combinations\n    assert processor.validate_international_card('4111111111111111', 'US', 'USD')\n    assert not processor.validate_international_card('4111111111111111', 'XX', 'USD')\n```\n\nWhat's the structure of your validation chain? Are you calling external services for currency rates?",
+      "timestamp_offset_seconds": 62
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "better but still missing the point. our validation chain hits like 3 different external apis - country verification service, currency exchange api, and fraud detection. all async. plus we have this complex state machine for handling failed retries with exponential backoff. your examples are way too simple for what we're dealing with",
+      "timestamp_offset_seconds": 84
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Got it - you need much more sophisticated mocking for that complex async pipeline. Here's a more realistic approach:\n\n```python\nimport pytest\nfrom unittest.mock import AsyncMock, patch, MagicMock\n\n@pytest.fixture\nasync def mock_external_services():\n    with patch.multiple(\n        'your_module',\n        country_service=AsyncMock(),\n        currency_service=AsyncMock(), \n        fraud_service=AsyncMock()\n    ) as mocks:\n        # Set up realistic response chains\n        mocks['country_service'].verify_country.return_value = {'valid': True, 'code': 'US'}\n        mocks['currency_service'].get_rate.return_value = {'rate': 1.0, 'updated': '2023-01-01'}\n        mocks['fraud_service'].check_risk.return_value = {'score': 0.1, 'decision': 'approve'}\n        yield mocks\n\n@pytest.mark.asyncio\nasync def test_validation_chain_success(mock_external_services):\n    processor = PaymentProcessor()\n    result = await processor.validate_international_transaction(\n        card='4111111111111111', country='US', amount=100, currency='USD'\n    )\n    assert result['status'] == 'approved'\n    # Verify all services were called in sequence\n    assert mock_external_services['country_service'].verify_country.called\n```\n\nFor the retry logic, you'll want to mock time.sleep and test the exponential backoff pattern. Are you using a specific retry library like tenacity, or is it custom retry logic?",
+      "timestamp_offset_seconds": 97
+    }
+  ]
+}

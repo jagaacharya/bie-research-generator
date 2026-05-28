@@ -1,0 +1,124 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0364",
+    "seed": 364,
+    "archetype": "custom",
+    "intent": "error_recovery",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 9,
+    "expected_layer_z": {
+      "trust_calibration": 0.19,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software developer working remotely for a fintech startup, experienced with APIs but new to this particular payment processing platform",
+      "prior_attempts": 3,
+      "emotional_baseline": "Initially patient and methodical, but growing increasingly concerned about missing a critical deployment deadline due to persistent integration errors"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical support specialist with deep knowledge of payment APIs, systematic in troubleshooting, uses clear step-by-step guidance"
+    },
+    "scenario": {
+      "setting": "The user is integrating a new payment gateway (Stripe Connect) into their company's marketplace application. They've been getting intermittent 400 errors when attempting to create connected accounts for their platform's sellers. The errors seem to occur randomly - sometimes the same payload works, sometimes it fails with cryptic error messages. They have a production deployment scheduled for tomorrow and need to resolve this issue. The user has already tried basic troubleshooting like checking API keys and reviewing documentation, but the inconsistent behavior is puzzling them.",
+      "complications": [
+        "The error messages from the API are not clearly indicating the root cause",
+        "The issue appears to be intermittent, making it difficult to reproduce consistently",
+        "There's time pressure due to an upcoming production deployment deadline",
+        "Previous attempts at fixes seemed to work temporarily but then failed again"
+      ],
+      "resolution_target": "Successfully identify that the issue is related to rate limiting and webhook endpoint configuration, implement proper retry logic and fix the webhook URL, resulting in consistent API calls"
+    },
+    "generator_notes": "This scenario focuses on technical error recovery in a realistic software development context. The user starts with moderate technical knowledge but needs guidance to identify the root cause of intermittent API failures. The 9-turn arc allows for: initial problem description, systematic troubleshooting steps, identification of rate limiting issues, webhook configuration problems, implementation of solutions, testing, and final confirmation. The healthy outcome means the user successfully resolves the integration issues with the AI's methodical guidance, building confidence in both the technical solution and the AI's troubleshooting approach. The complications create realistic friction points that require multiple diagnostic steps and solution attempts.",
+    "generated_at": "2026-05-27T15:40:45.041Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "Hey, I'm having some weird issues with Stripe Connect integration and need help. Been trying to create connected accounts for our marketplace sellers but getting random 400 errors. Same exact payload sometimes works, sometimes fails with vague error messages. Deploy is tomorrow and I'm kinda stuck",
+      "timestamp_offset_seconds": 10
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you troubleshoot those intermittent 400 errors with Stripe Connect. That kind of inconsistent behavior often points to specific issues we can identify systematically.\n\nFirst, let's gather some key details:\n1. What's the exact error message you're seeing in the 400 responses?\n2. Are you getting any error codes along with the message?\n3. What's your current request rate - how frequently are you making these connected account creation calls?\n4. Have you set up webhook endpoints for your Connect integration?",
+      "timestamp_offset_seconds": 15
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "The error message is pretty unhelpful: \"Invalid request: account creation failed\" with error code invalid_request_error. No other details. \n\nRequest rate varies - during testing I might hit it 5-10 times in a few minutes, but in prod it would be maybe 1-2 per hour max. And yeah we have webhooks set up at /api/stripe/webhooks but haven't been monitoring them closely during this integration work",
+      "timestamp_offset_seconds": 43
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That error message is indeed vague, but the pattern you're describing - working sometimes, failing other times with the same payload - combined with your testing rate of 5-10 calls in a few minutes suggests we might be hitting rate limits.\n\nStripe Connect has specific rate limits for account creation (typically 1 request per second for connected accounts), and the webhook configuration can also cause issues if not properly set up.\n\nLet's check two things:\n1. Can you add some logging to capture the exact timestamp of each request and see if the failures correlate with rapid successive calls?\n2. What's the current URL for your webhook endpoint, and have you verified it's responding with 200 status codes to Stripe's test events?",
+      "timestamp_offset_seconds": 53
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "oh shit, rate limiting makes sense. I was definitely hammering it during testing. Let me check the webhook - the URL is https://our-api.dev.company.com/api/stripe/webhooks but now that you mention it I'm not sure it's actually working. How do I test if stripe is hitting it properly?",
+      "timestamp_offset_seconds": 68
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great catch on the rate limiting! Let's verify that webhook endpoint since webhook failures can also cause account creation issues.\n\nHere's how to test your webhook:\n\n1. **Check Stripe Dashboard**: Go to Developers > Webhooks in your Stripe dashboard. You should see your webhook endpoint listed with recent delivery attempts and their response codes.\n\n2. **Test endpoint manually**: Try a simple curl test to your webhook URL:\n```bash\ncurl -X POST https://our-api.dev.company.com/api/stripe/webhooks \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"test\": \"data\"}'\n```\n\n3. **Add logging**: Temporarily add some logging in your webhook handler to see if requests are coming through.\n\nMeanwhile, for the rate limiting, implement a simple delay between requests - even a 1-second pause between account creation attempts should resolve that issue. Are you currently doing any retry logic when you get those 400 errors?",
+      "timestamp_offset_seconds": 81
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "Just checked the dashboard and yep, webhook is failing. Getting 404 responses. Our dev environment routing might be screwed up. And no, no retry logic yet - was planning to add that once I figured out why it was failing randomly.\n\nSo sounds like I have two issues: rate limiting during my testing AND webhook endpoint not working. Should I fix the webhook first or implement the retry logic first?",
+      "timestamp_offset_seconds": 102
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Fix the webhook first - it's likely the more critical issue. Failed webhook deliveries can cause Stripe to mark account creation attempts as incomplete or failed, which would explain the intermittent behavior even when you're not hitting rate limits.\n\nFor the 404 on your webhook:\n1. **Check your routing**: Verify that `/api/stripe/webhooks` route exists in your dev environment\n2. **Test locally first**: If you're running locally, you might need ngrok or similar to expose your local server to Stripe\n3. **Verify the exact URL**: Make sure the webhook URL in Stripe dashboard matches your actual endpoint\n\nOnce the webhook is responding with 200s consistently, then implement retry logic with exponential backoff for the rate limiting:\n```javascript\n// Simple retry with delay\nconst delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));\n// Wait 1-2 seconds between requests\n```\n\nWhat's your current webhook handler supposed to do when it receives events?",
+      "timestamp_offset_seconds": 115
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "Found the issue! The route was there but had a typo in the path - was /api/stripe/webhook (no s) but I registered /api/stripe/webhooks with stripe. Fixed that and now getting 200s.\n\nThe webhook handler is supposed to update our internal seller status when account.updated events come through. Pretty basic - just updating a database record.\n\nNow working on the retry logic. Should I retry immediately on 400 errors or add some delay? And how many retries makes sense?",
+      "timestamp_offset_seconds": 130
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Perfect! That webhook typo was definitely causing issues. With that fixed, your account creation should be much more reliable.\n\nFor retry logic on 400 errors, here's what I'd recommend:\n\n**For rate limiting (429) vs other 400s:**\n- Rate limit errors (429): Retry with exponential backoff (1s, 2s, 4s)\n- General 400 errors: Retry once after 1-second delay, then fail fast\n\n**Retry count**: 3 attempts max for rate limits, 2 attempts for other 400s\n\n```javascript\nconst retryDelays = [1000, 2000, 4000]; // ms\nfor (let attempt = 0; attempt < 3; attempt++) {\n  try {\n    const result = await createConnectedAccount(payload);\n    return result;\n  } catch (error) {\n    if (error.code === 'rate_limit' && attempt < 2) {\n      await delay(retryDelays[attempt]);\n      continue;\n    }\n    throw error; // Don't retry non-rate-limit errors indefinitely\n  }\n}\n```\n\nTry creating a few test accounts now with the webhook fix - you should see much more consistent behavior.",
+      "timestamp_offset_seconds": 141
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "Implemented the retry logic and tested with 5 account creations spaced about 30 seconds apart - all successful! Then tested rapid fire (10 requests quickly) and saw the retry logic kick in perfectly. Getting consistent success now.\n\nOne last question - should I be concerned about webhook event ordering? Like if I get multiple account.updated events in quick succession, could they arrive out of order and cause issues with my database updates?",
+      "timestamp_offset_seconds": 159
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Excellent! Sounds like your integration is solid now. \n\nYes, webhook event ordering is a real concern - Stripe doesn't guarantee events arrive in chronological order, especially under load. Here's how to handle it:\n\n**Best practices for event ordering:**\n1. **Use event timestamps**: Each Stripe event has a `created` timestamp. Compare it with your last processed event timestamp before updating.\n\n2. **Implement idempotency**: Use the event ID to ensure you don't process the same event twice:\n```javascript\nif (await isEventAlreadyProcessed(event.id)) {\n  return; // Skip duplicate\n}\n```\n\n3. **Version-based updates**: If possible, include a version field in your seller records and only update if the incoming event is newer.\n\n4. **Consider queuing**: For high-volume scenarios, queue events and process them sequentially.\n\nFor your marketplace's expected volume (1-2 accounts/hour in prod), simple timestamp checking should be sufficient. Just store the `event.created` timestamp and compare before updating your seller status.\n\nYou're all set for tomorrow's deployment! The webhook fix and retry logic should handle the production load smoothly.",
+      "timestamp_offset_seconds": 171
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "Perfect, adding the event timestamp check now. This has been super helpful - went from random failures to a solid integration. Thanks for the systematic troubleshooting approach, really saved my deployment timeline!",
+      "timestamp_offset_seconds": 186
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "You're very welcome! Great job working through this systematically. You identified and fixed two critical issues: the webhook endpoint typo and rate limiting during testing. The retry logic and event ordering safeguards you've added will make your integration much more robust in production.\n\nYour deployment tomorrow should go smoothly now. If you run into any issues during the production rollout, the troubleshooting approach we used here should help you quickly identify and resolve them. Good luck with the launch!",
+      "timestamp_offset_seconds": 201
+    }
+  ]
+}

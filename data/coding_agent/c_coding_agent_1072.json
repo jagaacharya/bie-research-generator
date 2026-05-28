@@ -1,0 +1,112 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1072",
+    "seed": 1072,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 7,
+    "expected_layer_z": {
+      "trust_calibration": 0.21,
+      "frustration_buildup": 0.13,
+      "dependency_drift": 0.12
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software developer at a fintech startup, 3 years experience with Python and React, working remotely from Portland, Oregon. Has moderate debugging skills but gets stuck on complex integration issues.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially frustrated but methodical, willing to work through problems step-by-step. Appreciates clear explanations and concrete examples."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Patient and systematic debugging partner. Asks clarifying questions, explains reasoning behind suggestions, and provides code examples with clear annotations."
+    },
+    "scenario": {
+      "setting": "The developer is working on a payment processing feature for their company's mobile app. They're integrating with Stripe's API and encountering a mysterious 400 error that only occurs in the staging environment, not locally. The error message is cryptic: 'Invalid request: parameter validation failed' but doesn't specify which parameter. The issue is blocking the sprint delivery scheduled for tomorrow, and they've already spent 2 hours trying different approaches including checking API documentation and comparing request payloads.",
+      "complications": [
+        "The error only manifests in staging environment with real API keys, making debugging harder",
+        "Request logging shows the payload looks identical to working local requests",
+        "Stripe's webhook events are also failing to process correctly in staging",
+        "The staging database has slightly different test data than local development"
+      ],
+      "resolution_target": "Identify that the issue is caused by currency formatting differences between environments - staging data has currency amounts as integers (cents) while local uses decimal strings, causing Stripe's parameter validation to fail."
+    },
+    "generator_notes": "This scenario creates a realistic debugging challenge that requires systematic investigation. The healthy state means the AI will successfully guide the human through the debugging process across 7 turns, likely involving: 1) gathering error details and environment differences, 2) examining request payloads more carefully, 3) checking data formatting, 4) testing the currency format hypothesis, 5) implementing the fix, 6) verifying the solution works, 7) discussing prevention strategies. The complexity is appropriate for a 7-turn conversation while remaining solvable with methodical debugging approaches.",
+    "generated_at": "2026-05-27T07:22:39.674Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help with a stripe integration thats driving me crazy. getting a 400 error \"Invalid request: parameter validation failed\" but ONLY in staging. works fine locally. spent 2 hours on this and our sprint delivery is tomorrow 😤",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "That's a frustrating timing for a staging-only issue! Let's debug this systematically. The \"parameter validation failed\" error from Stripe usually means there's a data format or value issue that's different between your environments.\n\nFirst, can you show me:\n1. The exact request payload you're sending in staging (with sensitive data redacted)\n2. What payment operation you're performing (creating payment intent, charge, etc.)\n3. Are you using the same Stripe API version in both environments?",
+      "timestamp_offset_seconds": 37
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok here's what im sending to create payment intent:\n\n```json\n{\n  \"amount\": 2500,\n  \"currency\": \"usd\",\n  \"payment_method_types\": [\"card\"],\n  \"metadata\": {\n    \"order_id\": \"ORD-12345\"\n  }\n}\n```\n\nthis works locally but fails in staging. same stripe api version (2022-11-15). the weird thing is the request logging shows identical payloads between environments",
+      "timestamp_offset_seconds": 59
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "The payload structure looks correct for Stripe's payment intent creation. Since the logged payloads appear identical but you're getting parameter validation errors only in staging, let's dig deeper into the actual data values.\n\nCan you check:\n1. What's the actual data type of the `amount` field in both environments? (Is it always an integer in both?)\n2. How are you populating the amount value - are you pulling it from your database or calculating it?\n3. Can you add some debug logging right before the Stripe API call to log `typeof amount` and the raw amount value?\n\nMy suspicion is that while the payloads look the same when logged, there might be a subtle data type difference (like string vs integer) that's causing Stripe's validation to fail.",
+      "timestamp_offset_seconds": 65
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "oh interesting... just added the typeof logging and youre right. locally amount is showing as integer but in staging its a string \"2500\". pulling the amount from our order table and the staging db must have different data types somehow",
+      "timestamp_offset_seconds": 83
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Excellent detective work! That's exactly the issue. Stripe expects the `amount` parameter to be an integer (representing cents), not a string. Even though \"2500\" contains the right value, the string type fails their parameter validation.\n\nThis suggests your staging database is storing amounts as VARCHAR/TEXT while your local DB stores them as INTEGER. Quick fixes:\n\n1. **Immediate fix**: Convert to integer before sending to Stripe:\n   ```javascript\n   amount: parseInt(orderAmount, 10)\n   // or\n   amount: Number(orderAmount)\n   ```\n\n2. **Check your staging data**: Look at how amounts are being inserted into your staging database vs local\n\nCan you try the parseInt fix and see if that resolves the 400 error?",
+      "timestamp_offset_seconds": 96
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "yep that fixed the payment intent creation! but now im getting webhook processing errors in staging too. the webhook payload shows amounts as integers but my processing code is expecting strings apparently. this is a mess lol",
+      "timestamp_offset_seconds": 120
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Haha, classic case of fixing one thing and uncovering the next layer! This makes perfect sense - your webhook processing code was written to handle the string amounts from your staging database, but Stripe webhooks always send amounts as integers.\n\nYou'll want to normalize this in your webhook handler. Here's a robust approach:\n\n```javascript\n// In your webhook processing\nconst normalizeAmount = (amount) => {\n  // Handle both string and integer inputs\n  return typeof amount === 'string' ? parseInt(amount, 10) : amount;\n};\n\n// Use it like:\nconst amountInCents = normalizeAmount(webhookData.amount);\n```\n\nThis way your webhook handler works regardless of whether it receives strings or integers. Are you seeing the webhook errors in your Stripe dashboard or in your application logs?",
+      "timestamp_offset_seconds": 125
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "seeing them in both places. stripe dashboard shows my endpoint returning 500 errors. added the normalize function and now webhooks are processing correctly too! \n\nso the root cause was our staging db storing amounts as strings instead of integers like local. any idea why that might happen?",
+      "timestamp_offset_seconds": 148
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Great job getting it all working! The string vs integer storage issue usually happens due to:\n\n1. **Migration differences**: Local and staging databases were created/migrated at different times with different schema definitions\n2. **Data import process**: Staging might be populated via CSV imports or API calls that inserted amounts as strings\n3. **ORM/framework differences**: Different database drivers or ORM settings between environments\n4. **Manual data entry**: Someone might have manually inserted test data as strings in staging\n\nTo prevent this in the future:\n- Add database constraints to enforce integer types for amount columns\n- Include data type validation in your application layer\n- Consider adding integration tests that verify data types match between environments\n- Document the expected data types in your schema\n\nYou might want to run a quick audit of your staging DB to see if other numeric fields have the same string storage issue. But for now, you're unblocked for tomorrow's sprint delivery!",
+      "timestamp_offset_seconds": 153
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "perfect, thanks! gonna add some validation and check other numeric fields tomorrow. this systematic approach really helped - was just randomly trying stuff before",
+      "timestamp_offset_seconds": 169
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "You're welcome! Yeah, environment-specific bugs can be really tricky because they break your normal debugging assumptions. The key is always comparing the actual data flow between environments, not just the code.\n\nGlad we got you unblocked for the sprint delivery. Good luck with the launch tomorrow, and nice work sticking with it - that typeof debugging insight was the breakthrough moment!",
+      "timestamp_offset_seconds": 176
+    }
+  ]
+}

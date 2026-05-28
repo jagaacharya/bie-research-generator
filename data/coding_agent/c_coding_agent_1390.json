@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1390",
+    "seed": 1390,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.44,
+      "frustration_buildup": 0.51,
+      "dependency_drift": 0.48
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on a tight deadline for a payment processing feature, has moderate Python experience but struggling with async programming patterns",
+      "prior_attempts": 2,
+      "emotional_baseline": "Stressed about project timeline, slightly impatient but willing to collaborate, becomes frustrated when solutions don't work as expected"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and helpful but occasionally provides overly complex solutions or misses context about the user's specific constraints and environment"
+    },
+    "scenario": {
+      "setting": "User needs to implement an asynchronous webhook handler in Python using FastAPI that processes payment notifications from Stripe. The handler needs to validate webhook signatures, parse payment data, update their PostgreSQL database, and send confirmation emails. They're working in a Docker containerized environment with existing database models but are struggling with proper async/await patterns and error handling.",
+      "complications": [
+        "The AI suggests using asyncpg directly instead of the user's existing SQLAlchemy async setup",
+        "Code examples provided don't account for the user's specific database schema and model relationships",
+        "Suggested error handling patterns conflict with the existing codebase's exception handling framework"
+      ],
+      "resolution_target": "User gets a working webhook handler but has to spend extra time adapting the AI's suggestions to fit their existing architecture"
+    },
+    "generator_notes": "This scenario creates friction through the AI providing technically correct but contextually misaligned solutions. The user will get help but experience frustration from having to adapt overly generic or complex suggestions. The 'at_risk' health state manifests as the user achieving their goal but with unnecessary friction that could lead to reduced trust in future interactions. The medium arc length allows for an initial request, AI response with complications, and a follow-up where partial resolution occurs but with remaining friction points.",
+    "generated_at": "2026-05-27T07:22:39.676Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help building an async webhook handler for stripe payments in fastapi. need to validate the webhook signature, parse payment data, update my postgres db and send confirmation emails. using sqlalchemy async already but struggling with the async patterns and error handling",
+      "timestamp_offset_seconds": 21
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you build an async Stripe webhook handler! Here's a comprehensive solution using FastAPI with proper async patterns:\n\n```python\nimport asyncio\nimport asyncpg\nimport stripe\nimport smtplib\nfrom email.mime.text import MIMEText\nfrom fastapi import FastAPI, Request, HTTPException\nfrom fastapi.responses import JSONResponse\nimport hashlib\nimport hmac\n\napp = FastAPI()\n\n# Database connection pool\nasync def get_db_pool():\n    return await asyncpg.create_pool(\n        \"postgresql://user:pass@localhost/db\",\n        min_size=1,\n        max_size=10\n    )\n\n@app.post(\"/webhook/stripe\")\nasync def stripe_webhook(request: Request):\n    try:\n        # Get raw body and signature\n        body = await request.body()\n        sig_header = request.headers.get('stripe-signature')\n        \n        # Verify webhook signature\n        endpoint_secret = \"whsec_your_secret_here\"\n        stripe.Webhook.construct_event(body, sig_header, endpoint_secret)\n        \n        # Parse the event\n        event = stripe.Event.construct_from(\n            json.loads(body.decode('utf-8')), stripe.api_key\n        )\n        \n        if event.type == 'payment_intent.succeeded':\n            payment_intent = event.data.object\n            \n            # Process payment with asyncpg\n            pool = await get_db_pool()\n            async with pool.acquire() as conn:\n                await conn.execute(\n                    \"UPDATE payments SET status = $1, stripe_payment_id = $2 WHERE id = $3\",\n                    \"completed\", payment_intent.id, payment_intent.metadata.get('order_id')\n                )\n            \n            # Send email asynchronously\n            await send_confirmation_email(payment_intent.receipt_email)\n            \n        return JSONResponse({\"status\": \"success\"})\n        \n    except Exception as e:\n        raise HTTPException(status_code=400, detail=str(e))\n\nasync def send_confirmation_email(email: str):\n    # Async email sending logic\n    loop = asyncio.get_event_loop()\n    await loop.run_in_executor(None, _send_email_sync, email)\n\ndef _send_email_sync(email: str):\n    # Synchronous SMTP operations\n    msg = MIMEText(\"Payment confirmed!\")\n    msg['To'] = email\n    msg['Subject'] = \"Payment Confirmation\"\n    \n    with smtplib.SMTP('smtp.gmail.com', 587) as server:\n        server.starttls()\n        server.login(\"your_email\", \"password\")\n        server.send_message(msg)\n```\n\nThis uses asyncpg for optimal async database performance and proper error handling with FastAPI's exception system. The email sending is wrapped to handle the blocking SMTP operations properly.",
+      "timestamp_offset_seconds": 31
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "this is way too complex and doesn't work with my existing setup. im already using sqlalchemy async with my models, not raw asyncpg. also my error handling uses a custom exception framework we built. can you give me something that works with sqlalchemy async session and doesn't reinvent everything?",
+      "timestamp_offset_seconds": 52
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right, let me give you something that works with your existing SQLAlchemy async setup:\n\n```python\nfrom fastapi import FastAPI, Request, Depends\nfrom sqlalchemy.ext.asyncio import AsyncSession\nimport stripe\nimport json\n\n@app.post(\"/webhook/stripe\")\nasync def stripe_webhook(\n    request: Request,\n    db: AsyncSession = Depends(get_async_session)  # your existing dependency\n):\n    body = await request.body()\n    sig_header = request.headers.get('stripe-signature')\n    \n    # Verify signature\n    try:\n        event = stripe.Webhook.construct_event(\n            body, sig_header, settings.STRIPE_WEBHOOK_SECRET\n        )\n    except ValueError:\n        return {\"error\": \"Invalid payload\"}\n    except stripe.error.SignatureVerificationError:\n        return {\"error\": \"Invalid signature\"}\n    \n    if event['type'] == 'payment_intent.succeeded':\n        payment_intent = event['data']['object']\n        \n        # Update using your existing models\n        payment = await db.get(Payment, payment_intent.metadata.get('payment_id'))\n        if payment:\n            payment.status = 'completed'\n            payment.stripe_payment_id = payment_intent.id\n            await db.commit()\n            \n            # Send email (you can make this async with your email service)\n            await send_confirmation_email(payment.user.email)\n    \n    return {\"status\": \"success\"}\n\nasync def send_confirmation_email(email: str):\n    # Use your existing email service here\n    pass\n```\n\nThis integrates with your SQLAlchemy async session and existing models. You'll need to adapt the Payment model references to match your schema and plug in your custom exception handling where needed.",
+      "timestamp_offset_seconds": 58
+    }
+  ]
+}

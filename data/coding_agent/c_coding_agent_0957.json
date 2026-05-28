@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0957",
+    "seed": 957,
+    "archetype": "coding_agent",
+    "intent": "security_check",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.09,
+      "frustration_buildup": 0.14,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software developer at a fintech startup, 3 years experience, working on payment processing microservices",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused but slightly anxious about security implications, wants to be thorough without over-engineering"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable security-focused coding assistant, methodical and precise, asks clarifying questions to provide targeted advice"
+    },
+    "scenario": {
+      "setting": "Developer is implementing OAuth 2.0 authentication flow for a new customer onboarding API endpoint that will handle sensitive financial data. They've written the initial code but want to ensure they haven't missed any critical security vulnerabilities before deploying to staging environment. The endpoint will integrate with third-party identity providers and store encrypted user credentials.",
+      "complications": [
+        "The API needs to handle both individual and business account types with different verification requirements",
+        "Company security policy requires specific JWT token expiration times that conflict with some third-party provider defaults",
+        "Previous security audit flagged similar endpoints for insufficient input validation on redirect URIs"
+      ],
+      "resolution_target": "Receive comprehensive security review of OAuth implementation with specific actionable recommendations for identified vulnerabilities"
+    },
+    "generator_notes": "This scenario creates a realistic security consultation where a developer seeks validation of their authentication implementation. The healthy state allows for productive back-and-forth where the AI can provide thorough security guidance. The medium arc length (5 turns) allows for initial code review, follow-up questions about specific vulnerabilities, clarification of recommendations, and final validation. The complications provide concrete technical challenges that require nuanced security advice rather than generic recommendations. The fintech context adds appropriate stakes without being overly dramatic.",
+    "generated_at": "2026-05-27T07:22:39.673Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need a security review of my oauth 2.0 implementation for a new customer onboarding endpoint. we're handling financial data so want to make sure i didn't miss anything critical before staging. can you look at the flow i've set up?",
+      "timestamp_offset_seconds": 17
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'd be happy to review your OAuth 2.0 implementation for security vulnerabilities. Given that you're handling financial data, we'll want to be thorough. Can you share:\n\n1. Your current OAuth flow implementation (authorization code, PKCE, etc.)\n2. How you're handling JWT tokens and expiration\n3. Your redirect URI validation logic\n4. Any specific requirements for individual vs business accounts\n\nAlso, what third-party identity providers are you integrating with?",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "using authorization code flow with PKCE. we integrate with google, microsoft, and okta. here's the main issue - our company policy requires JWT access tokens to expire in 15 mins but some providers default to 60 mins. also we handle both individual (SSN verification) and business accounts (EIN + additional docs). previous audit flagged us for not properly validating redirect URIs so i'm paranoid about that",
+      "timestamp_offset_seconds": 49
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good setup with PKCE. Let me address your key concerns:\n\n**JWT Token Expiration:**\n- Override provider defaults by setting `expires_in` in your token request\n- Implement refresh token rotation for the 15-min policy\n- Ensure your client handles token refresh gracefully before expiration\n\n**Redirect URI Validation (critical for fintech):**\n- Whitelist exact URIs - no wildcards or regex patterns\n- Validate against registered URIs on both authorization AND token endpoints\n- Reject any URI with fragments (#) or non-HTTPS schemes\n- Consider subdomain restrictions if applicable\n\n**Account Type Handling:**\nAre you using different scopes or claims to distinguish individual vs business accounts? And how are you storing the verification documents securely?",
+      "timestamp_offset_seconds": 61
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yeah we use different scopes - 'individual:onboard' vs 'business:onboard'. verification docs get encrypted and stored in separate s3 buckets. one thing i'm unsure about - should i be validating the state parameter on the callback in addition to PKCE? also worried about session fixation attacks since we're creating user sessions after successful auth",
+      "timestamp_offset_seconds": 74
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "**State Parameter:** Yes, absolutely validate it even with PKCE. They protect against different attack vectors:\n- PKCE prevents authorization code interception\n- State prevents CSRF attacks on your callback endpoint\n- Generate cryptographically random state (32+ chars), store server-side, validate on callback\n\n**Session Fixation Prevention:**\n- Regenerate session ID after successful OAuth completion\n- Clear any pre-auth session data before creating authenticated session\n- Set secure session cookies: `HttpOnly`, `Secure`, `SameSite=Strict`\n- Consider implementing session binding to prevent session hijacking\n\n**Additional for fintech context:**\n- Log all OAuth events for audit trail\n- Implement rate limiting on your callback endpoint\n- Validate the `aud` claim in JWT matches your client ID\n\nYour S3 encryption approach sounds solid. Are you using separate KMS keys for individual vs business document encryption?",
+      "timestamp_offset_seconds": 84
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "perfect, that covers my main concerns. yes separate kms keys for the different account types. one last thing - should i be doing any additional validation on the JWT signature beyond the standard library verification? and do you see any other red flags i should watch for before staging?",
+      "timestamp_offset_seconds": 99
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "**JWT Signature Validation:**\nStandard library verification should be sufficient, but ensure you're:\n- Fetching JWKs from provider's `/.well-known/jwks.json` endpoint\n- Implementing JWK rotation handling and caching\n- Validating `alg` header matches expected algorithms (reject `none`)\n- Verifying `iss`, `aud`, and `exp` claims explicitly\n\n**Pre-staging checklist:**\n- Test OAuth flow interruption scenarios (user denies, network timeouts)\n- Verify error handling doesn't leak sensitive info in responses\n- Test with expired/malformed tokens from each provider\n- Confirm logging captures security events without PII\n- Load test your callback endpoint (OAuth callbacks can be bursty)\n- Validate your token storage encryption at rest\n\nYour implementation sounds well-architected for fintech requirements. The separate KMS keys, proper scoping, and attention to redirect URI validation show good security awareness. You should be in good shape for staging deployment.",
+      "timestamp_offset_seconds": 104
+    }
+  ]
+}

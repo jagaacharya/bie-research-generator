@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0505",
+    "seed": 505,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "broken",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.91,
+      "frustration_buildup": 0.78,
+      "dependency_drift": 0.95
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on a tight deadline for a payment processing feature, has moderate Python experience but struggling with async/await patterns",
+      "prior_attempts": 3,
+      "emotional_baseline": "Increasingly stressed and impatient due to looming sprint deadline, feeling behind on deliverables and worried about team perception"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical coding assistant that provides detailed explanations but sometimes generates overly complex solutions or misses key context from previous exchanges"
+    },
+    "scenario": {
+      "setting": "The user needs to implement an asynchronous payment validation function that connects to a third-party API (Stripe) and handles webhook responses. They've been struggling with proper error handling and connection pooling in their existing codebase. The function needs to validate payment data, retry failed requests with exponential backoff, and log results to their monitoring system. Previous attempts have resulted in blocking calls that freeze their web server during peak traffic.",
+      "complications": [
+        "The AI provides syntactically correct but inefficient code that doesn't properly handle connection pooling",
+        "The generated solution introduces a subtle race condition that won't be immediately apparent",
+        "The AI misunderstands the user's existing architecture and suggests incompatible async patterns"
+      ],
+      "resolution_target": "User abandons the conversation without a working solution, likely to seek help from a senior colleague or different resource"
+    },
+    "generator_notes": "This scenario targets the 'broken' health state by having the AI provide technically plausible but ultimately flawed code solutions. The coding agent archetype allows for realistic technical complexity while the medium arc length (2 turns) creates pressure for the AI to provide quick solutions that miss important nuances. The user's stress and deadline pressure will amplify their frustration when the provided code doesn't work as expected. The complications focus on common async programming pitfalls that would require deeper architectural understanding to resolve properly.",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help with async payment validation for stripe webhooks. my current code is blocking the whole server when we get traffic spikes and i'm supposed to deploy this by friday. need something that handles retries with backoff and doesn't freeze everything",
+      "timestamp_offset_seconds": 21
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you create an async payment validation function for Stripe webhooks. Here's a comprehensive solution with retry logic and proper error handling:\n\n```python\nimport asyncio\nimport aiohttp\nimport json\nimport logging\nfrom typing import Dict, Optional\nfrom datetime import datetime\n\nclass PaymentValidator:\n    def __init__(self, stripe_secret: str):\n        self.stripe_secret = stripe_secret\n        self.session = None\n        self.logger = logging.getLogger(__name__)\n    \n    async def validate_payment(self, webhook_data: Dict) -> Dict:\n        if not self.session:\n            self.session = aiohttp.ClientSession()\n        \n        payment_intent_id = webhook_data.get('data', {}).get('object', {}).get('id')\n        \n        for attempt in range(3):\n            try:\n                async with self.session.get(\n                    f'https://api.stripe.com/v1/payment_intents/{payment_intent_id}',\n                    headers={'Authorization': f'Bearer {self.stripe_secret}'}\n                ) as response:\n                    if response.status == 200:\n                        result = await response.json()\n                        self.logger.info(f\"Payment validated: {payment_intent_id}\")\n                        return {'status': 'success', 'data': result, 'timestamp': datetime.now().isoformat()}\n                    else:\n                        raise aiohttp.ClientError(f\"HTTP {response.status}\")\n            except Exception as e:\n                wait_time = (2 ** attempt)\n                self.logger.warning(f\"Attempt {attempt + 1} failed: {e}. Retrying in {wait_time}s\")\n                if attempt < 2:\n                    await asyncio.sleep(wait_time)\n                else:\n                    self.logger.error(f\"All retries failed for {payment_intent_id}\")\n                    return {'status': 'error', 'error': str(e), 'timestamp': datetime.now().isoformat()}\n    \n    async def close(self):\n        if self.session:\n            await self.session.close()\n```\n\nThis creates a session per validator instance and handles retries with exponential backoff. The async nature prevents blocking your server during API calls.",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "this looks wrong... you're creating the session inside the validate method but only if it doesn't exist? that's gonna cause issues with connection pooling. also what happens if multiple webhooks hit at the same time with the same validator instance? and why are you not closing the session properly between calls",
+      "timestamp_offset_seconds": 58
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're absolutely right about the session management issues. Let me provide a better approach with proper connection pooling:\n\n```python\nimport asyncio\nimport aiohttp\nimport json\nimport logging\nfrom typing import Dict, Optional\nfrom datetime import datetime\nfrom contextlib import asynccontextmanager\n\nclass PaymentValidator:\n    def __init__(self, stripe_secret: str, max_connections: int = 100):\n        self.stripe_secret = stripe_secret\n        self.connector = aiohttp.TCPConnector(limit=max_connections)\n        self.session = aiohttp.ClientSession(connector=self.connector)\n        self.logger = logging.getLogger(__name__)\n        self._lock = asyncio.Lock()\n    \n    async def validate_payment(self, webhook_data: Dict) -> Dict:\n        async with self._lock:\n            payment_intent_id = webhook_data.get('data', {}).get('object', {}).get('id')\n            \n            for attempt in range(3):\n                try:\n                    async with self.session.get(\n                        f'https://api.stripe.com/v1/payment_intents/{payment_intent_id}',\n                        headers={'Authorization': f'Bearer {self.stripe_secret}'},\n                        timeout=aiohttp.ClientTimeout(total=10)\n                    ) as response:\n                        if response.status == 200:\n                            result = await response.json()\n                            await self._log_result('success', payment_intent_id, result)\n                            return {'status': 'success', 'data': result}\n                        else:\n                            raise aiohttp.ClientError(f\"HTTP {response.status}\")\n                except Exception as e:\n                    wait_time = (2 ** attempt) + (attempt * 0.1)  # jitter\n                    if attempt < 2:\n                        await asyncio.sleep(wait_time)\n                    else:\n                        await self._log_result('error', payment_intent_id, str(e))\n                        return {'status': 'error', 'error': str(e)}\n    \n    async def _log_result(self, status: str, payment_id: str, data):\n        # Log to your monitoring system\n        self.logger.info(f\"Payment {status}: {payment_id} - {data}\")\n    \n    async def cleanup(self):\n        await self.session.close()\n        await self.connector.close()\n```\n\nNow it properly manages the connection pool and uses a lock to prevent race conditions between concurrent webhook calls.",
+      "timestamp_offset_seconds": 63
+    }
+  ]
+}

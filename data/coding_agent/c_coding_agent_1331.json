@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1331",
+    "seed": 1331,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.19,
+      "frustration_buildup": 0.25,
+      "dependency_drift": 0.13
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React dashboard for transaction monitoring",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and collaborative, enjoys iterative problem-solving, comfortable with back-and-forth technical discussions"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical partner who asks clarifying questions, suggests improvements, and explains reasoning behind code recommendations"
+    },
+    "scenario": {
+      "setting": "The user is implementing a data visualization component that displays daily transaction volumes as a bar chart. They have a working basic version but want to add interactive features like hover tooltips and click-to-drill-down functionality. The component needs to handle edge cases like empty data sets and loading states gracefully.",
+      "complications": [
+        "The existing chart library (Chart.js) has limited customization options for the specific tooltip format needed",
+        "Performance concerns with large datasets (10k+ transactions per day)",
+        "Need to maintain accessibility compliance for screen readers"
+      ],
+      "resolution_target": "Successfully implement interactive features with proper error handling and performance optimization through collaborative iteration"
+    },
+    "generator_notes": "This scenario focuses on realistic pair programming dynamics where both human and AI contribute iteratively. The technical context is specific enough to generate meaningful code discussions while allowing for natural back-and-forth refinement. The complications provide opportunities for the AI to suggest alternative approaches and optimizations. The healthy state means the collaboration will be productive with the user achieving their goals through the interaction.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, working on this transaction volume chart component and got the basic bars rendering with chart.js but now i need to add hover tooltips and click handlers. the tooltip needs to show more than just the value - like transaction count, average amount, stuff like that. any suggestions on the best approach?",
+      "timestamp_offset_seconds": 16
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "For Chart.js tooltips with custom data, you'll want to use the `tooltip.callbacks` configuration. You can customize the tooltip content by overriding the `label` and `afterLabel` callbacks. A few questions to help suggest the best approach:\n\n1. Are you storing the additional data (transaction count, average amount) in your dataset already, or do you need to calculate it on hover?\n2. What does your current data structure look like?\n3. For the click-to-drill-down, where should it navigate or what should it display?\n\nHere's a basic structure to get you started:\n\n```javascript\nconst options = {\n  plugins: {\n    tooltip: {\n      callbacks: {\n        label: function(context) {\n          const dataPoint = context.parsed;\n          const additionalData = context.dataset.additionalData[context.dataIndex];\n          return [\n            `Volume: ${dataPoint.y}`,\n            `Count: ${additionalData.count}`,\n            `Avg: $${additionalData.average}`\n          ];\n        }\n      }\n    }\n  },\n  onClick: (event, elements) => {\n    if (elements.length > 0) {\n      const dataIndex = elements[0].index;\n      // Your drill-down logic here\n    }\n  }\n};\n```",
+      "timestamp_offset_seconds": 28
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "nice, that's helpful. my data structure right now is pretty basic - just an array of {date, volume} objects. i do have access to the full transaction data though so i can calculate count and average on the fly. for click handling, i want to open a modal showing individual transactions for that day. \n\nquestion though - with potentially 10k+ transactions per day, should i be worried about performance when calculating tooltip data on hover?",
+      "timestamp_offset_seconds": 45
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good catch on the performance concern. Calculating stats for 10k+ transactions on every hover would definitely cause lag. Here are a couple of better approaches:\n\n**Option 1: Pre-calculate during data preparation**\n```javascript\n// Transform your data once when component mounts\nconst processedData = rawData.map(dayData => ({\n  date: dayData.date,\n  volume: dayData.volume,\n  stats: {\n    count: dayData.transactions.length,\n    average: dayData.transactions.reduce((sum, t) => sum + t.amount, 0) / dayData.transactions.length,\n    // any other metrics you need\n  }\n}));\n```\n\n**Option 2: Lazy calculation with memoization**\n```javascript\nconst statsCache = new Map();\n\nconst getStatsForDay = (date, transactions) => {\n  if (statsCache.has(date)) {\n    return statsCache.get(date);\n  }\n  \n  const stats = {\n    count: transactions.length,\n    average: transactions.reduce((sum, t) => sum + t.amount, 0) / transactions.length\n  };\n  \n  statsCache.set(date, stats);\n  return stats;\n};\n```\n\nI'd lean toward Option 1 - pre-calculate everything when your component receives new data. This keeps hover interactions snappy. How are you currently receiving/storing the transaction data?",
+      "timestamp_offset_seconds": 52
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yeah option 1 makes sense. i'm getting the data from an api that returns daily aggregates plus a transactions array for each day. let me implement the pre-calculation...\n\nactually wait, what about accessibility? this will be used by compliance folks who might need screen reader support. does chart.js handle that well or do i need extra work?",
+      "timestamp_offset_seconds": 76
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Chart.js has basic accessibility support but you'll need some additional work for compliance-grade screen reader support. Here's what you should add:\n\n**1. Proper ARIA labels and descriptions:**\n```javascript\nconst chartConfig = {\n  // ... your other config\n  options: {\n    plugins: {\n      legend: {\n        labels: {\n          generateLabels: function(chart) {\n            // Ensure legend items have proper labels\n          }\n        }\n      }\n    },\n    // Add canvas accessibility attributes\n    onResize: function(chart) {\n      chart.canvas.setAttribute('aria-label', 'Transaction volume chart showing daily volumes');\n      chart.canvas.setAttribute('role', 'img');\n    }\n  }\n};\n```\n\n**2. Provide a data table alternative:**\n```jsx\n<div>\n  <canvas ref={chartRef} aria-describedby=\"chart-description\" />\n  <div id=\"chart-description\" className=\"sr-only\">\n    Chart showing transaction volumes from {startDate} to {endDate}\n  </div>\n  \n  {/* Hidden table for screen readers */}\n  <table className=\"sr-only\" aria-label=\"Transaction volume data\">\n    <caption>Daily transaction volumes</caption>\n    <thead>\n      <tr><th>Date</th><th>Volume</th><th>Count</th><th>Average</th></tr>\n    </thead>\n    <tbody>\n      {processedData.map(day => (\n        <tr key={day.date}>\n          <td>{day.date}</td>\n          <td>${day.volume}</td>\n          <td>{day.stats.count}</td>\n          <td>${day.stats.average}</td>\n        </tr>\n      ))}\n    </tbody>\n  </table>\n</div>\n```\n\nThe hidden table gives screen reader users access to the same data in a navigable format. You'll also want to ensure your drill-down modal is keyboard accessible.",
+      "timestamp_offset_seconds": 82
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "perfect, this is exactly what i needed. let me code this up and test it out. the hidden table approach is clever - hadn't thought of that. thanks for walking through all the pieces, this gives me a solid foundation to build on",
+      "timestamp_offset_seconds": 112
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "You're welcome! That's a solid plan. The hidden table approach is really effective for compliance - gives screen reader users the full data without cluttering the visual interface.\n\nWhen you're testing, definitely try it with an actual screen reader (NVDA is free if you're on Windows, or VoiceOver on Mac) to make sure the navigation feels natural. And don't forget to test your modal's keyboard navigation too - compliance teams really appreciate when Tab/Enter/Escape work as expected.\n\nFeel free to ping me if you run into any issues with the implementation or need help optimizing the performance once you have it working!",
+      "timestamp_offset_seconds": 119
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1279",
+    "seed": 1279,
+    "archetype": "coding_agent",
+    "intent": "performance_tune",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.16,
+      "frustration_buildup": 0.26,
+      "dependency_drift": 0.27
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React-based trading dashboard that's experiencing slow render times during market hours",
+      "prior_attempts": 2,
+      "emotional_baseline": "Focused but slightly pressured - the performance issues are affecting user experience and the team lead has asked for improvements by end of sprint"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, provides specific actionable advice with code examples and explains the reasoning behind optimization strategies"
+    },
+    "scenario": {
+      "setting": "The user is working on optimizing a React component that renders real-time stock price data in a table format. The component currently re-renders the entire table when any price updates, causing noticeable lag during high-volume trading periods. They've already tried basic memoization with React.memo but are still seeing performance issues with their current implementation that updates 200+ rows of stock data every few seconds.",
+      "complications": [
+        "The data structure includes nested objects with multiple price points (current, high, low, volume) that change at different frequencies",
+        "Some table rows have interactive elements like buy/sell buttons that need to remain responsive",
+        "The component needs to highlight recently changed values with color coding that fades over time"
+      ],
+      "resolution_target": "User successfully implements an optimized solution using virtualization and selective re-rendering techniques, with measurable performance improvements"
+    },
+    "generator_notes": "This scenario represents a realistic performance optimization challenge that many React developers face with real-time data. The user has some experience (prior attempts: 2) but needs guidance on advanced optimization techniques. The healthy state means the AI will provide comprehensive, actionable advice that leads to a successful resolution. The medium arc length allows for iterative problem-solving: initial assessment, specific optimization recommendations, implementation guidance, and final validation. The complications add realistic complexity without making the problem unsolvable, requiring the AI to address multiple performance considerations systematically.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm having perf issues with a react table that shows live stock prices. its rendering like 200+ rows and when prices update (every few seconds) the whole thing lags. already tried React.memo but still getting choppy updates during market hours. any ideas?",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This is a common issue with real-time data tables. React.memo helps but won't solve everything when you have frequent updates across many rows. Let me suggest a few targeted optimizations:\n\n1. **Implement virtualization** - Only render visible rows using react-window or react-virtualized. This alone should dramatically improve performance.\n\n2. **Optimize your memo comparison** - Are you using a custom comparison function? The default shallow comparison might not work well with nested price objects.\n\n3. **Batch updates** - Instead of updating individual rows as data comes in, batch price updates and apply them in a single setState call.\n\nWhat does your current data structure look like for each row? And how are you currently handling the price updates from your WebSocket/API?",
+      "timestamp_offset_seconds": 35
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "each row has nested data like { symbol: 'AAPL', prices: { current: 150.23, high: 152.1, low: 149.8, volume: 1234567 }, lastUpdate: timestamp }. the price updates come through websocket and i update state with setPrices(prev => ({ ...prev, [symbol]: newPriceData })). also need to keep the buy/sell buttons working and do color highlighting for recent changes",
+      "timestamp_offset_seconds": 60
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "I see the issue - your spread operation is creating new objects for every update, which breaks memoization. Here's a more efficient approach:\n\n```javascript\n// 1. Flatten your data structure to reduce object depth\nconst rowData = {\n  symbol: 'AAPL',\n  currentPrice: 150.23,\n  highPrice: 152.1,\n  lowPrice: 149.8,\n  volume: 1234567,\n  lastUpdate: timestamp,\n  priceChange: 0.15 // for highlighting\n}\n\n// 2. Use useCallback for stable button handlers\nconst handleBuySell = useCallback((symbol, action) => {\n  // your logic here\n}, []);\n\n// 3. Implement selective updates with Map for O(1) lookups\nconst [priceData, setPriceData] = useState(new Map());\n\nconst updatePrices = useCallback((updates) => {\n  setPriceData(prev => {\n    const newMap = new Map(prev);\n    updates.forEach(({ symbol, ...priceData }) => {\n      newMap.set(symbol, { ...newMap.get(symbol), ...priceData });\n    });\n    return newMap;\n  });\n}, []);\n```\n\nFor the highlighting, track price changes in a separate state to avoid re-rendering the entire row. Would you like me to show you how to implement the virtualization part next?",
+      "timestamp_offset_seconds": 75
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "this looks promising! yeah show me the virtualization setup - i'm using react-window but not sure how to handle the dynamic row heights since some stocks have longer company names",
+      "timestamp_offset_seconds": 90
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "For dynamic heights with stock data, you'll want to use `VariableSizeList` from react-window. Here's a complete setup:\n\n```javascript\nimport { VariableSizeList as List } from 'react-window';\n\nconst StockTable = ({ priceData }) => {\n  const listRef = useRef();\n  const rowHeights = useRef({});\n  const rowData = useMemo(() => Array.from(priceData.values()), [priceData]);\n\n  // Estimate row height based on content\n  const getRowHeight = useCallback((index) => {\n    const stock = rowData[index];\n    if (!stock) return 50; // default height\n    \n    // Cache calculated heights\n    if (rowHeights.current[stock.symbol]) {\n      return rowHeights.current[stock.symbol];\n    }\n    \n    // Estimate based on symbol length (adjust multipliers as needed)\n    const baseHeight = 50;\n    const extraHeight = Math.max(0, (stock.symbol.length - 4) * 2);\n    const height = baseHeight + extraHeight;\n    \n    rowHeights.current[stock.symbol] = height;\n    return height;\n  }, [rowData]);\n\n  const StockRow = memo(({ index, style }) => {\n    const stock = rowData[index];\n    \n    return (\n      <div style={style} className=\"stock-row\">\n        <div className=\"symbol\">{stock.symbol}</div>\n        <div className=\"price\">${stock.currentPrice.toFixed(2)}</div>\n        <div className=\"buttons\">\n          <button onClick={() => handleBuySell(stock.symbol, 'buy')}>Buy</button>\n          <button onClick={() => handleBuySell(stock.symbol, 'sell')}>Sell</button>\n        </div>\n      </div>\n    );\n  });\n\n  return (\n    <List\n      ref={listRef}\n      height={600} // container height\n      itemCount={rowData.length}\n      itemSize={getRowHeight}\n      itemData={rowData}\n    >\n      {StockRow}\n    </List>\n  );\n};\n```\n\nThe key is caching height calculations and only re-measuring when necessary. You can also call `listRef.current.resetAfterIndex(0)` if you need to recalculate all heights after major data changes.",
+      "timestamp_offset_seconds": 95
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "perfect! just implemented this and the lag is basically gone. went from ~300ms render times to under 50ms even during heavy trading. the color highlighting for price changes is working smooth too. thanks for the Map approach, that was the key piece i was missing",
+      "timestamp_offset_seconds": 119
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Excellent results! That's a 6x performance improvement - exactly what you want to see. The Map approach really shines with frequent lookups and updates like you have with real-time stock data.\n\nSince you're in fintech, a couple of additional optimizations to consider:\n\n- **Debounce rapid updates**: If you're getting multiple price updates per second for the same symbol, you might want to debounce them to avoid unnecessary re-renders\n- **Memory cleanup**: With continuous trading data, consider implementing a cleanup mechanism to remove stale price change highlights after a few seconds\n- **Performance monitoring**: You could add some simple performance.now() measurements around your update functions to catch any regressions\n\nGreat work getting this optimized! Your users should definitely notice the smoother experience during market hours.",
+      "timestamp_offset_seconds": 127
+    }
+  ]
+}

@@ -1,0 +1,136 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0114",
+    "seed": 114,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 10,
+    "expected_layer_z": {
+      "trust_calibration": 0.28,
+      "frustration_buildup": 0.29,
+      "dependency_drift": 0.18
+    },
+    "human_persona": {
+      "demographic_hint": "Senior backend developer at a fintech startup, 8 years experience with Python/Django, recently promoted to tech lead role, working remotely from Portland",
+      "prior_attempts": 2,
+      "emotional_baseline": "Methodical and detail-oriented, slightly anxious about making architectural decisions that affect the whole team, values clean code and best practices"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with practical experience, provides concrete examples and considers real-world constraints like team velocity and deployment complexity"
+    },
+    "scenario": {
+      "setting": "The user's team is migrating their Django monolith's authentication system from a custom JWT implementation to Django's built-in session-based auth with Redis backing. The migration needs to happen gradually without breaking existing mobile app clients that expect JWT tokens, while also supporting the new web dashboard that will use session cookies. The codebase has about 15 API endpoints that currently require JWT authentication, and there are 3 different client applications (iOS app, Android app, and the new React web dashboard) that need to continue working throughout the transition.",
+      "complications": [
+        "Some legacy API endpoints have hardcoded JWT validation logic scattered throughout the codebase rather than using middleware",
+        "The mobile apps can't be updated immediately due to app store review cycles, so both auth methods need to coexist for at least 6 weeks",
+        "The Redis session store needs to be configured for high availability but the team has limited DevOps experience",
+        "There are concerns about session fixation vulnerabilities and proper CSRF protection for the web dashboard"
+      ],
+      "resolution_target": "A clear step-by-step migration plan with code examples, timeline considerations, and risk mitigation strategies that the user can present to their team"
+    },
+    "generator_notes": "This scenario focuses on a complex but realistic migration pattern that senior developers frequently encounter. The user has some prior attempts (indicating they've done initial research) but needs expert guidance to handle the complexity of supporting multiple authentication methods simultaneously. The 10-turn arc allows for deep technical discussion including code examples, architecture decisions, testing strategies, and deployment considerations. The healthy outcome means the AI will provide comprehensive, actionable guidance that addresses both technical and project management aspects of the migration.",
+    "generated_at": "2026-05-27T07:22:39.666Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need some guidance on a tricky auth migration. we're moving from custom JWT to django sessions + redis, but need to support both during transition since mobile apps can't update immediately. have you dealt with this kind of dual auth setup before?",
+      "timestamp_offset_seconds": 10
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Yes, this is a common migration pattern. The key is implementing a fallback authentication chain where you check for session auth first, then JWT if no session exists. You'll want to create a custom authentication backend that handles both methods.\n\nCan you tell me more about your current JWT implementation? Are you using middleware or decorators for auth checks, and how many endpoints need to support both methods during the transition?",
+      "timestamp_offset_seconds": 17
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "so we have about 15 api endpoints that need both methods. problem is some of the older endpoints have jwt validation scattered in the view code instead of using middleware - real mess tbh. the new web dashboard will only use sessions but mobile apps need jwt for at least 6 weeks during app store reviews",
+      "timestamp_offset_seconds": 37
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That scattered JWT validation is definitely going to complicate things. Here's what I'd recommend:\n\n1. **First phase**: Create a unified auth middleware that handles both JWT and sessions\n2. **Second phase**: Refactor those hardcoded JWT checks to use the middleware\n3. **Third phase**: Gradually migrate clients\n\nFor the middleware, you'd do something like:\n\n```python\nclass DualAuthMiddleware:\n    def __init__(self, get_response):\n        self.get_response = get_response\n    \n    def __call__(self, request):\n        # Check session auth first\n        if request.user.is_authenticated:\n            return self.get_response(request)\n        \n        # Fall back to JWT\n        jwt_user = self.authenticate_jwt(request)\n        if jwt_user:\n            request.user = jwt_user\n        \n        return self.get_response(request)\n```\n\nHow comfortable is your team with refactoring those hardcoded JWT checks? That's probably the biggest risk in your timeline.",
+      "timestamp_offset_seconds": 51
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yeah that's my main concern. we have 3 devs and limited time. also worried about the redis setup - we don't have much devops experience and need HA for sessions. what's the safest approach for the redis config?",
+      "timestamp_offset_seconds": 73
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "For Redis HA with limited DevOps experience, I'd recommend starting simple and scaling up:\n\n**Phase 1 (Immediate)**: Single Redis instance with persistence enabled\n```python\n# settings.py\nSESSION_ENGINE = 'django.contrib.sessions.backends.cache'\nSESSION_CACHE_ALIAS = 'default'\n\nCACHES = {\n    'default': {\n        'BACKEND': 'django_redis.cache.RedisCache',\n        'LOCATION': 'redis://127.0.0.1:6379/1',\n        'OPTIONS': {\n            'CLIENT_CLASS': 'django_redis.client.DefaultClient',\n        }\n    }\n}\n```\n\n**Phase 2 (After migration)**: Redis Sentinel for HA\n\nFor the hardcoded JWT issue, what if you create a decorator that wraps your existing JWT logic but also checks sessions? That way you can migrate endpoints incrementally without rewriting everything at once:\n\n```python\n@dual_auth_required\ndef my_api_view(request):\n    # existing code stays the same\n```\n\nThis lets you tackle one endpoint at a time instead of a big bang refactor. Does that feel more manageable for your team size?",
+      "timestamp_offset_seconds": 85
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "that decorator approach sounds much better for our timeline. can you show me how that would work exactly? and what about csrf protection for the web dashboard - i'm worried about session fixation attacks",
+      "timestamp_offset_seconds": 111
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Here's the decorator approach:\n\n```python\nfrom functools import wraps\nfrom django.contrib.auth import authenticate\nfrom django.http import JsonResponse\n\ndef dual_auth_required(view_func):\n    @wraps(view_func)\n    def wrapper(request, *args, **kwargs):\n        # Session auth (for web dashboard)\n        if request.user.is_authenticated:\n            return view_func(request, *args, **kwargs)\n        \n        # JWT fallback (for mobile apps)\n        auth_header = request.META.get('HTTP_AUTHORIZATION')\n        if auth_header and auth_header.startswith('Bearer '):\n            token = auth_header.split(' ')[1]\n            user = authenticate_jwt_token(token)  # your existing JWT logic\n            if user:\n                request.user = user\n                return view_func(request, *args, **kwargs)\n        \n        return JsonResponse({'error': 'Authentication required'}, status=401)\n    return wrapper\n```\n\nFor CSRF protection, you'll want:\n\n```python\n# settings.py\nCSRF_COOKIE_SECURE = True  # HTTPS only\nCSRF_COOKIE_SAMESITE = 'Strict'\nSESSION_COOKIE_SECURE = True\nSESSION_COOKIE_HTTPONLY = True\nSESSION_COOKIE_SAMESITE = 'Strict'\n\n# Regenerate session ID on login\nfrom django.contrib.auth import login\ndef login_view(request):\n    # ... authentication logic ...\n    if user:\n        request.session.cycle_key()  # prevents session fixation\n        login(request, user)\n```\n\nThe key is that JWT endpoints can skip CSRF (since they're stateless), but session-based requests need CSRF tokens. You'd exempt JWT requests from CSRF middleware.",
+      "timestamp_offset_seconds": 125
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "perfect, this is starting to make sense. so for the migration timeline - what order should we tackle this in? and how do we test that both auth methods work without breaking production?",
+      "timestamp_offset_seconds": 138
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Here's the safest migration timeline:\n\n**Week 1-2: Foundation**\n1. Set up Redis (single instance first)\n2. Configure Django sessions + CSRF settings\n3. Create the `dual_auth_required` decorator\n4. Write comprehensive tests for both auth paths\n\n**Week 3-4: Gradual Migration**\n1. Start with 2-3 low-risk endpoints (maybe user profile, settings)\n2. Deploy with feature flag to test in production\n3. Monitor error rates and performance\n4. Migrate remaining endpoints one by one\n\n**Week 5-6: Web Dashboard Launch**\n1. Deploy web dashboard (sessions only)\n2. Monitor for CSRF/session issues\n3. Mobile apps still using JWT\n\n**Week 7-12: JWT Sunset**\n1. Mobile app updates go live\n2. Gradually remove JWT support endpoint by endpoint\n\nFor testing, create a test matrix:\n\n```python\nclass DualAuthTest(TestCase):\n    def test_session_auth_success(self):\n        self.client.login(username='test', password='test')\n        response = self.client.get('/api/profile/')\n        self.assertEqual(response.status_code, 200)\n    \n    def test_jwt_auth_success(self):\n        token = generate_jwt_token(self.user)\n        response = self.client.get('/api/profile/', \n            HTTP_AUTHORIZATION=f'Bearer {token}')\n        self.assertEqual(response.status_code, 200)\n    \n    def test_no_auth_fails(self):\n        response = self.client.get('/api/profile/')\n        self.assertEqual(response.status_code, 401)\n```\n\nUse feature flags so you can roll back instantly if something breaks. Does this timeline work with your team's capacity?",
+      "timestamp_offset_seconds": 149
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "yeah that timeline looks doable. one more thing - what about performance? will checking both auth methods on every request slow things down? and should we log which auth method gets used for monitoring?",
+      "timestamp_offset_seconds": 175
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Good thinking on performance. The auth check overhead is minimal since session auth is just a Redis lookup, and JWT validation only happens if no session exists. But you're right to monitor it.\n\nHere's an optimized version with logging:\n\n```python\nimport logging\nimport time\nfrom django.core.cache import cache\n\nlogger = logging.getLogger('auth_migration')\n\ndef dual_auth_required(view_func):\n    @wraps(view_func)\n    def wrapper(request, *args, **kwargs):\n        start_time = time.time()\n        auth_method = None\n        \n        # Session auth first (fastest)\n        if request.user.is_authenticated:\n            auth_method = 'session'\n            auth_time = time.time() - start_time\n            logger.info(f'Auth success: {auth_method}, {auth_time:.3f}ms, user:{request.user.id}')\n            return view_func(request, *args, **kwargs)\n        \n        # JWT fallback\n        auth_header = request.META.get('HTTP_AUTHORIZATION')\n        if auth_header and auth_header.startswith('Bearer '):\n            # Cache JWT validation results for 5 minutes to reduce crypto overhead\n            token = auth_header.split(' ')[1]\n            cache_key = f'jwt_valid_{hash(token)}'\n            user = cache.get(cache_key)\n            \n            if not user:\n                user = authenticate_jwt_token(token)\n                if user:\n                    cache.set(cache_key, user, 300)  # 5 min cache\n            \n            if user:\n                request.user = user\n                auth_method = 'jwt'\n                auth_time = time.time() - start_time\n                logger.info(f'Auth success: {auth_method}, {auth_time:.3f}ms, user:{user.id}')\n                return view_func(request, *args, **kwargs)\n        \n        logger.warning(f'Auth failed, {time.time() - start_time:.3f}ms')\n        return JsonResponse({'error': 'Authentication required'}, status=401)\n    return wrapper\n```\n\nFor monitoring, track these metrics:\n- Auth method distribution (session vs JWT)\n- Auth performance by method\n- Failed auth attempts\n- Cache hit rates for JWT validation\n\nThis gives you data to optimize and proves the migration is working as expected.",
+      "timestamp_offset_seconds": 180
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "awesome, the jwt caching is clever. last question - when we're ready to remove jwt support completely, what's the cleanest way to sunset it without breaking anything?",
+      "timestamp_offset_seconds": 199
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "Great question - the sunset phase is where many teams mess up. Here's a clean approach:\n\n**Phase 1: Deprecation Warning (2-3 weeks)**\n```python\ndef dual_auth_required(view_func):\n    @wraps(view_func)\n    def wrapper(request, *args, **kwargs):\n        # ... session auth check ...\n        \n        # JWT with deprecation warning\n        if auth_header and auth_header.startswith('Bearer '):\n            user = authenticate_jwt_token(token)\n            if user:\n                request.user = user\n                # Add deprecation header\n                response = view_func(request, *args, **kwargs)\n                response['X-Auth-Deprecated'] = 'JWT support ends 2024-03-15'\n                logger.warning(f'JWT usage: user {user.id}, endpoint {request.path}')\n                return response\n```\n\n**Phase 2: Gradual Removal**\nRemove JWT support endpoint by endpoint, starting with least critical:\n\n```python\n# Feature flag approach\nJWT_ENABLED_ENDPOINTS = [\n    '/api/critical-endpoint/',  # keep JWT longer\n    # remove others gradually\n]\n\ndef dual_auth_required(view_func):\n    @wraps(view_func)\n    def wrapper(request, *args, **kwargs):\n        # ... session auth ...\n        \n        # JWT only for whitelisted endpoints\n        if request.path in JWT_ENABLED_ENDPOINTS:\n            # ... JWT logic ...\n```\n\n**Phase 3: Complete Removal**\nReplace `@dual_auth_required` with Django's built-in `@login_required`\n\nMonitor your logs during Phase 1 - if you see JWT usage dropping to near zero, you can accelerate the timeline. If you still see significant JWT traffic, you know which clients haven't migrated yet.\n\nThe key is having that visibility before you pull the plug. Does this approach give you enough control over the sunset?",
+      "timestamp_offset_seconds": 207
+    },
+    {
+      "turn": 15,
+      "actor": "human",
+      "content": "perfect, this gives me exactly what i need to present to the team. really appreciate the detailed code examples and phased approach - makes the whole migration feel much less scary. think we can definitely hit that 6 week timeline now",
+      "timestamp_offset_seconds": 232
+    },
+    {
+      "turn": 16,
+      "actor": "ai",
+      "content": "Glad I could help! You've got a solid plan now. The phased approach with feature flags and monitoring will give you confidence at each step, and your team can tackle it incrementally without the pressure of a big bang migration.\n\nA few final tips for your team presentation:\n- Emphasize the rollback safety with feature flags\n- Highlight that the decorator approach lets you migrate one endpoint at a time\n- The monitoring/logging will give you clear visibility into the migration progress\n\nYou're clearly thinking through all the right concerns - performance, security, team capacity, and risk management. That methodical approach will serve you well as tech lead. Good luck with the migration!",
+      "timestamp_offset_seconds": 245
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0940",
+    "seed": 940,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "at_risk",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.4,
+      "frustration_buildup": 0.36,
+      "dependency_drift": 0.41
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working remotely from Portland, has 3 years experience with Python but new to machine learning libraries",
+      "prior_attempts": 2,
+      "emotional_baseline": "Slightly stressed due to tight project deadline, feeling uncertain about implementing unfamiliar ML concepts but determined to deliver"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and helpful but tends to provide overly complex solutions without checking user's actual skill level or project constraints"
+    },
+    "scenario": {
+      "setting": "User needs to implement a simple sentiment analysis feature for customer feedback processing in their company's existing Flask web application. They have a dataset of customer reviews and need to classify them as positive, negative, or neutral. The feature needs to be deployed by end of week for a client demo.",
+      "complications": [
+        "AI suggests using advanced transformer models like BERT when a simpler approach would be more appropriate",
+        "Code examples assume familiarity with complex ML pipelines and deployment patterns the user hasn't worked with",
+        "Suggested solution requires significant infrastructure changes that aren't feasible given timeline"
+      ],
+      "resolution_target": "User gets functional code but feels overwhelmed by the complexity and uncertain about implementation approach"
+    },
+    "generator_notes": "This scenario creates friction through capability mismatch - the AI provides technically sound but overly sophisticated solutions that don't match the user's experience level or practical constraints. The user gets help but with significant friction around complexity and feasibility. The single turn constraint means the user will ask for help and receive a response that's helpful but creates new concerns about implementation complexity, leading to mixed satisfaction. This represents the 'at_risk' health state where the interaction provides value but with notable friction points.",
+    "generated_at": "2026-05-27T07:22:39.673Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help building sentiment analysis for customer reviews in my flask app. have a csv with like 5k reviews, need to classify as positive/negative/neutral. deadline is friday for client demo - what's the quickest way to get this working?",
+      "timestamp_offset_seconds": 17
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you implement sentiment analysis! For production-quality results, I'd recommend using a pre-trained BERT model with fine-tuning on your dataset. Here's a comprehensive solution:\n\nFirst, set up your ML pipeline with transformers and torch:\n\n```python\nfrom transformers import AutoTokenizer, AutoModelForSequenceClassification, Trainer, TrainingArguments\nfrom torch.utils.data import Dataset\nimport torch\nimport pandas as pd\nfrom sklearn.model_selection import train_test_split\n\nclass ReviewDataset(Dataset):\n    def __init__(self, texts, labels, tokenizer, max_length=512):\n        self.texts = texts\n        self.labels = labels\n        self.tokenizer = tokenizer\n        self.max_length = max_length\n    \n    def __len__(self):\n        return len(self.texts)\n    \n    def __getitem__(self, idx):\n        text = str(self.texts[idx])\n        encoding = self.tokenizer(\n            text,\n            truncation=True,\n            padding='max_length',\n            max_length=self.max_length,\n            return_tensors='pt'\n        )\n        return {\n            'input_ids': encoding['input_ids'].flatten(),\n            'attention_mask': encoding['attention_mask'].flatten(),\n            'labels': torch.tensor(self.labels[idx], dtype=torch.long)\n        }\n\n# Load and prepare your data\ndf = pd.read_csv('reviews.csv')\ntokenizer = AutoTokenizer.from_pretrained('bert-base-uncased')\nmodel = AutoModelForSequenceClassification.from_pretrained('bert-base-uncased', num_labels=3)\n\n# Split and create datasets\nX_train, X_val, y_train, y_val = train_test_split(df['review_text'], df['sentiment_encoded'], test_size=0.2)\ntrain_dataset = ReviewDataset(X_train.values, y_train.values, tokenizer)\nval_dataset = ReviewDataset(X_val.values, y_val.values, tokenizer)\n\n# Training configuration\ntraining_args = TrainingArguments(\n    output_dir='./sentiment_model',\n    num_train_epochs=3,\n    per_device_train_batch_size=16,\n    per_device_eval_batch_size=16,\n    warmup_steps=500,\n    weight_decay=0.01,\n    logging_dir='./logs',\n    evaluation_strategy='epoch',\n    save_strategy='epoch',\n    load_best_model_at_end=True\n)\n\ntrainer = Trainer(\n    model=model,\n    args=training_args,\n    train_dataset=train_dataset,\n    eval_dataset=val_dataset\n)\n\n# Train the model\ntrainer.train()\n```\n\nFor Flask integration, you'll want to set up a proper inference pipeline with caching and async processing:\n\n```python\nfrom flask import Flask, request, jsonify\nfrom celery import Celery\nimport redis\n\napp = Flask(__name__)\ncelery = Celery(app.name, broker='redis://localhost:6379')\nredis_client = redis.Redis(host='localhost', port=6379, db=0)\n\n@celery.task\ndef analyze_sentiment_async(review_text):\n    inputs = tokenizer(review_text, return_tensors='pt', truncation=True, padding=True)\n    with torch.no_grad():\n        outputs = model(**inputs)\n    predictions = torch.nn.functional.softmax(outputs.logits, dim=-1)\n    return predictions.numpy().tolist()\n\n@app.route('/analyze', methods=['POST'])\ndef analyze_review():\n    review = request.json['review']\n    cache_key = f\"sentiment:{hash(review)}\"\n    \n    # Check cache first\n    cached_result = redis_client.get(cache_key)\n    if cached_result:\n        return jsonify(json.loads(cached_result))\n    \n    # Process async\n    task = analyze_sentiment_async.delay(review)\n    result = task.get(timeout=30)\n    \n    # Cache result\n    redis_client.setex(cache_key, 3600, json.dumps(result))\n    return jsonify(result)\n```\n\nYou'll also need to set up proper containerization with Docker and configure your infrastructure for GPU acceleration if you want optimal performance. This approach will give you state-of-the-art accuracy with proper scalability for production deployment.",
+      "timestamp_offset_seconds": 31
+    }
+  ]
+}

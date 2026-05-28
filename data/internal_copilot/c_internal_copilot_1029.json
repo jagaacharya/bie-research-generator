@@ -1,0 +1,112 @@
+{
+  "spec": {
+    "conversation_id": "c_internal_copilot_1029",
+    "seed": 1029,
+    "archetype": "internal_copilot",
+    "intent": "docs_lookup",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 7,
+    "expected_layer_z": {
+      "trust_calibration": 0.26,
+      "frustration_buildup": 0.18,
+      "dependency_drift": 0.29
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on API integration project with tight deadline",
+      "prior_attempts": 2,
+      "emotional_baseline": "Focused but slightly pressured due to project timeline, appreciates thorough documentation and clear examples"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional technical assistant with deep knowledge of APIs, documentation standards, and development workflows"
+    },
+    "scenario": {
+      "setting": "The user is integrating their company's payment processing system with Stripe's API for a new mobile checkout feature. They need to understand webhook implementation, error handling patterns, and testing procedures. The integration involves handling payment intents, subscription billing, and dispute management. The user has already reviewed basic Stripe documentation but needs deeper guidance on best practices, edge cases, and production deployment considerations.",
+      "complications": [
+        "Multiple webhook endpoints need different authentication methods",
+        "Legacy system compatibility requires custom error mapping",
+        "PCI compliance requirements affect data handling approach",
+        "Rate limiting concerns for high-volume transaction periods"
+      ],
+      "resolution_target": "User successfully locates comprehensive documentation and examples for webhook implementation, understands error handling patterns, and has clear next steps for testing and deployment"
+    },
+    "generator_notes": "This scenario creates a realistic technical documentation lookup situation where an internal copilot AI can demonstrate full capability across multiple turns. The user starts with a specific integration challenge but will likely need to explore related topics like security, testing, and deployment. The complications provide natural conversation branches while maintaining focus on documentation and best practices. The healthy state allows for productive back-and-forth where the AI can provide comprehensive guidance, code examples, and architectural recommendations. The 7-turn length accommodates deep technical discussion including follow-up questions about implementation details, testing strategies, and production considerations.",
+    "generated_at": "2026-05-27T04:30:29.894Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help with stripe webhook setup for our payment integration. we're handling payment intents and subscriptions but i'm getting confused about the webhook endpoints - do we need separate endpoints for different event types or can we use one? also seeing conflicting info about authentication methods",
+      "timestamp_offset_seconds": 23
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "For Stripe webhooks, you can definitely use a single endpoint to handle multiple event types - this is actually the recommended approach for most implementations. Your webhook endpoint receives all events and you filter by `event.type` in your handler.\n\nHere's the basic structure:\n\n```javascript\napp.post('/webhook', (req, res) => {\n  const event = req.body;\n  \n  switch (event.type) {\n    case 'payment_intent.succeeded':\n      // Handle successful payment\n      break;\n    case 'invoice.payment_succeeded':\n      // Handle subscription payment\n      break;\n    case 'payment_intent.payment_failed':\n      // Handle failed payment\n      break;\n    default:\n      console.log(`Unhandled event type ${event.type}`);\n  }\n  \n  res.json({received: true});\n});\n```\n\nFor authentication, Stripe uses webhook signatures. You'll need to verify the signature using your webhook secret:\n\n```javascript\nconst sig = req.headers['stripe-signature'];\nconst endpointSecret = 'whsec_...';\n\ntry {\n  const event = stripe.webhooks.constructEvent(req.body, sig, endpointSecret);\n} catch (err) {\n  return res.status(400).send(`Webhook signature verification failed.`);\n}\n```\n\nWhat specific authentication conflicts are you seeing in the docs?",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok that helps. the auth confusion was between webhook signatures vs api keys - i was mixing them up. but now i'm worried about our legacy billing system integration. we have custom error codes that don't map directly to stripe's error types. how should we handle the translation layer? and what about PCI compliance - are there restrictions on what webhook data we can store?",
+      "timestamp_offset_seconds": 54
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good questions - let me address both:\n\n**Error Code Mapping:**\nCreate a translation layer that maps Stripe errors to your legacy system codes. Here's a pattern:\n\n```javascript\nconst ERROR_CODE_MAP = {\n  'card_declined': 'LEGACY_DECLINE_001',\n  'insufficient_funds': 'LEGACY_FUNDS_002', \n  'expired_card': 'LEGACY_EXPIRED_003',\n  'processing_error': 'LEGACY_PROC_999'\n};\n\nfunction translateStripeError(stripeError) {\n  return {\n    legacy_code: ERROR_CODE_MAP[stripeError.code] || 'LEGACY_UNKNOWN',\n    stripe_code: stripeError.code,\n    message: stripeError.message,\n    timestamp: new Date().toISOString()\n  };\n}\n```\n\n**PCI Compliance for Webhooks:**\nWebhook payloads are generally PCI-safe because Stripe doesn't send sensitive card data. However:\n\n✅ Safe to store: Payment IDs, customer IDs, amounts, currency, status\n❌ Never store: Full card numbers, CVV, raw payment method details\n\nFor payment_intent events, you get references like `pm_1234...` not actual card data. Store the Stripe IDs and fetch details via API when needed:\n\n```javascript\n// Safe webhook data storage\nconst webhookLog = {\n  stripe_event_id: event.id,\n  payment_intent_id: event.data.object.id,\n  amount: event.data.object.amount,\n  status: event.data.object.status,\n  // No sensitive data stored\n};\n```\n\nWhat's your current error handling flow in the legacy system?",
+      "timestamp_offset_seconds": 64
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "our legacy system expects specific numeric codes and has retry logic built around them. the mapping approach looks good but i'm concerned about webhook reliability - what happens if our endpoint is down during high volume periods? stripe has retry logic but we process like 50k transactions during peak hours. should we be worried about rate limits on the webhook calls?",
+      "timestamp_offset_seconds": 87
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great question - webhook reliability at that volume needs careful planning.\n\n**Stripe's Retry Behavior:**\n- Retries failed webhooks for up to 3 days\n- Uses exponential backoff (immediate, 1hr, 6hr, 12hr, then daily)\n- Disables endpoint after consecutive failures\n- No rate limits ON webhook delivery to your endpoint\n\n**High-Volume Strategies:**\n\n1. **Queue-based processing** (recommended for 50k/peak):\n```javascript\napp.post('/webhook', async (req, res) => {\n  // Verify signature first\n  const event = stripe.webhooks.constructEvent(req.body, sig, secret);\n  \n  // Immediately queue and respond\n  await messageQueue.publish('stripe-events', event);\n  res.status(200).json({received: true});\n  \n  // Process async in worker\n});\n```\n\n2. **Idempotency handling** (crucial for retries):\n```javascript\nconst processedEvents = new Set(); // or Redis/DB\n\nif (processedEvents.has(event.id)) {\n  return res.status(200).json({received: true}); // Already processed\n}\n```\n\n3. **Health monitoring**:\n```javascript\napp.get('/webhook/health', (req, res) => {\n  // Check queue health, DB connectivity\n  res.status(queueHealthy ? 200 : 503).json({status: 'ok'});\n});\n```\n\n**Rate Limit Concerns:**\nYou're more likely to hit YOUR infrastructure limits than Stripe's. Consider:\n- Load balancer with multiple webhook endpoints\n- Database connection pooling\n- Queue backpressure handling\n\nWhat's your current infrastructure setup - single server or distributed?",
+      "timestamp_offset_seconds": 97
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "we're on aws with load balancers but only 2 app servers right now. the queue approach makes sense. one more thing - for testing this whole setup, what's the best way to simulate webhook events locally? i tried using stripe cli but having issues with our dev environment routing",
+      "timestamp_offset_seconds": 118
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "For local webhook testing, here are the most effective approaches:\n\n**1. Stripe CLI (fixing routing issues):**\n```bash\n# Forward to specific local port\nstripe listen --forward-to localhost:3000/webhook\n\n# If you have routing issues, try explicit endpoint\nstripe listen --forward-to http://localhost:3000/api/webhooks/stripe\n\n# For Docker/container setups\nstripe listen --forward-to host.docker.internal:3000/webhook\n```\n\n**2. ngrok tunnel** (more reliable for complex setups):\n```bash\n# Terminal 1: Start your local server\nnpm run dev\n\n# Terminal 2: Create tunnel\nngrok http 3000\n\n# Use the ngrok URL in Stripe dashboard webhook settings\n# https://abc123.ngrok.io/webhook\n```\n\n**3. Manual event simulation** (great for specific scenarios):\n```javascript\n// Create test events in your code\nconst testEvent = {\n  id: 'evt_test_123',\n  type: 'payment_intent.succeeded',\n  data: {\n    object: {\n      id: 'pi_test_123',\n      amount: 2000,\n      status: 'succeeded'\n    }\n  }\n};\n\n// POST to your local webhook endpoint\nfetch('http://localhost:3000/webhook', {\n  method: 'POST',\n  headers: {'content-type': 'application/json'},\n  body: JSON.stringify(testEvent)\n});\n```\n\n**4. Stripe's test event triggers:**\n```bash\nstripe trigger payment_intent.succeeded\nstripe trigger invoice.payment_failed\n```\n\nWhat specific routing issues are you seeing with the CLI? Are you using Docker or any reverse proxies in your dev setup?",
+      "timestamp_offset_seconds": 127
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "the ngrok approach worked perfectly, thanks! got the webhooks flowing now. last question - for production deployment, any gotchas i should watch out for? we're planning to deploy next week and i want to make sure we don't miss anything critical",
+      "timestamp_offset_seconds": 145
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Great timing to ask! Here's your production deployment checklist:\n\n**Critical Pre-Deploy:**\n\n1. **Webhook endpoint security:**\n```javascript\n// Always verify signatures in prod\napp.use('/webhook', express.raw({type: 'application/json'}));\n// Raw body needed for signature verification\n```\n\n2. **Environment variables:**\n```bash\n# Separate webhook secrets for prod\nSTRIPE_WEBHOOK_SECRET=whsec_prod_...\nSTRIPE_PUBLISHABLE_KEY=pk_live_...\nSTRIPE_SECRET_KEY=sk_live_...\n```\n\n3. **SSL/HTTPS enforcement** - Stripe requires HTTPS for production webhooks\n\n4. **Monitoring & alerting:**\n```javascript\n// Log webhook failures\nconsole.error('Webhook processing failed:', {\n  event_id: event.id,\n  event_type: event.type,\n  error: error.message,\n  timestamp: new Date().toISOString()\n});\n```\n\n**Production Gotchas:**\n- Switch from test mode events (`evt_test_*`) to live events (`evt_live_*`)\n- Update webhook URL in Stripe dashboard to production endpoint\n- Test with small amounts first ($0.50) before full deployment\n- Set up dead letter queues for failed webhook processing\n- Monitor webhook delivery in Stripe dashboard (shows retry attempts)\n\n**Load Testing:**\n```bash\n# Simulate your 50k transaction load\n# Test webhook endpoint specifically\nab -n 1000 -c 10 -p webhook_payload.json -T application/json https://yourapp.com/webhook\n```\n\n**Rollback Plan:**\nKeep your old payment system running in parallel for the first 24-48 hours, just in case.\n\nWhat's your deployment strategy - blue/green, rolling, or all-at-once?",
+      "timestamp_offset_seconds": 158
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "we're doing blue/green deployment. that checklist is super helpful - definitely would have missed the raw body middleware thing. think we're good to go now, really appreciate the thorough help!",
+      "timestamp_offset_seconds": 179
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Perfect! Blue/green is smart for payment integrations - gives you that instant rollback safety net.\n\nYeah, that raw body middleware catches a lot of people. Express's default JSON parsing breaks the signature verification since Stripe needs the exact raw bytes.\n\nYou're all set! With the queue-based processing, proper error mapping, and that production checklist, your integration should handle those peak 50k transaction periods smoothly.\n\nGood luck with the deployment next week! Feel free to reach out if anything unexpected comes up during the rollout.",
+      "timestamp_offset_seconds": 189
+    }
+  ]
+}

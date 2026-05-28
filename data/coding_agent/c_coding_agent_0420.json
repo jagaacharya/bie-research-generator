@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0420",
+    "seed": 420,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.43,
+      "frustration_buildup": 0.39,
+      "dependency_drift": 0.6
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React dashboard for cryptocurrency trading analytics. Comfortable with JavaScript but newer to advanced React patterns and state management.",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately confident but feeling time pressure from sprint deadlines. Slightly impatient when explanations get too theoretical without practical examples."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and direct, provides code examples readily but sometimes assumes more context than the user has. Occasionally jumps ahead in complexity."
+    },
+    "scenario": {
+      "setting": "User is implementing a real-time price chart component using React and Chart.js for displaying Bitcoin/Ethereum price data. They need to optimize performance as the component re-renders too frequently when new price data streams in via WebSocket. The current implementation causes UI lag during high-frequency trading periods.",
+      "complications": [
+        "The AI initially suggests useCallback and useMemo optimizations but doesn't fully explain when they apply to this specific WebSocket scenario",
+        "User's existing code structure uses class components mixed with functional components, creating confusion about which optimization approach to use",
+        "The AI provides a code snippet that works but introduces a subtle memory leak in the WebSocket cleanup that isn't immediately apparent"
+      ],
+      "resolution_target": "User successfully implements performance optimizations and understands the underlying React rendering principles, but with some lingering uncertainty about best practices for WebSocket cleanup."
+    },
+    "generator_notes": "This scenario creates natural friction through the AI being technically capable but not perfectly calibrated to the user's mixed codebase and experience level. The user gets helpful code but with gaps in explanation that create mild frustration. The WebSocket memory leak complication adds realistic technical debt that mirrors real development scenarios. The 5-turn structure allows for: 1) problem description, 2) initial AI solution, 3) user clarification/confusion, 4) AI refinement with partial fix, 5) user follow-up revealing the remaining issue. This captures the 'at_risk' state where progress is made but with incomplete resolution.\"",
+    "generated_at": "2026-05-27T07:22:39.669Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey so i have this react component for a btc price chart using chart.js and its lagging like crazy when price updates come in fast. the websocket is pushing new data every 100ms during high volume and my chart just freezes up. im mixing class and functional components in this codebase which might be part of the issue? need to fix this asap, sprint ends friday",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "The performance issue is likely from unnecessary re-renders. Here's how to optimize it:\n\n```jsx\nconst PriceChart = ({ symbol }) => {\n  const [priceData, setPriceData] = useState([]);\n  \n  const updateChart = useCallback((newPrice) => {\n    setPriceData(prev => {\n      const updated = [...prev, newPrice];\n      return updated.slice(-100); // Keep last 100 points\n    });\n  }, []);\n  \n  const chartOptions = useMemo(() => ({\n    responsive: true,\n    animation: { duration: 0 }, // Disable animations\n    scales: {\n      x: { display: false },\n      y: { beginAtZero: false }\n    }\n  }), []);\n  \n  return <Line data={priceData} options={chartOptions} />;\n};\n```\n\nThe key optimizations:\n- `useCallback` prevents recreating the update function\n- `useMemo` caches chart options\n- Disabled animations reduce render overhead\n- Slice to limit data points\n\nThis should eliminate most of the lag during high-frequency updates.",
+      "timestamp_offset_seconds": 41
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok but how do i actually connect this to my websocket? my current setup has the websocket logic in a class component (TradingDashboard) and this chart is a child functional component. the websocket stuff is in componentDidMount and i pass the data down as props. do i need to convert everything to hooks or can i make this work?",
+      "timestamp_offset_seconds": 55
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You can keep your existing class component structure. Here's how to integrate it:\n\nIn your TradingDashboard class component:\n```jsx\nclass TradingDashboard extends Component {\n  state = { priceData: [] };\n  \n  componentDidMount() {\n    this.ws = new WebSocket('wss://your-websocket-url');\n    this.ws.onmessage = (event) => {\n      const newPrice = JSON.parse(event.data);\n      this.setState(prev => ({\n        priceData: [...prev.priceData, newPrice].slice(-100)\n      }));\n    };\n  }\n  \n  componentWillUnmount() {\n    this.ws.close();\n  }\n  \n  render() {\n    return <PriceChart data={this.state.priceData} />;\n  }\n}\n```\n\nThen update your PriceChart to receive data as props:\n```jsx\nconst PriceChart = ({ data }) => {\n  const chartOptions = useMemo(() => ({\n    responsive: true,\n    animation: { duration: 0 }\n  }), []);\n  \n  return <Line data={data} options={chartOptions} />;\n};\n```\n\nThis keeps your WebSocket logic in the class component while optimizing the chart rendering.",
+      "timestamp_offset_seconds": 69
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "hmm this is better but still getting some stuttering. also when i navigate away from the page and come back the websocket seems to be creating multiple connections? like the price updates are coming in 2x or 3x speed after a few page visits. is there something wrong with the cleanup?",
+      "timestamp_offset_seconds": 96
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Yes, you're experiencing a WebSocket memory leak. The issue is that `componentWillUnmount` doesn't always fire reliably, especially with React Router navigation. Here's a more robust cleanup pattern:\n\n```jsx\nclass TradingDashboard extends Component {\n  state = { priceData: [] };\n  ws = null;\n  \n  componentDidMount() {\n    this.initWebSocket();\n    // Also cleanup on page unload\n    window.addEventListener('beforeunload', this.cleanup);\n  }\n  \n  initWebSocket = () => {\n    if (this.ws) {\n      this.ws.close(); // Close existing connection\n    }\n    \n    this.ws = new WebSocket('wss://your-websocket-url');\n    this.ws.onmessage = (event) => {\n      const newPrice = JSON.parse(event.data);\n      // Batch updates to reduce renders\n      this.batchUpdate(newPrice);\n    };\n  }\n  \n  batchUpdate = debounce((newPrice) => {\n    this.setState(prev => ({\n      priceData: [...prev.priceData, newPrice].slice(-100)\n    }));\n  }, 50); // Update max every 50ms\n  \n  cleanup = () => {\n    if (this.ws) {\n      this.ws.close();\n      this.ws = null;\n    }\n  }\n  \n  componentWillUnmount() {\n    this.cleanup();\n    window.removeEventListener('beforeunload', this.cleanup);\n  }\n}\n```\n\nThe debounced batching should also help with the stuttering by limiting update frequency.",
+      "timestamp_offset_seconds": 109
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "this looks good but where does the debounce function come from? also im still not 100% clear on why the useMemo and useCallback help in this specific case since the data is coming from props anyway. like what exactly is getting memoized here?",
+      "timestamp_offset_seconds": 139
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Good catch on debounce - you'll need to install lodash or create your own:\n\n```bash\nnpm install lodash.debounce\n```\n\nThen import it: `import debounce from 'lodash.debounce';`\n\nFor the memoization question - you're right to be confused. In your case with data coming from props, `useCallback` isn't helping much since you don't have functions to memoize in the chart component. The real optimization is:\n\n```jsx\nconst PriceChart = React.memo(({ data }) => {\n  const chartOptions = useMemo(() => ({\n    responsive: true,\n    animation: { duration: 0 },\n    scales: { x: { display: false } }\n  }), []); // Empty deps - only create once\n  \n  return <Line data={data} options={chartOptions} />;\n});\n```\n\n`React.memo` prevents re-renders when props haven't changed, and `useMemo` on chartOptions prevents Chart.js from thinking the config changed every render. The empty dependency array `[]` means it's created once and reused.\n\nWithout `React.memo`, your chart re-renders every time parent state updates, even if the actual data hasn't changed.",
+      "timestamp_offset_seconds": 149
+    }
+  ]
+}

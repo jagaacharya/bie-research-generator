@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0218",
+    "seed": 218,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.45,
+      "frustration_buildup": 0.5,
+      "dependency_drift": 0.59
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on a tight deadline for a payment processing feature. Has 3 years of Python experience but is new to async programming patterns.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Moderately stressed due to project deadline pressure, but generally patient and methodical in problem-solving approach"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, but occasionally provides overly complex solutions without checking if the user has the necessary background knowledge"
+    },
+    "scenario": {
+      "setting": "The user needs to implement an asynchronous function to handle multiple API calls to a third-party payment processor (Stripe) for batch transaction processing. They're working in a Python FastAPI application and need to process up to 100 transactions concurrently while handling rate limits and potential failures gracefully.",
+      "complications": [
+        "The AI suggests using advanced asyncio patterns like semaphores and exception groups without explaining the concepts first",
+        "The provided code example uses newer Python 3.11+ syntax that may not be compatible with the user's production environment",
+        "The solution doesn't account for the specific Stripe API rate limiting behavior the user will encounter"
+      ],
+      "resolution_target": "User gets working async code but has to ask follow-up questions about implementation details and compatibility issues"
+    },
+    "generator_notes": "This scenario creates an 'at_risk' health state by having the AI provide technically correct but overly complex solutions without proper context-checking. The user will get helpful code but with friction due to complexity mismatch and compatibility concerns. The coding_agent archetype is fulfilled through a realistic software development scenario involving async programming and API integration. The medium arc length allows for initial code generation and one round of clarification/refinement, typical of real coding assistance interactions where the first solution needs adjustment.",
+    "generated_at": "2026-05-27T07:22:39.667Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help with async code for processing stripe payments in batches. working on fastapi app and need to handle like 100 transactions at once without hitting rate limits. been stuck on this for hours",
+      "timestamp_offset_seconds": 14
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you implement batch Stripe payment processing with proper concurrency control. Here's a robust solution using asyncio semaphores and exception groups:\n\n```python\nimport asyncio\nimport stripe\nfrom typing import List, Dict, Any\nfrom contextlib import asynccontextmanager\n\nclass StripeProcessor:\n    def __init__(self, api_key: str, max_concurrent: int = 10):\n        stripe.api_key = api_key\n        self.semaphore = asyncio.Semaphore(max_concurrent)\n        \n    async def process_payment_batch(self, payment_intents: List[Dict[str, Any]]) -> Dict[str, Any]:\n        async with asyncio.TaskGroup() as tg:\n            tasks = [\n                tg.create_task(self._process_single_payment(intent))\n                for intent in payment_intents\n            ]\n        \n        results = {'successful': [], 'failed': []}\n        for task in tasks:\n            try:\n                result = task.result()\n                results['successful'].append(result)\n            except* stripe.error.RateLimitError as eg:\n                # Handle rate limit with exponential backoff\n                await asyncio.sleep(2 ** len(results['failed']))\n                results['failed'].extend([exc.args for exc in eg.exceptions])\n            except* Exception as eg:\n                results['failed'].extend([exc.args for exc in eg.exceptions])\n                \n        return results\n    \n    async def _process_single_payment(self, intent_data: Dict[str, Any]) -> Dict[str, Any]:\n        async with self.semaphore:\n            return await asyncio.to_thread(\n                stripe.PaymentIntent.create,\n                **intent_data\n            )\n```\n\nThis uses TaskGroup for structured concurrency and exception groups for granular error handling. The semaphore ensures you don't exceed Stripe's rate limits.",
+      "timestamp_offset_seconds": 28
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "wait this looks pretty complex... what's TaskGroup and exception groups? also we're on python 3.9 in production so not sure if this will work. and does this actually handle stripe's specific rate limiting properly?",
+      "timestamp_offset_seconds": 55
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're right - that code uses Python 3.11+ features. For Python 3.9, here's a simpler approach that handles Stripe's rate limiting better:\n\n```python\nimport asyncio\nimport stripe\nfrom typing import List, Dict, Any\nimport time\n\nclass StripeProcessor:\n    def __init__(self, api_key: str, max_concurrent: int = 10):\n        stripe.api_key = api_key\n        self.semaphore = asyncio.Semaphore(max_concurrent)\n        self.last_request_time = 0\n        self.min_interval = 0.1  # 100ms between requests\n        \n    async def process_payment_batch(self, payment_intents: List[Dict[str, Any]]) -> Dict[str, Any]:\n        tasks = []\n        for intent in payment_intents:\n            task = asyncio.create_task(self._process_single_payment(intent))\n            tasks.append(task)\n            \n        results = {'successful': [], 'failed': []}\n        completed_tasks = await asyncio.gather(*tasks, return_exceptions=True)\n        \n        for result in completed_tasks:\n            if isinstance(result, Exception):\n                results['failed'].append(str(result))\n            else:\n                results['successful'].append(result)\n                \n        return results\n    \n    async def _process_single_payment(self, intent_data: Dict[str, Any]) -> Dict[str, Any]:\n        async with self.semaphore:\n            # Rate limiting for Stripe (100 req/sec limit)\n            now = time.time()\n            time_since_last = now - self.last_request_time\n            if time_since_last < self.min_interval:\n                await asyncio.sleep(self.min_interval - time_since_last)\n            \n            self.last_request_time = time.time()\n            \n            try:\n                return await asyncio.to_thread(\n                    stripe.PaymentIntent.create,\n                    **intent_data\n                )\n            except stripe.error.RateLimitError:\n                await asyncio.sleep(1)  # Wait 1 second on rate limit\n                return await asyncio.to_thread(\n                    stripe.PaymentIntent.create,\n                    **intent_data\n                )\n```\n\nThis uses `asyncio.gather()` instead of TaskGroup and handles Stripe's 100 requests/second limit with basic throttling.",
+      "timestamp_offset_seconds": 61
+    }
+  ]
+}

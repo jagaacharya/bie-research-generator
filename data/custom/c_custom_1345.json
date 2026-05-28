@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_1345",
+    "seed": 1345,
+    "archetype": "custom",
+    "intent": "domain_specific_action",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.1,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.21
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, Oregon. Has moderate experience with API integrations but new to cryptocurrency payment processing.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, but slightly pressed for time due to an upcoming sprint deadline. Generally patient with technical explanations but wants actionable guidance."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with clear, step-by-step communication style. Provides concrete code examples and anticipates common implementation pitfalls."
+    },
+    "scenario": {
+      "setting": "The user is implementing a Bitcoin Lightning Network payment integration for their company's e-commerce platform. They need to set up webhook handling for payment confirmations using the BTCPay Server API. They've already created a BTCPay Server instance and generated API keys, but are stuck on properly configuring the webhook endpoint to handle invoice status updates. The integration needs to update their internal order management system when payments are confirmed.",
+      "complications": [
+        "The webhook payload structure differs slightly from the documentation they found online",
+        "Their staging environment uses HTTPS but with a self-signed certificate that BTCPay Server might reject",
+        "They need to handle both successful payments and failed/expired invoices appropriately"
+      ],
+      "resolution_target": "Successfully configure webhook endpoint with proper payload parsing, implement appropriate error handling, and test the integration flow from invoice creation through payment confirmation."
+    },
+    "generator_notes": "This scenario targets a domain-specific technical implementation task that requires specialized knowledge of cryptocurrency payment processing. The user has done some preliminary work (BTCPay Server setup, API keys) showing initiative, but needs expert guidance on the webhook integration specifics. The complications are realistic technical hurdles that developers commonly face when integrating payment systems. The 5-turn target allows for: initial problem statement, clarification of current setup, detailed implementation guidance, troubleshooting assistance, and final verification. The healthy outcome means the user successfully implements the webhook handling with clear understanding of the process.",
+    "generated_at": "2026-05-27T15:40:45.050Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help with btcpay server webhook setup. got the server running and api keys generated but stuck on the webhook endpoint config. trying to handle lightning invoice status updates for our checkout flow",
+      "timestamp_offset_seconds": 11
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you set up the BTCPay Server webhook endpoint for Lightning invoice status updates. First, let me understand your current setup:\n\n1. What's your webhook endpoint URL that you want BTCPay to call?\n2. Are you handling this in your existing e-commerce backend or a separate service?\n3. Which invoice events are you most interested in - just payment confirmations or do you need expired/failed notifications too?\n\nFor Lightning invoices, the main events you'll want to track are:\n- `InvoiceReceivedPayment` (payment received)\n- `InvoicePaymentSettled` (payment confirmed)\n- `InvoiceExpired` (invoice timed out)\n- `InvoiceInvalid` (payment failed)\n\nWhat's your current endpoint setup looking like?",
+      "timestamp_offset_seconds": 18
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "endpoint is https://staging-api.ourapp.com/webhooks/btcpay - it's part of our main node.js backend. need all those events you mentioned since we update order status in our db. problem is the payload structure seems different from what i found in some github examples. also worried about the self-signed cert on staging",
+      "timestamp_offset_seconds": 35
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good setup. The payload structure has evolved, so older examples can be misleading. Here's what you'll actually receive for Lightning invoices:\n\n```javascript\n// Webhook payload structure (current BTCPay format)\n{\n  \"deliveryId\": \"uuid\",\n  \"webhookId\": \"webhook_id\", \n  \"originalDeliveryId\": \"uuid\",\n  \"isRedelivery\": false,\n  \"type\": \"InvoicePaymentSettled\", // or other event types\n  \"timestamp\": 1640995200,\n  \"storeId\": \"your_store_id\",\n  \"invoiceId\": \"invoice_id\",\n  \"afterExpiration\": false\n}\n```\n\nFor your endpoint handler:\n\n```javascript\napp.post('/webhooks/btcpay', express.raw({type: 'application/json'}), (req, res) => {\n  const signature = req.headers['btcpay-sig'];\n  const payload = req.body;\n  \n  // Verify webhook signature first\n  if (!verifyWebhookSignature(payload, signature, process.env.BTCPAY_WEBHOOK_SECRET)) {\n    return res.status(401).send('Unauthorized');\n  }\n  \n  const event = JSON.parse(payload);\n  \n  switch(event.type) {\n    case 'InvoicePaymentSettled':\n      // Update order as paid\n      updateOrderStatus(event.invoiceId, 'paid');\n      break;\n    case 'InvoiceExpired':\n      // Mark order as expired\n      updateOrderStatus(event.invoiceId, 'expired');\n      break;\n    // handle other events...\n  }\n  \n  res.status(200).send('OK');\n});\n```\n\nFor the self-signed cert issue: BTCPay will reject it by default. Quick fix for staging - in your BTCPay Server settings, you can disable SSL verification for webhooks, or use ngrok to tunnel to your local dev environment. What's your preference?",
+      "timestamp_offset_seconds": 47
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ah that payload structure makes more sense, the examples i saw had different field names. couple questions - do i need to fetch additional invoice data from the api after getting the webhook, or is the webhook payload enough? and for the cert issue, can i just add our staging cert to btcpay somehow instead of disabling ssl verification?",
+      "timestamp_offset_seconds": 64
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great questions!\n\n**Webhook payload completeness:**\nThe webhook payload is minimal by design - you'll likely need to fetch additional invoice details. The webhook just tells you \"something happened to invoice X\". For order processing, you'll typically want:\n\n```javascript\ncase 'InvoicePaymentSettled':\n  // Fetch full invoice details\n  const invoice = await btcpayClient.getInvoice(event.invoiceId);\n  \n  updateOrderStatus(event.invoiceId, 'paid', {\n    amount: invoice.amount,\n    currency: invoice.currency,\n    paidAmount: invoice.paidAmount, // actual amount received\n    paymentMethod: invoice.payments[0].paymentMethod, // \"BTC-LightningNetwork\"\n    confirmedDate: invoice.confirmedDate\n  });\n  break;\n```\n\n**Self-signed certificate:**\nYes, you can add your staging cert to BTCPay! Much better than disabling SSL verification.\n\n1. SSH into your BTCPay Server\n2. Copy your staging cert (PEM format) to the server\n3. Add it to the certificate store:\n```bash\nsudo cp your-staging-cert.pem /usr/local/share/ca-certificates/staging-cert.crt\nsudo update-ca-certificates\nsudo systemctl restart btcpayserver\n```\n\nOr if you're using Docker:\n```bash\ndocker cp your-staging-cert.pem btcpayserver:/usr/local/share/ca-certificates/\ndocker exec btcpayserver update-ca-certificates\ndocker restart btcpayserver\n```\n\nThis way BTCPay will trust your staging environment. Are you running BTCPay via Docker or direct install?",
+      "timestamp_offset_seconds": 78
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "perfect, running docker so that second approach works. one more thing - for testing this whole flow, whats the best way to trigger test payments? dont want to use real bitcoin even small amounts during development",
+      "timestamp_offset_seconds": 105
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Smart approach! BTCPay Server has great testing options for Lightning:\n\n**Best option: Regtest mode**\nIf your BTCPay is configured for regtest (local blockchain), you get fake Bitcoin:\n\n1. Check if regtest is enabled: BTCPay Admin → Server Settings → Services\n2. If enabled, create invoices normally - they'll use fake regtest coins\n3. You can \"mine\" regtest blocks instantly and send fake payments\n\n**Alternative: Testnet Lightning**\nIf you're on testnet:\n- Use testnet Lightning faucets like https://faucet.lightning.community/\n- Get free testnet Bitcoin, open Lightning channels\n- More realistic but requires actual testnet setup\n\n**Quick testing trick:**\nFor webhook testing specifically, you can manually trigger webhooks from BTCPay:\n\n1. Go to BTCPay → Store Settings → Webhooks\n2. Find your webhook, click \"Redeliver\" on any existing invoice\n3. Or create a test invoice and manually mark it as paid in the admin interface\n\n**Code-level testing:**\nFor unit testing your webhook handler:\n\n```javascript\n// Test your endpoint with mock payloads\nconst testPayload = {\n  type: 'InvoicePaymentSettled',\n  invoiceId: 'test_invoice_123',\n  storeId: 'your_store_id',\n  timestamp: Date.now()\n};\n\n// POST to your webhook endpoint\n```\n\nWhich testing approach fits your current BTCPay setup?",
+      "timestamp_offset_seconds": 110
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1248",
+    "seed": 1248,
+    "archetype": "coding_agent",
+    "intent": "find_in_codebase",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.1,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.11
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on payment processing microservices. Comfortable with Python and Go but newer to the legacy Java codebase they inherited from an acquisition.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to an upcoming sprint deadline. Generally patient with technical tools but expects efficient results."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional coding assistant with deep knowledge of codebases and search patterns. Direct and efficient in responses, provides context and reasoning for suggestions."
+    },
+    "scenario": {
+      "setting": "The user is working on a bug fix for a payment validation service. They need to locate where currency conversion rates are being cached in their company's large Java monolith (inherited from a recent acquisition). The codebase has inconsistent naming conventions and limited documentation. They've already tried a basic grep search for 'currency' but got too many results to parse through effectively.",
+      "complications": [
+        "The codebase uses multiple naming conventions - some classes use 'Currency', others use 'FX', and some use 'ExchangeRate'",
+        "There are both active and deprecated currency handling implementations scattered throughout the code",
+        "The cache implementation might be using a third-party library or custom wrapper that obscures the actual caching logic"
+      ],
+      "resolution_target": "Successfully identify the specific files and methods where currency conversion rates are cached, with enough context to understand the caching strategy and make the necessary bug fix."
+    },
+    "generator_notes": "This scenario represents a common real-world coding challenge where developers need to navigate unfamiliar codebases with inconsistent patterns. The healthy state means the AI will provide effective search strategies and help the user systematically narrow down the results. The medium arc length allows for an initial query, a follow-up for refinement, and a final confirmation/clarification. The complications create realistic friction that requires the AI to suggest multiple search approaches and help interpret results, while the resolution target ensures the conversation has a clear successful outcome.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help finding where currency conversion rates are cached in our java codebase. already tried grep for 'currency' but got like 200+ results. this is a legacy monolith we inherited and the naming is all over the place",
+      "timestamp_offset_seconds": 15
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you narrow that down. Since you're dealing with inconsistent naming in a legacy codebase, let's try a multi-pronged search approach:\n\n1. Search for cache-related patterns combined with currency terms:\n   ```bash\n   grep -r \"cache.*[Cc]urrency\\|[Cc]urrency.*cache\" --include=\"*.java\"\n   grep -r \"cache.*[Ff][Xx]\\|[Ff][Xx].*cache\" --include=\"*.java\"\n   grep -r \"cache.*[Ee]xchange[Rr]ate\\|[Ee]xchange[Rr]ate.*cache\" --include=\"*.java\"\n   ```\n\n2. Look for common caching libraries/annotations:\n   ```bash\n   grep -r \"@Cacheable\\|@CacheEvict\\|@CachePut\" --include=\"*.java\" | grep -i \"currency\\|fx\\|exchange\"\n   ```\n\n3. Search for rate-specific patterns:\n   ```bash\n   grep -r \"rateCache\\|CurrencyCache\\|FXCache\\|ExchangeRateCache\" --include=\"*.java\"\n   ```\n\nStart with these and let me know what you find. The cache annotations approach often yields the cleanest results in enterprise Java codebases.",
+      "timestamp_offset_seconds": 27
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok the cache annotations search found something promising - got hits in `FXRateService.java` and `CurrencyConversionManager.java`. the FXRateService has @Cacheable(\"fxRates\") on a method called `getConversionRate()`. but there's also some older stuff in CurrencyConversionManager that looks like manual caching with HashMap. which one should I focus on for the bug fix?",
+      "timestamp_offset_seconds": 37
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good find! You likely have both old and new implementations. Here's how to determine which is active:\n\n1. **Check which service is actually being used** - look for dependency injection:\n   ```bash\n   grep -r \"@Autowired.*FXRateService\\|@Inject.*FXRateService\" --include=\"*.java\"\n   grep -r \"@Autowired.*CurrencyConversionManager\\|@Inject.*CurrencyConversionManager\" --include=\"*.java\"\n   ```\n\n2. **Look at recent git activity** to see which is being maintained:\n   ```bash\n   git log --oneline --since=\"6 months ago\" FXRateService.java CurrencyConversionManager.java\n   ```\n\n3. **Check for deprecation markers**:\n   ```bash\n   grep -A 5 -B 5 \"@Deprecated\" FXRateService.java CurrencyConversionManager.java\n   ```\n\nMy guess is `FXRateService` with `@Cacheable` is the newer, active implementation (Spring's declarative caching), while `CurrencyConversionManager` with HashMap is legacy. But if both are being injected somewhere, you might need to fix both.\n\nWhat does the dependency injection search show? That'll tell us definitively which service(s) are in active use.",
+      "timestamp_offset_seconds": 51
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "perfect! the dependency injection search shows FXRateService is being used in 3 different payment processing classes, while CurrencyConversionManager only shows up in some old test files. and git log confirms FXRateService was updated 2 weeks ago vs CurrencyConversionManager hasn't been touched in 8 months. definitely focusing on FXRateService then. thx for the systematic approach",
+      "timestamp_offset_seconds": 68
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Excellent detective work! You've got a clear path forward now. Since `FXRateService` is the active service with recent updates, that's definitely where your bug fix needs to go.\n\nA few things to keep in mind as you work on the fix:\n- The `@Cacheable(\"fxRates\")` cache can be cleared/managed through Spring's CacheManager if needed\n- Check if there are any cache eviction policies or TTL configurations for the \"fxRates\" cache\n- The recent commits might give you clues about the bug's context\n\nYou're all set to dive into that `getConversionRate()` method. Good luck with the fix!",
+      "timestamp_offset_seconds": 75
+    }
+  ]
+}

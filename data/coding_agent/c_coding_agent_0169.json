@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0169",
+    "seed": 169,
+    "archetype": "coding_agent",
+    "intent": "add_tests",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.1,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.17
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on a payment processing microservice in Python. Comfortable with testing frameworks but wants to improve coverage and test quality.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to upcoming code review deadline. Appreciates clear, actionable guidance."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable coding assistant with expertise in testing best practices. Provides specific, implementable solutions with code examples."
+    },
+    "scenario": {
+      "setting": "Developer is working on a Python Flask API endpoint that handles credit card transaction validation. They have basic unit tests but need to add comprehensive test coverage including edge cases, error handling, and integration tests. The codebase uses pytest and has existing test infrastructure.",
+      "complications": [
+        "The transaction validation logic involves multiple external API calls that need to be mocked properly",
+        "Some edge cases involve specific credit card number formats and expiration date validations that are tricky to test",
+        "The existing test suite has some flaky tests that occasionally fail in CI/CD pipeline"
+      ],
+      "resolution_target": "User successfully adds comprehensive test coverage with proper mocking, edge case handling, and reliable test execution"
+    },
+    "generator_notes": "This scenario targets a realistic software development situation where a developer needs to improve test quality and coverage. The healthy state means the AI will provide effective guidance that helps the user achieve their testing goals. The coding_agent archetype allows for technical depth and specific code examples. The medium arc length (3 turns) allows for: 1) Initial request and context sharing, 2) AI providing comprehensive testing strategy and examples, 3) Follow-up questions and refinement. The fintech context adds realistic complexity with external APIs and validation logic that commonly need thorough testing.",
+    "generated_at": "2026-05-27T07:22:39.667Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, working on test coverage for our payment validation endpoint and need help structuring comprehensive tests. we have basic unit tests but missing edge cases and proper mocking for external apis. using pytest, flask app that validates cc transactions with calls to fraud detection service and card processor. deadline coming up so want to make sure i cover the important stuff",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you build comprehensive test coverage for your payment validation endpoint. Let me break this down into key testing areas:\n\n**1. Unit Tests with Mocking**\n```python\nimport pytest\nfrom unittest.mock import patch, Mock\nfrom your_app import validate_transaction\n\n@patch('your_app.fraud_service.check_fraud')\n@patch('your_app.card_processor.validate_card')\ndef test_valid_transaction_success(mock_card_validator, mock_fraud_check):\n    mock_fraud_check.return_value = {'risk_score': 0.2, 'approved': True}\n    mock_card_validator.return_value = {'valid': True, 'card_type': 'visa'}\n    \n    result = validate_transaction({\n        'card_number': '4111111111111111',\n        'exp_month': '12',\n        'exp_year': '2025',\n        'amount': 100.00\n    })\n    \n    assert result['status'] == 'approved'\n    mock_fraud_check.assert_called_once()\n```\n\n**2. Edge Cases to Test**\n- Expired cards (past expiration date)\n- Invalid card number formats (Luhn algorithm failures)\n- Edge amounts (0, negative, extremely large)\n- Malformed request data\n- API timeouts and network errors\n\n**3. Integration Tests**\n```python\ndef test_transaction_validation_integration(client):\n    response = client.post('/validate', json={\n        'card_number': '4111111111111111',\n        'exp_month': '12', \n        'exp_year': '2025',\n        'amount': 50.00\n    })\n    assert response.status_code == 200\n```\n\nWhat specific external APIs are you calling, and are you seeing particular flaky test patterns in your current suite?",
+      "timestamp_offset_seconds": 42
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "thanks! the external calls are to Stripe for card validation and our internal fraud service. the flaky tests seem to happen when the fraud service mock doesn't reset properly between tests, getting weird state carryover. also need to handle the case where stripe returns different error codes for invalid cards vs network issues",
+      "timestamp_offset_seconds": 59
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect, those are common issues. Here's how to fix the flaky tests and handle Stripe error scenarios:\n\n**Fix Mock State Issues:**\n```python\n@pytest.fixture(autouse=True)\ndef reset_mocks():\n    \"\"\"Auto-reset mocks between tests\"\"\"\n    yield\n    # Clear any persistent mock state\n    if hasattr(fraud_service, '_mock_state'):\n        delattr(fraud_service, '_mock_state')\n\n# Or use pytest-mock plugin for cleaner auto-reset\ndef test_fraud_check_high_risk(mocker):\n    mock_fraud = mocker.patch('your_app.fraud_service.check_fraud')\n    mock_fraud.return_value = {'risk_score': 0.9, 'approved': False}\n    # Mock auto-resets after test\n```\n\n**Handle Stripe Error Scenarios:**\n```python\nimport stripe\n\ndef test_stripe_card_declined(mock_stripe):\n    mock_stripe.side_effect = stripe.error.CardError(\n        message=\"Your card was declined.\",\n        param=\"card_number\",\n        code=\"card_declined\"\n    )\n    \n    result = validate_transaction(test_card_data)\n    assert result['status'] == 'declined'\n    assert result['error_type'] == 'card_error'\n\ndef test_stripe_network_error(mock_stripe):\n    mock_stripe.side_effect = stripe.error.APIConnectionError(\n        \"Network communication failed\"\n    )\n    \n    result = validate_transaction(test_card_data)\n    assert result['status'] == 'retry_later'\n    assert result['error_type'] == 'network_error'\n```\n\n**Parametrized Edge Cases:**\n```python\n@pytest.mark.parametrize(\"card_number,expected\", [\n    (\"4111111111111112\", \"invalid_luhn\"),  # Bad Luhn check\n    (\"411111111111111\", \"invalid_length\"),   # Too short\n    (\"not_a_number\", \"invalid_format\"),      # Non-numeric\n])\ndef test_card_validation_edge_cases(card_number, expected):\n    result = validate_transaction({'card_number': card_number})\n    assert result['error_code'] == expected\n```\n\nFor the fraud service state carryover, are you using class-based mocks or function mocks? Class mocks often hold state between tests.",
+      "timestamp_offset_seconds": 68
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "this is exactly what i needed! using function mocks mostly but had one class mock that was causing issues. the parametrized tests approach is clean, will definitely use that. one last thing - any tips for testing the async parts? some of our api calls are async and want to make sure those are properly tested too",
+      "timestamp_offset_seconds": 79
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great question! Async testing with pytest is straightforward once you set it up properly:\n\n**Setup for Async Tests:**\n```python\n# Install: pip install pytest-asyncio\n\nimport pytest\nimport asyncio\nfrom unittest.mock import AsyncMock\n\n# Mark async tests\n@pytest.mark.asyncio\nasync def test_async_fraud_check():\n    with patch('your_app.fraud_service.check_fraud_async') as mock_fraud:\n        mock_fraud.return_value = {'risk_score': 0.3, 'approved': True}\n        \n        result = await validate_transaction_async(test_data)\n        assert result['status'] == 'approved'\n        mock_fraud.assert_awaited_once()\n```\n\n**AsyncMock for External APIs:**\n```python\n@pytest.mark.asyncio\nasync def test_stripe_timeout_async():\n    with patch('stripe.PaymentIntent.create') as mock_stripe:\n        mock_stripe.side_effect = asyncio.TimeoutError()\n        \n        result = await validate_transaction_async(test_data)\n        assert result['status'] == 'timeout'\n        assert 'retry_after' in result\n\n# For aiohttp clients\n@pytest.mark.asyncio  \nasync def test_fraud_service_async(aioresponses):\n    aioresponses.post(\n        'https://fraud-api.internal/check',\n        payload={'approved': True, 'risk_score': 0.1}\n    )\n    \n    result = await validate_transaction_async(test_data)\n    assert result['fraud_check']['approved'] is True\n```\n\n**Mixed Sync/Async Testing:**\n```python\n@pytest.mark.asyncio\nasync def test_concurrent_validations():\n    \"\"\"Test multiple async validations don't interfere\"\"\"\n    tasks = [\n        validate_transaction_async(card1_data),\n        validate_transaction_async(card2_data)\n    ]\n    \n    results = await asyncio.gather(*tasks)\n    assert len(results) == 2\n    assert all(r['status'] in ['approved', 'declined'] for r in results)\n```\n\nThe key is using `AsyncMock` instead of regular `Mock` for async functions, and `assert_awaited_once()` instead of `assert_called_once()`. This should give you solid coverage for both sync and async paths!",
+      "timestamp_offset_seconds": 88
+    }
+  ]
+}

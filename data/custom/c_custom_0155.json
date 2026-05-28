@@ -1,0 +1,124 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0155",
+    "seed": 155,
+    "archetype": "custom",
+    "intent": "error_recovery",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 9,
+    "expected_layer_z": {
+      "trust_calibration": 0.22,
+      "frustration_buildup": 0.2,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, experienced with APIs and technical troubleshooting but new to this particular payment processing platform",
+      "prior_attempts": 3,
+      "emotional_baseline": "Initially patient and methodical, but growing slightly impatient after multiple failed attempts to resolve a critical integration issue affecting customer transactions"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional technical support specialist with deep knowledge of payment systems, patient and systematic in approach, uses clear explanations with appropriate technical detail"
+    },
+    "scenario": {
+      "setting": "Customer support chat for a payment processing API service. The user is trying to resolve a recurring 402 'Payment Required' error that started appearing after they updated their webhook endpoints yesterday. Their production system is affected and they're losing transactions. They've already tried basic troubleshooting steps like checking API keys and reviewing documentation, but the error persists across different payment methods.",
+      "complications": [
+        "The error only occurs for transactions above $500, making it hard to test with small amounts",
+        "The user's staging environment works fine, but production fails consistently",
+        "There was a recent platform update that changed some webhook payload formats",
+        "The user needs to verify their merchant account settings but doesn't have admin access"
+      ],
+      "resolution_target": "Successfully identify that the issue is caused by outdated webhook signature verification code that needs to be updated to handle the new payload format, provide the correct implementation, and confirm the fix resolves the production errors"
+    },
+    "generator_notes": "This scenario creates a realistic technical support interaction where the user has a legitimate urgent problem affecting their business. The 9-turn arc allows for: initial problem description, diagnostic questions, attempted solutions, identifying the root cause, implementing the fix, and confirmation. The 'healthy' state means the AI will successfully guide the user to resolution despite the complexity. The complications provide realistic technical depth while the error_recovery intent focuses on systematic problem-solving rather than just information lookup.",
+    "generated_at": "2026-05-27T15:40:45.038Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, we've got a critical issue with our payment API integration. started getting 402 'Payment Required' errors yesterday after updating our webhook endpoints. this is affecting production transactions and we're losing money. already checked API keys and docs but can't figure it out",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I understand this is urgent - production payment failures are critical. Let me help you resolve this quickly. Can you provide me with:\n\n1. Your merchant ID or API key prefix (first 8 characters)\n2. Are you seeing these 402 errors on all transactions or specific patterns?\n3. What exactly did you change when updating the webhook endpoints yesterday?\n\nAlso, do you have any error logs or response details from the failed transactions I can review?",
+      "timestamp_offset_seconds": 37
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "merchant ID starts with pk_live_8b3f2... the weird thing is it's only happening on transactions over $500. smaller amounts work fine. we updated our webhook URL from /webhooks/payments to /api/v2/webhooks/payments and updated the endpoint handler code to match",
+      "timestamp_offset_seconds": 60
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That's a very helpful detail - the $500 threshold suggests this might be related to enhanced verification requirements that kick in for higher-value transactions. When you updated your webhook endpoint handler, did you also update the webhook signature verification code? \n\nCan you check if your staging environment handles transactions over $500 successfully? And please share the exact error response you're getting - the full JSON if possible, not just the 402 status code.",
+      "timestamp_offset_seconds": 69
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "staging works fine even with $1000+ transactions. here's the error from production:\n\n{\n  \"error\": {\n    \"type\": \"invalid_request_error\",\n    \"code\": \"payment_required\",\n    \"message\": \"Webhook signature verification failed\",\n    \"param\": \"signature\"\n  }\n}\n\nwait, signature verification failed? but we're using the same webhook secret in both environments",
+      "timestamp_offset_seconds": 96
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Perfect! That error message tells us exactly what's wrong. The issue isn't with your webhook secret - it's with how you're verifying the signature. There was a platform update last week that changed the webhook payload format for transactions over $500 to include additional fraud prevention data.\n\nYour staging environment probably works because it's using test transactions that don't trigger the enhanced payload format. Can you show me your current webhook signature verification code? I suspect it needs to be updated to handle the new payload structure.",
+      "timestamp_offset_seconds": 107
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ah that makes sense! here's our current verification:\n\n```python\nexpected_sig = hmac.new(\n    webhook_secret.encode(),\n    request.body,\n    hashlib.sha256\n).hexdigest()\n```\n\nwe compare this against the signature header. this worked fine until yesterday",
+      "timestamp_offset_seconds": 125
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Found the issue! The new payload format includes additional headers that need to be included in the signature calculation for transactions over $500. You need to update your verification to include the timestamp header in the signed payload.\n\nHere's the updated code:\n\n```python\ntimestamp = request.headers.get('X-Webhook-Timestamp')\npayload = timestamp + '.' + request.body.decode('utf-8')\nexpected_sig = hmac.new(\n    webhook_secret.encode(),\n    payload.encode(),\n    hashlib.sha256\n).hexdigest()\n```\n\nThis matches our current signature format. Can you deploy this change and test with a transaction over $500?",
+      "timestamp_offset_seconds": 139
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "deployed the fix and tested with a $750 transaction - it worked! but now i'm getting a different error on some transactions. looks like the webhook payload structure changed too? seeing KeyError on fields we used to parse",
+      "timestamp_offset_seconds": 153
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "Yes, exactly! The payload structure was enhanced alongside the signature changes. For transactions over $500, we now include additional fields like `risk_score`, `verification_checks`, and the `billing_details` object was restructured.\n\nCan you share the specific KeyError you're seeing? I can help you update your payload parsing to handle both the old and new formats gracefully, so you don't break existing functionality for smaller transactions.",
+      "timestamp_offset_seconds": 162
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "getting KeyError on 'customer_details' - looks like it moved to 'billing_details.customer_info'. also 'card_brand' seems to be under 'payment_method.card.brand' now instead of just 'card.brand'",
+      "timestamp_offset_seconds": 191
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Perfect, those are the exact structural changes. Here's a backward-compatible way to handle both formats:\n\n```python\n# Handle customer details\ncustomer_info = payload.get('billing_details', {}).get('customer_info') or payload.get('customer_details')\n\n# Handle card brand\ncard_brand = (\n    payload.get('payment_method', {}).get('card', {}).get('brand') or \n    payload.get('card', {}).get('brand')\n)\n```\n\nThis will work for both old and new payload formats. The enhanced format is only used for high-value transactions, so smaller amounts will still use the original structure.",
+      "timestamp_offset_seconds": 204
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "perfect! implemented those changes and everything's working now. tested with multiple transaction amounts and all webhook processing is smooth. thanks for the quick resolution - this was causing real business impact",
+      "timestamp_offset_seconds": 234
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "Excellent! I'm glad we got this resolved quickly. To prevent similar issues in the future, I recommend subscribing to our developer changelog notifications - we announce payload and API changes there with migration guides.\n\nYour production should be fully stable now. If you run into any other issues with the new webhook format or need help with any other integration questions, feel free to reach out.",
+      "timestamp_offset_seconds": 241
+    }
+  ]
+}

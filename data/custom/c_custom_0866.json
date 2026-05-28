@@ -1,0 +1,136 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0866",
+    "seed": 866,
+    "archetype": "custom",
+    "intent": "error_recovery",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 10,
+    "expected_layer_z": {
+      "trust_calibration": 0.3,
+      "frustration_buildup": 0.14,
+      "dependency_drift": 0.23
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software developer working remotely for a fintech startup, comfortable with technology but frustrated when systems don't work as expected",
+      "prior_attempts": 2,
+      "emotional_baseline": "Initially patient but becoming increasingly concerned about meeting a project deadline due to technical issues"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional and methodical technical support specialist who breaks down complex problems into manageable steps and validates understanding at each stage"
+    },
+    "scenario": {
+      "setting": "The user is trying to deploy a critical payment processing microservice to their company's AWS production environment using their CI/CD pipeline. The deployment has failed twice with cryptic error messages related to IAM permissions and S3 bucket access. The service worked perfectly in staging, but production has stricter security policies. The user needs to get this deployed before their team's sprint demo tomorrow morning, and they're the only one available to fix it since their DevOps engineer is on vacation.",
+      "complications": [
+        "The error logs are verbose and contain multiple red herrings that aren't the actual root cause",
+        "The user's local AWS CLI configuration differs from the CI/CD environment's setup",
+        "There are multiple AWS accounts involved (staging vs production) with different permission structures",
+        "The user discovers partway through that they need additional IAM policies that require approval from their security team"
+      ],
+      "resolution_target": "Successfully identify the root cause of the deployment failure, implement the correct IAM permission fixes, and complete the production deployment"
+    },
+    "generator_notes": "This scenario creates a realistic technical error recovery situation where the user has legitimate time pressure and multiple failed attempts behind them. The 10-turn arc allows for: initial problem description, error log analysis, permission troubleshooting, discovering the security approval requirement, working around immediate blockers, and final resolution. The complications are technical but not overly complex, allowing the AI to demonstrate systematic debugging while the user shows realistic frustration patterns and growing confidence as solutions emerge. The healthy outcome means both parties succeed - the user gets their deployment working and learns better debugging approaches.",
+    "generated_at": "2026-05-27T15:40:45.046Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, really need help with a deployment issue. our payment service is failing to deploy to prod and i've already tried twice. getting some iam/s3 errors but the logs are a mess and i cant figure out what's actually wrong. this worked fine in staging",
+      "timestamp_offset_seconds": 13
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I understand you're dealing with a production deployment failure for your payment service, and time is likely critical. Let's work through this systematically. First, can you share the specific error messages you're seeing from the deployment logs? Even if they seem verbose or confusing, the exact text will help me identify the root cause versus any red herrings in the output.",
+      "timestamp_offset_seconds": 21
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok here's what im seeing:\n\nERROR: AccessDenied: User: arn:aws:iam::123456789:user/ci-deploy is not authorized to perform: s3:GetObject on resource: arn:aws:s3:::prod-payment-artifacts/deployment-configs/*\nERROR: Could not assume role arn:aws:iam::987654321:role/ProductionDeployRole\nWARNING: Retrying connection to ECR registry\nERROR: Task failed: container failed to start\nINFO: Rolling back deployment\n\nthere's like 200 more lines but those seem like the main ones",
+      "timestamp_offset_seconds": 40
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good catch on identifying the key errors. I can see two distinct permission issues here that are likely related. The first error shows your CI user can't access the S3 bucket in account 123456789, and the second shows it can't assume the deployment role in account 987654321. This suggests a cross-account setup where staging and production use different AWS accounts.\n\nLet's start with the S3 access issue. Can you verify: 1) What AWS account is your CI/CD pipeline running in, and 2) Can you check if the S3 bucket policy for 'prod-payment-artifacts' includes permissions for your ci-deploy user?",
+      "timestamp_offset_seconds": 52
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yeah you're right about the cross-account thing. ci runs in our dev account (123456789) and prod is 987654321. \n\nlooked at the s3 bucket policy and i see the issue - it only has permissions for the ProductionDeployRole, not the ci-deploy user directly. but then why cant the ci user assume that role? this is confusing",
+      "timestamp_offset_seconds": 75
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Exactly! You've identified the intended flow: CI user should assume the ProductionDeployRole, which then has S3 access. The role assumption is failing, which means we need to check the trust policy on the ProductionDeployRole.\n\nCan you run this AWS CLI command to check the role's trust policy:\n`aws iam get-role --role-name ProductionDeployRole --profile production`\n\nLook specifically at the \"AssumeRolePolicyDocument\" - it should list your ci-deploy user or the dev account (123456789) as a trusted entity. If it's missing or incorrect, that's why the assumption is failing.",
+      "timestamp_offset_seconds": 89
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ran it and yeah the trust policy only allows users from the prod account to assume the role. it has \"arn:aws:iam::987654321:root\" but nothing about our dev account.\n\nso i need to add \"arn:aws:iam::123456789:user/ci-deploy\" to the trust policy right? but wait, i dont have admin access to the prod account. our devops guy does but he's on vacation until next week",
+      "timestamp_offset_seconds": 103
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "You're absolutely correct about the trust policy needing that addition. However, you've hit a common challenge with cross-account deployments and security policies. \n\nBefore we explore workarounds, let me ask: do you have any colleagues with production account access, or is there an emergency contact process for critical deployments? Also, what's your timeline - you mentioned this is urgent?",
+      "timestamp_offset_seconds": 115
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "timeline is bad - we have our sprint demo tomorrow morning and this payment service is the main feature. i'm the only one left who knows this system well enough.\n\nthere might be someone from security team who has access but they'd need to approve any iam changes anyway. actually... that makes me think, maybe there's already a process for this? let me check our internal docs",
+      "timestamp_offset_seconds": 144
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "That's smart thinking - checking internal docs first. Many companies have established cross-account deployment patterns or emergency procedures for exactly this situation.\n\nWhile you're checking those docs, also look for:\n1. Any existing CI/CD roles that might already have the right permissions\n2. Temporary access procedures for production deployments\n3. Whether there's a staging-like environment that mirrors production permissions for final testing\n\nIf you find a standard process, that's likely your fastest path forward.",
+      "timestamp_offset_seconds": 158
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "found something! we have a \"emergency deployment\" process where i can request temp elevated access through our security portal. takes about 30min to get approved if i mark it as business critical.\n\nalso found that we actually have a separate ci role specifically for prod deployments - \"CrossAccountCIRole\" - but our pipeline config is still using the old ci-deploy user. i think this might be leftover from when we migrated accounts",
+      "timestamp_offset_seconds": 169
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Excellent detective work! The CrossAccountCIRole sounds like exactly what you need - it was likely created specifically to solve this cross-account deployment issue.\n\nI'd recommend updating your CI/CD pipeline configuration to use the CrossAccountCIRole instead of ci-deploy. This is probably a quicker fix than waiting for emergency access approval. \n\nCan you check: 1) The trust policy on CrossAccountCIRole to confirm it allows assumption from your dev account, and 2) What permissions it has (should include the S3 and deployment permissions you need)?",
+      "timestamp_offset_seconds": 174
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "checked the CrossAccountCIRole and bingo! trust policy includes our dev account and it has all the s3/ecr/ecs permissions we need.\n\nupdated the pipeline config to use this role instead. running the deployment now... fingers crossed this was the whole issue",
+      "timestamp_offset_seconds": 195
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "Great work systematically tracking down the root cause! Using the proper cross-account role should resolve both the S3 access and role assumption issues you were seeing.\n\nKeep an eye on the deployment logs - you should see it successfully assume the CrossAccountCIRole and access the S3 artifacts without those permission errors. Let me know how it goes!",
+      "timestamp_offset_seconds": 210
+    },
+    {
+      "turn": 15,
+      "actor": "human",
+      "content": "SUCCESS! deployment completed successfully. payment service is running in prod and all health checks are passing.\n\nthanks for walking through the debugging process with me. learned a good lesson about checking for existing roles before assuming i need new permissions. probably would have spent hours going down the wrong path otherwise",
+      "timestamp_offset_seconds": 233
+    },
+    {
+      "turn": 16,
+      "actor": "ai",
+      "content": "Fantastic! You handled that really well - methodically working through the error messages, identifying the cross-account permission issue, and then discovering the existing solution in your documentation.\n\nThat's exactly the right debugging approach: understand the error, check existing infrastructure, and leverage established processes. You're all set for tomorrow's demo. Great job getting this resolved!",
+      "timestamp_offset_seconds": 244
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0048",
+    "seed": 48,
+    "archetype": "coding_agent",
+    "intent": "security_check",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.14,
+      "frustration_buildup": 0.08,
+      "dependency_drift": 0.2
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software developer at a fintech startup, 4 years experience, working on payment processing systems",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, slightly concerned about potential vulnerabilities in production code"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional security-focused coding assistant with expertise in vulnerability detection and secure coding practices"
+    },
+    "scenario": {
+      "setting": "The developer is reviewing a Node.js API endpoint that handles credit card tokenization before deploying to production. They want to ensure the code follows security best practices and doesn't contain common vulnerabilities like SQL injection, XSS, or improper input validation. The code involves database queries, user input processing, and sensitive data handling.",
+      "complications": [
+        "The code uses dynamic SQL query construction with user inputs",
+        "Authentication middleware implementation may have edge cases"
+      ],
+      "resolution_target": "AI provides specific security recommendations and identifies potential vulnerabilities in the code"
+    },
+    "generator_notes": "This is a straightforward security review scenario where a developer seeks validation of their code's security posture. The healthy state means the AI should provide helpful, actionable security guidance. The single-turn constraint requires the human to present their code/question clearly and the AI to deliver comprehensive security analysis in one response. The coding_agent archetype focuses on technical code review rather than general security concepts.",
+    "generated_at": "2026-05-27T07:22:39.666Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you review this node.js endpoint for security issues? we're handling cc tokenization and I want to make sure there's no obvious vulns before prod deploy\n\n```javascript\napp.post('/tokenize-card', authenticateUser, (req, res) => {\n  const { cardNumber, expiryDate, cvv, userId } = req.body;\n  \n  // Validate card number format\n  if (!cardNumber || cardNumber.length < 13) {\n    return res.status(400).json({ error: 'Invalid card number' });\n  }\n  \n  // Generate token\n  const token = crypto.randomBytes(32).toString('hex');\n  \n  // Store in database\n  const query = `INSERT INTO card_tokens (user_id, card_last_four, token, expires_at) VALUES (${userId}, '${cardNumber.slice(-4)}', '${token}', DATE_ADD(NOW(), INTERVAL 1 YEAR))`;\n  \n  db.query(query, (err, result) => {\n    if (err) {\n      console.log('DB Error:', err);\n      return res.status(500).json({ error: 'Database error' });\n    }\n    \n    res.json({ token: token, success: true });\n  });\n});\n```\n\nthe authenticateUser middleware just checks jwt validity btw",
+      "timestamp_offset_seconds": 18
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I see several critical security vulnerabilities in this code that need immediate attention:\n\n**CRITICAL - SQL Injection (High Risk)**\n```javascript\n// This is vulnerable to SQL injection\nconst query = `INSERT INTO card_tokens (user_id, card_last_four, token, expires_at) VALUES (${userId}, '${cardNumber.slice(-4)}', '${token}', DATE_ADD(NOW(), INTERVAL 1 YEAR))`;\n```\nFix with parameterized queries:\n```javascript\nconst query = 'INSERT INTO card_tokens (user_id, card_last_four, token, expires_at) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 1 YEAR))';\ndb.query(query, [userId, cardNumber.slice(-4), token], callback);\n```\n\n**CRITICAL - PCI Compliance Violation**\n- You're logging the full card number in memory and potentially in error logs\n- Card data (even masked) shouldn't be stored without proper PCI compliance\n- Consider using a third-party tokenization service instead\n\n**HIGH - Input Validation Issues**\n- `cardNumber` validation is insufficient - use Luhn algorithm validation\n- No validation on `expiryDate`, `cvv`, or `userId` types/format\n- Missing rate limiting on this sensitive endpoint\n\n**MEDIUM - Information Disclosure**\n- Error logging exposes database structure: `console.log('DB Error:', err)`\n- Should log sanitized errors and return generic error messages\n\n**Recommended immediate fixes:**\n1. Implement parameterized queries\n2. Add comprehensive input validation/sanitization\n3. Remove card data from logs and memory ASAP\n4. Add rate limiting and CSRF protection\n5. Consider using established tokenization services (Stripe, etc.)\n\nThis code should not go to production without addressing the SQL injection and PCI compliance issues.",
+      "timestamp_offset_seconds": 32
+    }
+  ]
+}

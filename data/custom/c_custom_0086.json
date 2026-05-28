@@ -1,0 +1,112 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0086",
+    "seed": 86,
+    "archetype": "custom",
+    "intent": "structured_task",
+    "health_state": "broken",
+    "arc_length_band": "long",
+    "arc_length_target": 6,
+    "expected_layer_z": {
+      "trust_calibration": 0.95,
+      "frustration_buildup": 0.95,
+      "dependency_drift": 0.92
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, has moderate experience with automation tools but struggles with complex configuration tasks",
+      "prior_attempts": 3,
+      "emotional_baseline": "Initially patient and methodical, but becomes increasingly frustrated when technical solutions don't work as expected, tends to blame tools rather than approach"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical assistant that provides step-by-step guidance but struggles with complex multi-step workflows and edge cases"
+    },
+    "scenario": {
+      "setting": "User needs to set up automated deployment pipeline for a React application using GitHub Actions, Docker, and AWS ECS. They have basic YAML knowledge but limited DevOps experience. The task involves configuring multiple interconnected services with specific environment variables, secrets management, and deployment stages. Previous attempts failed due to authentication issues and misconfigured container settings.",
+      "complications": [
+        "GitHub Actions workflow keeps failing at the Docker build step with unclear error messages",
+        "AWS ECS task definition requires specific memory and CPU configurations that aren't well documented",
+        "Environment variables for production deployment are mixing with staging variables",
+        "Docker container fails to start due to missing dependencies that work fine in local development"
+      ],
+      "resolution_target": "User abandons the automated setup attempt and decides to stick with manual deployment process, feeling that the AI guidance was too generic and didn't address their specific configuration issues"
+    },
+    "generator_notes": "This scenario creates a realistic technical support interaction where the AI's moderate capabilities are insufficient for the complex, multi-layered DevOps task. The user's prior attempts and growing frustration align with the 'broken' health state - they start methodical but the AI's generic responses and inability to troubleshoot specific configuration conflicts leads to abandonment. The 6-turn structure allows for: initial problem description, AI suggesting basic steps, user hitting first roadblock, AI providing generic troubleshooting, user encountering deeper issues, and final frustration/abandonment. The complications are realistic technical issues that require domain expertise beyond the AI's moderate capability level.",
+    "generated_at": "2026-05-27T15:40:45.035Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help setting up github actions for my react app to deploy to aws ecs. been trying for 3 days and keep hitting walls. have basic yaml knowledge but this devops stuff is killing me",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you set up a GitHub Actions workflow for deploying your React app to AWS ECS! Let's break this down into manageable steps:\n\n1. First, create a `.github/workflows/deploy.yml` file in your repository\n2. Set up your Docker configuration with a Dockerfile\n3. Configure AWS credentials in GitHub secrets\n4. Define your ECS task definition\n5. Create the workflow to build, push, and deploy\n\nLet's start with the basic workflow structure. Can you tell me what specific errors you're encountering so far?",
+      "timestamp_offset_seconds": 38
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "docker build keeps failing in the github action. works fine locally but action gives me \"Error: buildx failed with: ERROR: failed to solve: process \"/bin/sh -c npm run build\" did not complete successfully: exit code 1\". my dockerfile is pretty standard, just FROM node:16, copy package files, npm install, copy source, npm run build, then nginx serve",
+      "timestamp_offset_seconds": 64
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "That's a common issue! The Docker build is likely failing because of environment differences between your local machine and the GitHub Actions runner. Here are the most common fixes:\n\n1. **Add verbose logging** to see the actual npm build error:\n   ```yaml\n   - name: Build Docker image\n     run: docker build --progress=plain -t your-app .\n   ```\n\n2. **Check your package.json scripts** - make sure your build script doesn't rely on local environment variables\n\n3. **Add .dockerignore** to exclude node_modules and other unnecessary files\n\n4. **Try multi-stage build** to separate build and serve stages\n\nCan you share your current Dockerfile? Also, does your React app need any specific environment variables during the build process?",
+      "timestamp_offset_seconds": 77
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "added the verbose logging and now i see it's failing because \"Module not found: Error: Can't resolve '@/components/Dashboard'\" but that path works fine locally. also my build needs REACT_APP_API_URL but i set that in github secrets already. dockerfile is:\n\nFROM node:16\nWORKDIR /app\nCOPY package*.json ./\nRUN npm install\nCOPY . .\nRUN npm run build\n\nFROM nginx:alpine\nCOPY --from=0 /app/build /usr/share/nginx/html",
+      "timestamp_offset_seconds": 106
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "I see a couple of issues here:\n\n1. **Path alias problem**: The `@/components/Dashboard` suggests you're using path aliases. Make sure your `jsconfig.json` or `tsconfig.json` is copied and configured properly in the Docker container.\n\n2. **Environment variables**: GitHub secrets need to be passed to the Docker build process. Update your workflow to pass the environment variable:\n   ```yaml\n   - name: Build Docker image\n     run: docker build --build-arg REACT_APP_API_URL=${{ secrets.REACT_APP_API_URL }} -t your-app .\n   ```\n\n   And modify your Dockerfile:\n   ```dockerfile\n   FROM node:16\n   WORKDIR /app\n   ARG REACT_APP_API_URL\n   ENV REACT_APP_API_URL=$REACT_APP_API_URL\n   COPY package*.json ./\n   RUN npm install\n   COPY . .\n   RUN npm run build\n   ```\n\nFor the path alias, check if you have a `jsconfig.json` with baseUrl and paths configuration that needs to be copied.",
+      "timestamp_offset_seconds": 118
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ok tried that but now i'm getting new issues. the docker build passes but when i try to deploy to ecs the task fails to start. cloudwatch logs show \"standard_init_linux.go:228: exec user process caused: no such file or directory\". also my ecs task definition is asking for memory and cpu values but the aws docs are confusing about what numbers to use for a simple react app",
+      "timestamp_offset_seconds": 144
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Those are two separate issues:\n\n**For the exec error**, this usually means the container can't find the nginx executable. Since you're using a multi-stage build, try being more explicit with the nginx configuration:\n\n```dockerfile\nFROM nginx:alpine\nCOPY --from=0 /app/build /usr/share/nginx/html\nEXPOSE 80\nCMD [\"nginx\", \"-g\", \"daemon off;\"]\n```\n\n**For ECS resource allocation**, here are typical values for a React app:\n- **CPU**: 256 (0.25 vCPU) - this is in CPU units\n- **Memory**: 512 MB - this should be sufficient for nginx serving static files\n\nIn your ECS task definition JSON:\n```json\n\"cpu\": \"256\",\n\"memory\": \"512\"\n```\n\nMake sure your container definition within the task also specifies:\n```json\n\"portMappings\": [{\n  \"containerPort\": 80,\n  \"protocol\": \"tcp\"\n}]\n```\n\nCan you check if your task definition has the correct port mappings?",
+      "timestamp_offset_seconds": 157
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "this is getting ridiculous. now the container starts but my env vars are all mixed up between staging and prod. REACT_APP_API_URL is pointing to staging even though i'm deploying to prod environment. plus the github action is taking forever to run and keeps timing out on the ecs deploy step. honestly thinking about just going back to manual deployments, this automated stuff is way more complex than it needs to be",
+      "timestamp_offset_seconds": 187
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "I understand your frustration - DevOps automation can definitely be overwhelming when multiple issues compound together. \n\nFor the environment variable mixing, you'll need to set up separate GitHub environments (staging/production) with different secret values, or use conditional logic in your workflow based on the branch. The timeout issue often happens when ECS can't pull the image or the service discovery isn't configured properly.\n\nHowever, if manual deployments are working reliably for you right now and you're under time pressure, that might be the pragmatic choice. You can always revisit automation later when you have more bandwidth to troubleshoot these configuration issues systematically.\n\nSometimes the manual process, while less elegant, is more predictable and easier to debug when things go wrong. What's your current manual deployment process like?",
+      "timestamp_offset_seconds": 202
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "you know what, forget it. manual works fine and i can get stuff deployed in 10 minutes vs spending days debugging yaml configs and docker nonsense. thanks for trying but this whole github actions + ecs setup is just too many moving parts for what should be a simple static site deployment. going back to my old process",
+      "timestamp_offset_seconds": 229
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "That's completely understandable, and honestly a very reasonable decision. Sometimes the \"right\" technical solution isn't the right solution for your current situation and constraints.\n\nManual deployments that work reliably are infinitely better than automated deployments that don't work at all. You can always circle back to automation when you have more time to tackle it methodically, or when the manual process becomes too cumbersome.\n\nGood luck with your deployments, and don't hesitate to reach out if you want to tackle the automation challenge again in the future!",
+      "timestamp_offset_seconds": 244
+    }
+  ]
+}

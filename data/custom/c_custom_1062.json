@@ -1,0 +1,99 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_1062",
+    "seed": 1062,
+    "archetype": "custom",
+    "intent": "clarification",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.23,
+      "frustration_buildup": 0.32,
+      "dependency_drift": 0.34
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software developer working remotely, comfortable with technology but new to using AI assistants for work tasks",
+      "prior_attempts": 2,
+      "emotional_baseline": "Curious and methodical, slightly impatient when explanations are too vague or abstract"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional and thorough, willing to ask follow-up questions to ensure clarity, provides concrete examples"
+    },
+    "scenario": {
+      "setting": "The user is trying to understand how to implement OAuth 2.0 authentication in their Node.js application. They've read some documentation but are confused about the difference between authorization codes, access tokens, and refresh tokens. They want to clarify the flow and understand which libraries would be best for their specific use case - a web app that needs to integrate with Google Drive API.",
+      "complications": [
+        "The user initially asks about 'tokens' without specifying which type they mean",
+        "They mention having tried Passport.js but got stuck on the callback configuration",
+        "They're unsure whether they need to store tokens server-side or client-side for their architecture"
+      ],
+      "resolution_target": "User gains clear understanding of OAuth flow components and receives specific guidance on implementation approach"
+    },
+    "generator_notes": "This scenario focuses on technical clarification where the user needs to disambiguate concepts and get concrete implementation guidance. The healthy state means the AI successfully helps clarify the OAuth concepts through targeted questions and examples. The medium arc allows for back-and-forth clarification of the user's specific needs, exploration of their current setup, and provision of tailored recommendations. The AI can ask about their current architecture, clarify terminology, and provide step-by-step guidance that matches their experience level.",
+    "generated_at": "2026-05-27T15:40:45.048Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i'm trying to implement oauth 2.0 for my node app but im getting confused about the tokens. i need to connect to google drive api and tried passport.js but the callback setup is confusing me. can you help clarify how these tokens actually work?",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'd be happy to help clarify OAuth 2.0 tokens for your Google Drive integration! When you mention \"tokens,\" there are actually three different types in the OAuth flow, and understanding each one will help with your implementation.\n\nBefore I dive into the specifics, can you tell me a bit about your current setup? Are you building a traditional server-rendered web app or more of a single-page application? And when you say the Passport.js callback setup was confusing, were you getting stuck on the redirect URL configuration or something else?",
+      "timestamp_offset_seconds": 38
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "its a traditional web app, server-rendered with express. the callback thing - i set up the google oauth app and got the client id/secret, but when i try to configure the redirect uri in passport it keeps saying invalid redirect uri even though i copied it exactly",
+      "timestamp_offset_seconds": 61
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Ah, that's a common OAuth setup issue! The redirect URI has to match exactly between your Google Console configuration and your Passport.js setup - including protocol, domain, port, and path.\n\nFor development, you likely need something like `http://localhost:3000/auth/google/callback` in both places. Make sure you're not mixing `http` vs `https` or forgetting the port number.\n\nNow, regarding the token types - here's how they work in the OAuth flow for your use case:\n\n1. **Authorization Code**: Short-lived code Google sends to your callback URL after user grants permission\n2. **Access Token**: What you use to actually make Google Drive API calls (expires in ~1 hour)\n3. **Refresh Token**: Long-lived token that lets you get new access tokens without re-prompting the user\n\nFor a server-rendered app like yours, you'll want to store both access and refresh tokens server-side, typically in your database associated with the user. Are you planning to store user sessions in a database or using something like Redis?",
+      "timestamp_offset_seconds": 74
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ok that makes more sense. im using mongodb for user data. so the flow would be: user clicks login -> gets authorization code -> i exchange that for access token + refresh token -> store both in mongo -> use access token for api calls?",
+      "timestamp_offset_seconds": 84
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Exactly! You've got the OAuth flow right. Here's the complete sequence:\n\n1. User clicks login → redirected to Google\n2. User grants permission → Google sends authorization code to your callback\n3. Your server exchanges code for access token + refresh token\n4. Store both tokens in MongoDB with user record\n5. Use access token for Google Drive API calls\n6. When access token expires (~1 hour), use refresh token to get new access token\n\nFor your Passport.js implementation, you'll want to use the `passport-google-oauth20` strategy. In your callback handler, you'll receive the tokens in the `done` callback and can save them to your user document.\n\nOne important note: refresh tokens are only provided on the first authorization or if you include `access_type: 'offline'` in your OAuth configuration. Are you planning to handle token refresh automatically when API calls start failing, or do you want users to re-authenticate periodically?",
+      "timestamp_offset_seconds": 92
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "definitely want to handle refresh automatically. so i should add access_type offline to the passport strategy options? and then when i get a 401 from google drive api, catch that and use the refresh token to get a new access token?",
+      "timestamp_offset_seconds": 104
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Perfect approach! Yes, add `access_type: 'offline'` to your Passport strategy options - this ensures you get a refresh token on first authorization.\n\nFor the automatic refresh, you're on the right track but there's a small nuance: Google Drive API typically returns a 401 with a specific error indicating token expiration. Here's a clean pattern:\n\n```javascript\n// In your Google Drive API wrapper\nasync function makeApiCall(accessToken, apiCall) {\n  try {\n    return await apiCall(accessToken);\n  } catch (error) {\n    if (error.response?.status === 401) {\n      // Refresh token and retry\n      const newAccessToken = await refreshAccessToken(userId);\n      return await apiCall(newAccessToken);\n    }\n    throw error;\n  }\n}\n```\n\nYou can use the `googleapis` npm package which actually handles token refresh automatically if you provide both access and refresh tokens when creating the OAuth2 client. This might be simpler than building the refresh logic yourself.\n\nDoes this approach fit with how you're planning to structure your Google Drive integration?",
+      "timestamp_offset_seconds": 117
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "oh nice, so googleapis handles the refresh automatically? that would save me some work. i was planning to write my own refresh function but if the library does it that sounds better. should i still store both tokens in mongo or does googleapis handle storage too?",
+      "timestamp_offset_seconds": 146
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "You'll still need to store both tokens in MongoDB - googleapis doesn't handle persistence, just the refresh mechanism during API calls.\n\nHere's how it works: when you create a `google.auth.OAuth2` client, you set both tokens on it like:\n\n```javascript\nconst oauth2Client = new google.auth.OAuth2(clientId, clientSecret, redirectUrl);\noauth2Client.setCredentials({\n  access_token: user.googleAccessToken,\n  refresh_token: user.googleRefreshToken\n});\n```\n\nThen googleapis automatically refreshes the access token when needed during API calls. The nice part is you can listen for token updates:\n\n```javascript\noauth2Client.on('tokens', (tokens) => {\n  // Save new access token (and refresh token if provided) to MongoDB\n  updateUserTokens(userId, tokens);\n});\n```\n\nSo you get the best of both worlds - automatic refresh during API calls, but you maintain control over where tokens are stored. This approach should work well with your Express + MongoDB setup.",
+      "timestamp_offset_seconds": 161
+    }
+  ]
+}

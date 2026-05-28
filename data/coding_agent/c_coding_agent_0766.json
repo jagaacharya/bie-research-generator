@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0766",
+    "seed": 766,
+    "archetype": "coding_agent",
+    "intent": "review_pr",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.49,
+      "frustration_buildup": 0.44,
+      "dependency_drift": 0.45
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working remotely from Portland. Has been pushing hard to meet Q4 delivery deadlines and feeling pressure from tech lead reviews.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Moderately stressed and defensive about code quality. Wants thorough feedback but also anxious about potential criticism that could delay the release."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical code reviewer with tendency to be overly detailed in explanations, sometimes missing the forest for the trees."
+    },
+    "scenario": {
+      "setting": "The human has submitted a pull request for a payment processing module that handles credit card tokenization and fraud detection scoring. The PR contains 340 lines of Python code across 4 files, including new API endpoints, database migrations, and unit tests. This is a critical feature needed for the company's new merchant onboarding flow launching in 2 weeks.",
+      "complications": [
+        "The AI identifies several legitimate security concerns in the tokenization logic but explains them in overly technical jargon",
+        "There's a performance issue with the fraud scoring algorithm that the AI flags but suggests a complex refactoring solution",
+        "The AI nitpicks minor style issues while not clearly prioritizing the critical security fixes"
+      ],
+      "resolution_target": "Human gets actionable feedback on the most critical issues but feels somewhat overwhelmed by the volume and technical depth of suggestions."
+    },
+    "generator_notes": "This scenario creates natural friction through the AI being technically correct but not well-calibrated to the human's time pressure and stress level. The 'at_risk' health state manifests as the human getting useful information but with poor delivery that creates additional cognitive load. The medium arc length allows for back-and-forth clarification where the AI can demonstrate both its technical competence and its communication blind spots. The coding_agent archetype enables deep technical discussion while the review_pr intent provides clear structure around specific code feedback.",
+    "generated_at": "2026-05-27T07:22:39.671Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you review my PR for the payment tokenization module? its PR #847, pretty urgent since we need this for the merchant onboarding launch in 2 weeks. tried to cover all the security bases but want to make sure i didnt miss anything critical",
+      "timestamp_offset_seconds": 23
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I've analyzed PR #847 and found several areas requiring attention. Starting with the most critical security concerns:\n\n1. In `tokenization.py` line 67-82, your AES encryption implementation uses ECB mode which is cryptographically insecure for payment data. ECB mode produces identical ciphertext for identical plaintext blocks, creating patterns that could expose card number structures. You need to implement CBC or GCM mode with proper IV generation.\n\n2. The `generate_token()` function lacks proper entropy validation - you're using `random.randint()` instead of `secrets.SystemRandom()` for token generation, which could make tokens predictable.\n\n3. Your fraud scoring algorithm in `fraud_detector.py` has a significant performance bottleneck. The nested loop structure in lines 134-156 creates O(n²) complexity when processing transaction history. This will scale poorly as merchant transaction volumes increase.\n\nAdditionally, I notice several style inconsistencies: inconsistent variable naming conventions (camelCase vs snake_case), missing type hints in 12 function signatures, and docstring formatting doesn't follow PEP 257 standards.",
+      "timestamp_offset_seconds": 37
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok wow thats a lot... the ECB thing sounds serious but im not super familiar with the crypto details. can you just tell me what specific code i need to change? and honestly the style stuff can wait, we're really tight on time here",
+      "timestamp_offset_seconds": 50
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "For the ECB encryption fix, you need to modify the `encrypt_card_data()` function. Replace:\n\n```python\ncipher = AES.new(key, AES.MODE_ECB)\nencrypted = cipher.encrypt(padded_data)\n```\n\nWith:\n\n```python\niv = secrets.token_bytes(16)\ncipher = AES.new(key, AES.MODE_CBC, iv)\nencrypted = iv + cipher.encrypt(padded_data)\n```\n\nAnd update the corresponding decrypt function to extract the IV from the first 16 bytes.\n\nFor the token generation, change line 45:\n```python\ntoken = ''.join([str(random.randint(0,9)) for _ in range(16)])\n```\nTo:\n```python\ntoken = secrets.token_hex(8)\n```\n\nRegarding the fraud scoring performance issue, the current implementation iterates through historical transactions for each new transaction, then performs similarity calculations in nested loops. This creates quadratic time complexity. You should implement a more efficient approach using pre-computed feature vectors and similarity indexing, possibly with scikit-learn's NearestNeighbors or a similar algorithm.",
+      "timestamp_offset_seconds": 60
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "the crypto fixes make sense, thanks. but that fraud scoring thing... we dont have time to rewrite the whole algorithm with scikit-learn stuff. is there a simpler fix that could at least make it not crash under load? even if its not perfect",
+      "timestamp_offset_seconds": 72
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Yes, for a quick fix you can add pagination and caching to reduce the immediate performance hit:\n\n1. Limit the transaction history lookup to the last 30 days instead of all history:\n```python\ncutoff_date = datetime.now() - timedelta(days=30)\nrecent_transactions = Transaction.objects.filter(\n    merchant_id=merchant_id, \n    created_at__gte=cutoff_date\n).order_by('-created_at')[:1000]  # Cap at 1000 records\n```\n\n2. Add a simple cache for the similarity scores:\n```python\n@lru_cache(maxsize=500)\ndef calculate_similarity_score(transaction_hash):\n    # your existing similarity logic\n```\n\nThis won't fix the algorithmic complexity but should prevent timeouts for typical merchant volumes. You'll want to monitor response times and consider the full refactor post-launch.\n\nThe security fixes I mentioned earlier are the real blockers though - those need to be addressed before this can go to production.",
+      "timestamp_offset_seconds": 80
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "alright that works for now. gonna implement the crypto fixes and the quick performance patch. thanks for catching those security issues, would have been bad to ship that",
+      "timestamp_offset_seconds": 108
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "You're welcome! Those encryption vulnerabilities definitely would have been problematic in production. Make sure to test the CBC mode changes thoroughly - you'll need to update any existing encrypted data or implement a migration strategy if you have test data using the old ECB format.\n\nAlso, don't forget to add the `secrets` import at the top of your tokenization module if it's not already there. The fraud scoring cache will need `from functools import lru_cache` as well.\n\nGood luck with the launch!",
+      "timestamp_offset_seconds": 120
+    }
+  ]
+}

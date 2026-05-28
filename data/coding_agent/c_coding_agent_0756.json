@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0756",
+    "seed": 756,
+    "archetype": "coding_agent",
+    "intent": "performance_tune",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.54,
+      "frustration_buildup": 0.59,
+      "dependency_drift": 0.5
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React/Node.js trading dashboard that's been experiencing latency issues during market hours",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately stressed due to upcoming sprint deadline, feeling pressure from product team about performance complaints from traders"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, provides detailed code suggestions but sometimes overcomplicates solutions or suggests changes that require significant refactoring"
+    },
+    "scenario": {
+      "setting": "The user is debugging a React component that renders real-time stock price data. The component re-renders excessively during high-volume trading periods, causing the UI to lag and sometimes freeze. They've already tried basic React.memo() optimization and are looking for more advanced performance tuning strategies. The codebase uses Redux for state management and WebSocket connections for live data feeds.",
+      "complications": [
+        "The AI suggests complex solutions like implementing custom shouldComponentUpdate logic that may introduce bugs",
+        "Recommended profiling tools require setup time the user doesn't have before the deadline",
+        "The AI focuses on micro-optimizations while missing a fundamental architectural issue with how WebSocket data is being processed"
+      ],
+      "resolution_target": "User gets some helpful optimization techniques but feels overwhelmed by the complexity of suggested solutions and uncertain about implementation priority"
+    },
+    "generator_notes": "This scenario creates friction through the AI being technically competent but not calibrated to the user's time constraints and skill level. The user has moderate experience but is under deadline pressure, making them less receptive to complex refactoring suggestions. The AI's tendency to over-engineer solutions will create tension as the user seeks quick wins but receives advice requiring significant architectural changes. The 'at_risk' health state manifests as the user getting technically sound but impractical advice, leading to mixed satisfaction - they learn something but can't easily apply it to their immediate problem.",
+    "generated_at": "2026-05-27T07:22:39.671Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help with a react component that's causing major lag during market hours. it's rendering stock price data and re-renders way too much when volume is high. already tried React.memo() but still getting freezes. sprint deadline is friday and traders are complaining",
+      "timestamp_offset_seconds": 17
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you optimize that React component. The excessive re-renders during high-volume periods suggest you need more granular control over when updates occur. Here's a comprehensive approach:\n\n1. Implement a custom shouldComponentUpdate or useMemo with deep comparison\n2. Use React.PureComponent with immutable data structures\n3. Consider implementing a virtualized list if you're rendering many price rows\n4. Add debouncing or throttling to your WebSocket data processing\n\nCan you share your current component structure? Also, are you using Redux selectors that might be causing unnecessary re-renders?",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "yeah using redux with websocket feeds. the component subscribes to price updates for like 50+ stocks. problem is every price tick causes the whole thing to re-render even if only 1 stock changed. need something quick though, can't do major refactoring before friday",
+      "timestamp_offset_seconds": 52
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Ah, that's a classic Redux normalization issue. For a quick fix, you should:\n\n1. Implement memoized selectors using reselect library to prevent unnecessary re-renders\n2. Split your component into smaller sub-components, each subscribing only to specific stock data\n3. Use React.memo with a custom comparison function that only checks relevant props\n\nHowever, for a proper long-term solution, you'll want to restructure your Redux state to normalize the stock data and implement a more sophisticated batching mechanism for WebSocket updates. You could also consider implementing a custom hook that batches updates using requestAnimationFrame to sync with browser rendering cycles.\n\nWould you like me to show you how to implement the batching logic?",
+      "timestamp_offset_seconds": 59
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "the reselect thing sounds good but idk about the batching stuff... that sounds complicated. can you just show me how to fix the selector issue first? and maybe the component splitting? those seem more doable",
+      "timestamp_offset_seconds": 88
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Absolutely! Here's the reselect approach:\n\n```javascript\n// selectors.js\nimport { createSelector } from 'reselect';\n\nconst getStocks = state => state.stocks;\nconst getStockById = createSelector(\n  [getStocks, (state, stockId) => stockId],\n  (stocks, stockId) => stocks[stockId]\n);\n\n// Component splitting:\nconst StockRow = React.memo(({ stockId }) => {\n  const stock = useSelector(state => getStockById(state, stockId));\n  return <div>{stock.symbol}: ${stock.price}</div>;\n});\n\nconst StockList = () => {\n  const stockIds = useSelector(state => Object.keys(state.stocks));\n  return stockIds.map(id => <StockRow key={id} stockId={id} />);\n};\n```\n\nHowever, you'll also need to ensure your Redux actions are structured properly. Are you dispatching individual actions for each price update, or batching them? The WebSocket handling architecture might need adjustment to prevent action spam during high-volume periods.",
+      "timestamp_offset_seconds": 94
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ok this looks better. yeah we're dispatching individual actions for each tick which is probably part of the problem. but changing the websocket architecture sounds like a bigger change than I can do right now. will the selector stuff help even with individual actions?",
+      "timestamp_offset_seconds": 123
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Yes, the selectors will definitely help! Each StockRow component will only re-render when its specific stock data changes, not when any stock updates. That alone should significantly reduce your rendering load.\n\nFor the individual actions issue, here's a minimal change you can make without restructuring your WebSocket handling:\n\n```javascript\n// Quick batching in your WebSocket handler\nlet updateQueue = [];\nlet timeoutId = null;\n\nwebsocket.onmessage = (event) => {\n  updateQueue.push(JSON.parse(event.data));\n  \n  if (!timeoutId) {\n    timeoutId = setTimeout(() => {\n      dispatch(batchUpdateStocks(updateQueue));\n      updateQueue = [];\n      timeoutId = null;\n    }, 16); // ~60fps\n  }\n};\n```\n\nBut honestly, the component splitting with memoized selectors should give you the biggest performance boost for the least effort. The batching is more of a nice-to-have optimization that can wait until after your deadline.",
+      "timestamp_offset_seconds": 136
+    }
+  ]
+}

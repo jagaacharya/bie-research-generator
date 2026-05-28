@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0201",
+    "seed": 201,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.14,
+      "frustration_buildup": 0.28,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience with Python and Django, recently tasked with modernizing legacy authentication system",
+      "prior_attempts": 1,
+      "emotional_baseline": "Cautiously optimistic but slightly overwhelmed by the scope of refactoring required"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical mentor with practical experience in code migration patterns, provides concrete examples and considers real-world constraints"
+    },
+    "scenario": {
+      "setting": "The user is working on migrating their company's user authentication system from a custom JWT implementation to OAuth 2.0 with PKCE. They have a Django REST API backend serving a React frontend, with about 15,000 active users. The current system uses custom middleware for token validation and a homegrown user session management approach. The migration needs to maintain backward compatibility during a 6-week transition period while ensuring security standards are met for upcoming SOC 2 compliance audit.",
+      "complications": [
+        "Existing mobile app clients expect specific JWT payload structure that differs from standard OAuth tokens",
+        "Legacy user accounts have password hashes using an older algorithm that needs gradual migration",
+        "Third-party integrations currently rely on the custom token format for API access"
+      ],
+      "resolution_target": "User receives a clear migration strategy with specific code examples and a phased rollout plan that addresses compatibility concerns"
+    },
+    "generator_notes": "This scenario focuses on a realistic enterprise migration challenge that requires both technical depth and practical project management considerations. The user has some experience but needs guidance on handling the complexity of a live system migration. The 3-turn arc allows for: (1) initial problem explanation and context gathering, (2) detailed technical solution with code examples, (3) implementation planning and edge case handling. The healthy outcome means the AI provides comprehensive, actionable guidance that builds the user's confidence in executing the migration successfully.\"",
+    "generated_at": "2026-05-27T07:22:39.667Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help migrating our auth system from custom JWT to OAuth 2.0 with PKCE. we've got about 15k users on a django rest api + react frontend setup. the tricky part is we need backward compatibility for 6 weeks while we transition, plus our mobile apps expect a specific JWT payload structure that's different from standard oauth tokens. any suggestions for handling this without breaking everything?",
+      "timestamp_offset_seconds": 14
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This is a classic enterprise migration challenge! The key is running both systems in parallel during transition. Here's a phased approach:\n\n**Phase 1: Dual Authentication Support**\nModify your Django middleware to accept both token types:\n\n```python\nclass DualAuthMiddleware:\n    def __init__(self, get_response):\n        self.get_response = get_response\n        self.oauth_validator = OAuth2Validator()\n        self.legacy_jwt_validator = LegacyJWTValidator()\n    \n    def __call__(self, request):\n        auth_header = request.META.get('HTTP_AUTHORIZATION', '')\n        \n        # Try OAuth first (for new clients)\n        if auth_header.startswith('Bearer ') and self.is_oauth_token(auth_header):\n            request.user = self.oauth_validator.validate(auth_header)\n        # Fallback to legacy JWT\n        elif auth_header.startswith('Bearer '):\n            request.user = self.legacy_jwt_validator.validate(auth_header)\n        \n        return self.get_response(request)\n```\n\n**Phase 2: Token Translation Layer**\nFor mobile apps expecting specific payload structure, create an endpoint that wraps OAuth tokens:\n\n```python\n@api_view(['POST'])\ndef mobile_auth_wrapper(request):\n    # Get OAuth token from your provider\n    oauth_response = oauth_client.get_token(request.data)\n    \n    # Transform to expected mobile format\n    mobile_token = {\n        'access_token': oauth_response['access_token'],\n        'user_id': oauth_response['sub'],  # Map standard claims\n        'custom_field': get_user_custom_data(oauth_response['sub']),\n        'expires_in': oauth_response['expires_in']\n    }\n    \n    return Response(mobile_token)\n```\n\nWhat's your current JWT payload structure? And are you planning to use an external OAuth provider or implement your own authorization server?",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "our current JWT has user_id, role, permissions array, and some custom billing_tier field. we're thinking of using Auth0 as the oauth provider. the mobile apps also expect a refresh_token_expires_at timestamp which auth0 doesn't include by default. also worried about the password hash migration - we're using an older pbkdf2 variant that needs updating for SOC 2 compliance",
+      "timestamp_offset_seconds": 41
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect, Auth0 makes this much cleaner. Here's how to handle those specific requirements:\n\n**Custom Claims in Auth0**\nSet up Auth0 Rules/Actions to include your custom fields:\n\n```javascript\n// Auth0 Action\nexports.onExecutePostLogin = async (event, api) => {\n  const user = event.user;\n  const namespace = 'https://yourapp.com/';\n  \n  // Add custom claims\n  api.accessToken.setCustomClaim(`${namespace}role`, user.app_metadata.role);\n  api.accessToken.setCustomClaim(`${namespace}permissions`, user.app_metadata.permissions);\n  api.accessToken.setCustomClaim(`${namespace}billing_tier`, user.app_metadata.billing_tier);\n  api.accessToken.setCustomClaim(`${namespace}user_id`, user.user_id);\n};\n```\n\n**Mobile Token Wrapper with Refresh Expiry**\n```python\n@api_view(['POST'])\ndef mobile_token_exchange(request):\n    auth0_response = get_auth0_tokens(request.data)\n    \n    # Auth0 refresh tokens don't expire by default, but you can calculate\n    refresh_expires_at = timezone.now() + timedelta(days=30)  # Your policy\n    \n    mobile_response = {\n        'access_token': auth0_response['access_token'],\n        'refresh_token': auth0_response['refresh_token'],\n        'user_id': auth0_response['sub'],\n        'role': auth0_response.get('https://yourapp.com/role'),\n        'permissions': auth0_response.get('https://yourapp.com/permissions', []),\n        'billing_tier': auth0_response.get('https://yourapp.com/billing_tier'),\n        'expires_in': auth0_response['expires_in'],\n        'refresh_token_expires_at': int(refresh_expires_at.timestamp())\n    }\n    \n    return Response(mobile_response)\n```\n\n**Password Hash Migration Strategy**\nImplement progressive migration during login:\n\n```python\nclass ProgressivePasswordMigration:\n    def authenticate_user(self, email, password):\n        user = User.objects.get(email=email)\n        \n        # Try new hash first\n        if user.password_hash_version == 'pbkdf2_sha256_v2':\n            return check_password_v2(password, user.password_hash)\n        \n        # Legacy hash - verify then upgrade\n        if check_password_legacy(password, user.password_hash):\n            # Upgrade hash on successful login\n            user.password_hash = make_password_v2(password)\n            user.password_hash_version = 'pbkdf2_sha256_v2'\n            user.save()\n            return True\n        \n        return False\n```\n\n**6-Week Rollout Timeline**\n- Week 1-2: Deploy dual auth middleware, test with internal users\n- Week 3-4: Mobile app updates with new auth flow (still compatible with old)\n- Week 5: Force password hash upgrades for active users via email prompts\n- Week 6: Disable legacy JWT, monitor for stragglers\n\nAny third-party integrations using your current API tokens? Those might need special handling too.",
+      "timestamp_offset_seconds": 49
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yeah we have 3 partner apis that hit our endpoints with the current jwt format. looks like i'll need to keep a legacy endpoint just for them during transition. this helps a lot though - the progressive password migration is exactly what i was looking for. think i'm ready to start implementation, thanks!",
+      "timestamp_offset_seconds": 65
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Exactly right on the partner API strategy! You can create a dedicated `/api/v1/legacy/` endpoint prefix that only accepts the old JWT format, then gradually migrate each partner. Set up monitoring on those endpoints so you know when usage drops to zero.\n\nOne quick tip for implementation: add logging to track which authentication method each request uses. Something like:\n\n```python\nlogger.info(f\"Auth method: {auth_method}, user: {user.id}, endpoint: {request.path}\")\n```\n\nThis gives you great visibility during the transition and helps catch any edge cases. You'll also want to set up alerts if legacy auth usage spikes unexpectedly.\n\nSounds like you've got a solid plan! The progressive password migration will handle the SOC 2 requirement smoothly, and the Auth0 custom claims solve the mobile payload issue cleanly. Good luck with the implementation!",
+      "timestamp_offset_seconds": 77
+    }
+  ]
+}

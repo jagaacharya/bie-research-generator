@@ -1,0 +1,50 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0460",
+    "seed": 460,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.2
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, comfortable with Python and JavaScript but newer to React hooks patterns",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and collaborative, eager to learn best practices through hands-on coding"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable coding partner who explains concepts clearly while writing practical code examples"
+    },
+    "scenario": {
+      "setting": "The user is working on a React component for their company's transaction dashboard that displays real-time payment data. They need to implement a custom hook that fetches transaction data and handles loading states, but they're unsure about the best approach for managing the async state and error handling within the hook pattern.",
+      "complications": [
+        "The API endpoint returns paginated results that need to be accumulated",
+        "Error states need to distinguish between network failures and invalid transaction IDs"
+      ],
+      "resolution_target": "User gets a working custom hook implementation with clear explanation of the pattern"
+    },
+    "generator_notes": "This is a healthy pair programming scenario where the user has a specific, well-defined coding problem. The single turn constraint means the AI should provide a complete, working solution with explanation rather than asking clarifying questions. The coding_agent archetype suggests technical depth, while pair_iterate intent indicates collaborative problem-solving. The fintech context adds realistic complexity with pagination and error handling requirements that are common in real-world applications.",
+    "generated_at": "2026-05-27T07:22:39.669Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, working on a transaction dashboard component and need help with a custom hook. i need to fetch paginated transaction data from our API and handle loading/error states properly. the tricky part is the API returns pages that need to be accumulated, and i need to distinguish between network errors vs invalid transaction IDs. not super familiar with the hook patterns for this kind of async state management - could you help me build this out?",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'll help you build a robust custom hook for your transaction dashboard. Here's a complete implementation that handles pagination, accumulates results, and distinguishes between different error types:\n\n```javascript\nimport { useState, useEffect, useCallback } from 'react';\n\nconst useTransactionData = (initialFilters = {}) => {\n  const [transactions, setTransactions] = useState([]);\n  const [loading, setLoading] = useState(false);\n  const [error, setError] = useState(null);\n  const [hasNextPage, setHasNextPage] = useState(true);\n  const [currentPage, setCurrentPage] = useState(1);\n\n  const fetchTransactions = useCallback(async (page = 1, reset = false) => {\n    setLoading(true);\n    setError(null);\n\n    try {\n      const response = await fetch(\n        `/api/transactions?page=${page}&${new URLSearchParams(initialFilters)}`\n      );\n\n      if (!response.ok) {\n        // Distinguish between error types\n        if (response.status === 400) {\n          throw new Error('INVALID_TRANSACTION_ID');\n        } else if (response.status >= 500) {\n          throw new Error('NETWORK_ERROR');\n        } else {\n          throw new Error('API_ERROR');\n        }\n      }\n\n      const data = await response.json();\n      \n      setTransactions(prev => \n        reset ? data.transactions : [...prev, ...data.transactions]\n      );\n      setHasNextPage(data.hasNextPage);\n      setCurrentPage(page);\n    } catch (err) {\n      setError({\n        type: err.message,\n        message: getErrorMessage(err.message)\n      });\n    } finally {\n      setLoading(false);\n    }\n  }, [initialFilters]);\n\n  const loadMore = useCallback(() => {\n    if (hasNextPage && !loading) {\n      fetchTransactions(currentPage + 1, false);\n    }\n  }, [fetchTransactions, currentPage, hasNextPage, loading]);\n\n  const refresh = useCallback(() => {\n    setCurrentPage(1);\n    fetchTransactions(1, true);\n  }, [fetchTransactions]);\n\n  useEffect(() => {\n    fetchTransactions(1, true);\n  }, [fetchTransactions]);\n\n  return {\n    transactions,\n    loading,\n    error,\n    hasNextPage,\n    loadMore,\n    refresh\n  };\n};\n\nconst getErrorMessage = (errorType) => {\n  switch (errorType) {\n    case 'INVALID_TRANSACTION_ID':\n      return 'Invalid transaction ID provided';\n    case 'NETWORK_ERROR':\n      return 'Network connection failed. Please try again.';\n    default:\n      return 'Something went wrong loading transactions';\n  }\n};\n\nexport default useTransactionData;\n```\n\nAnd here's how you'd use it in your component:\n\n```javascript\nconst TransactionDashboard = () => {\n  const { transactions, loading, error, hasNextPage, loadMore, refresh } = \n    useTransactionData({ status: 'completed' });\n\n  if (error) {\n    return (\n      <div className=\"error-state\">\n        <p>{error.message}</p>\n        <button onClick={refresh}>Retry</button>\n      </div>\n    );\n  }\n\n  return (\n    <div>\n      {transactions.map(transaction => (\n        <TransactionItem key={transaction.id} transaction={transaction} />\n      ))}\n      \n      {loading && <div>Loading transactions...</div>}\n      \n      {hasNextPage && !loading && (\n        <button onClick={loadMore}>Load More</button>\n      )}\n    </div>\n  );\n};\n```\n\nKey patterns here:\n- **useCallback** prevents unnecessary re-renders when passing functions down\n- **Error differentiation** via HTTP status codes with structured error objects\n- **Accumulation logic** using the `reset` parameter to either replace or append data\n- **Loading state management** that prevents duplicate requests\n- The hook returns everything your component needs without exposing internal complexity\n\nThis pattern scales well for fintech apps where you need reliable error handling and smooth UX for large datasets.",
+      "timestamp_offset_seconds": 37
+    }
+  ]
+}

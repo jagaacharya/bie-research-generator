@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0485",
+    "seed": 485,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.21,
+      "frustration_buildup": 0.26,
+      "dependency_drift": 0.28
+    },
+    "human_persona": {
+      "demographic_hint": "Senior software engineer at a fintech startup, 8 years experience with Python and Django, currently leading a team migration from monolithic architecture to microservices",
+      "prior_attempts": 1,
+      "emotional_baseline": "Methodical and detail-oriented, slightly anxious about making the right architectural decisions that will impact the entire team's workflow"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with practical experience in code migrations, provides concrete examples and considers real-world constraints like team velocity and deployment complexity"
+    },
+    "scenario": {
+      "setting": "The user is working on migrating their Django monolith's user authentication system to a separate microservice. They've already extracted the user model and basic CRUD operations, but now need to handle the complex session management and OAuth integration patterns. The migration needs to maintain backward compatibility while the rest of the system is gradually updated.",
+      "complications": [
+        "Existing OAuth tokens from Google and GitHub integrations need to remain valid during migration",
+        "Legacy session cookies are stored with Django's default session framework and need translation",
+        "Some API endpoints still expect the old authentication middleware while others use the new service"
+      ],
+      "resolution_target": "User receives a clear migration strategy for handling session state transition and OAuth token management, with specific code patterns and rollback considerations"
+    },
+    "generator_notes": "This scenario focuses on a realistic code migration challenge that senior developers commonly face. The user has already made some progress (prior_attempts: 1) but needs guidance on the more complex aspects. The 3-turn arc allows for: (1) explaining the current state and specific challenges, (2) AI providing detailed migration strategy with code examples, (3) user asking follow-up questions about implementation details or edge cases. The healthy state ensures the AI can provide comprehensive technical guidance without major friction points.",
+    "generated_at": "2026-05-27T07:22:39.670Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need some help with a tricky auth migration. we've moved our User model and basic CRUD to a separate microservice but im stuck on the session/oauth stuff. currently have google + github oauth working with django's session framework but need to keep existing tokens valid while we transition. any patterns you'd recommend for handling this?",
+      "timestamp_offset_seconds": 11
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This is a classic challenge in auth service extraction. Here's a proven pattern that maintains token validity during migration:\n\n**Dual-Write Strategy:**\n1. Keep your existing Django session middleware running alongside a new JWT-based system\n2. Create a session translation layer that can read both old Django sessions and new service tokens\n\nFor OAuth tokens specifically:\n```python\n# In your new auth service\nclass TokenMigrationHandler:\n    def get_oauth_token(self, user_id, provider):\n        # First check new service storage\n        token = self.new_token_store.get(user_id, provider)\n        if token:\n            return token\n            \n        # Fallback to legacy Django storage\n        legacy_token = self.legacy_django_store.get(user_id, provider)\n        if legacy_token:\n            # Migrate on read\n            self.new_token_store.save(user_id, provider, legacy_token)\n            return legacy_token\n```\n\nFor sessions, implement a middleware that checks both systems:\n```python\nclass HybridAuthMiddleware:\n    def process_request(self, request):\n        # Try new service first\n        auth_header = request.META.get('HTTP_AUTHORIZATION')\n        if auth_header and self.validate_jwt(auth_header):\n            return self.set_user_from_jwt(request, auth_header)\n            \n        # Fall back to Django sessions\n        if request.session.get('user_id'):\n            return self.set_user_from_session(request)\n```\n\nWhat's your current deployment setup? Are you doing blue-green or rolling updates?",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "this looks solid, we're doing rolling updates. one thing though - our api has like 20+ endpoints and some are already updated to expect the new auth service while others still use the old django middleware. how do you handle that mixed state without breaking everything?",
+      "timestamp_offset_seconds": 45
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Ah, the classic \"half-migrated API\" problem. Here's how to handle mixed endpoint states safely:\n\n**Feature Flag Approach per Endpoint:**\n```python\n# settings.py or feature flag service\nAUTH_MIGRATION_ENDPOINTS = {\n    '/api/v1/users/profile': 'new_service',\n    '/api/v1/payments/*': 'new_service', \n    '/api/v1/legacy/*': 'django_only',\n    # default fallback\n    '*': 'hybrid'\n}\n\nclass SmartAuthMiddleware:\n    def process_request(self, request):\n        endpoint_pattern = self.match_endpoint(request.path)\n        auth_mode = AUTH_MIGRATION_ENDPOINTS.get(endpoint_pattern, 'hybrid')\n        \n        if auth_mode == 'new_service':\n            return self.authenticate_new_service_only(request)\n        elif auth_mode == 'django_only':\n            return self.authenticate_django_only(request)\n        else:  # hybrid\n            return self.authenticate_hybrid(request)\n```\n\n**Gradual Rollout Strategy:**\n1. Start with low-risk endpoints (like user profile reads)\n2. Monitor error rates and auth failures\n3. Gradually expand the `new_service` list\n4. Use circuit breakers to fall back to Django auth if new service fails\n\n**Deployment Safety:**\n```python\nclass AuthServiceCircuitBreaker:\n    def authenticate_with_fallback(self, request):\n        try:\n            if self.new_service_healthy():\n                return self.new_auth_service.authenticate(request)\n        except (ConnectionError, TimeoutError):\n            logger.warning(\"Auth service down, falling back to Django\")\n            \n        return self.django_auth.authenticate(request)\n```\n\nAre you tracking which endpoints have been migrated in your deployment pipeline? I'd recommend adding endpoint-level auth metrics to your monitoring so you can see the migration progress and catch any auth failures early.",
+      "timestamp_offset_seconds": 53
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "perfect, this gives me exactly what i need. the circuit breaker pattern is smart - hadn't thought about that failure scenario. one last thing, any gotchas with oauth refresh tokens during this transition? we have some long-lived sessions that might hit token refresh while we're mid-migration",
+      "timestamp_offset_seconds": 76
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great catch - refresh token handling during migration is where things get tricky. Here are the key gotchas:\n\n**1. Refresh Token Location Mismatch:**\nYour refresh logic needs to check both storage locations:\n```python\nclass OAuthRefreshHandler:\n    def refresh_token(self, user_id, provider):\n        # Check where the refresh token actually lives\n        refresh_token = (\n            self.new_service.get_refresh_token(user_id, provider) or\n            self.legacy_django.get_refresh_token(user_id, provider)\n        )\n        \n        if not refresh_token:\n            raise TokenNotFoundException()\n            \n        # Always write refreshed tokens to NEW service\n        new_tokens = self.oauth_provider.refresh(refresh_token)\n        self.new_service.store_tokens(user_id, provider, new_tokens)\n        \n        # Clean up old storage after successful refresh\n        self.legacy_django.delete_tokens(user_id, provider)\n        return new_tokens\n```\n\n**2. Race Condition Prevention:**\nMultiple requests might trigger refresh simultaneously:\n```python\n# Use distributed locking\nwith redis_lock(f\"oauth_refresh:{user_id}:{provider}\", timeout=30):\n    return self.refresh_token(user_id, provider)\n```\n\n**3. Webhook URL Updates:**\nDon't forget OAuth providers might have webhook URLs pointing to old endpoints. Update these gradually:\n- Keep old webhook endpoints active during migration\n- Forward webhook events to both old and new handlers initially\n- Switch providers one by one to new webhook URLs\n\n**4. Token Scope Validation:**\nEnsure your new service validates the same scopes as Django:\n```python\n# Migration validation\ndef validate_migrated_token(self, token, expected_scopes):\n    if not self.new_service.has_required_scopes(token, expected_scopes):\n        # Re-request auth with proper scopes\n        return self.request_reauthorization()\n```\n\nI'd recommend testing this with a small subset of users first - maybe internal team members - to catch any edge cases before full rollout.",
+      "timestamp_offset_seconds": 86
+    }
+  ]
+}

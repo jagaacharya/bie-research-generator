@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0918",
+    "seed": 918,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on modernizing legacy payment processing systems",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to sprint deadline but confident in technical abilities"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with practical experience in code migrations, direct and solution-oriented, provides concrete examples and best practices"
+    },
+    "scenario": {
+      "setting": "The developer is working on migrating their company's payment processing service from using deprecated synchronous database calls to an async/await pattern with connection pooling. They have a specific code pattern that handles transaction validation and need guidance on the best approach to refactor it while maintaining the same error handling behavior and ensuring no data consistency issues during the migration.",
+      "complications": [
+        "The existing code has complex nested try-catch blocks that need to be preserved",
+        "Database transactions must maintain ACID properties during the migration",
+        "The change needs to be backward compatible with existing API contracts"
+      ],
+      "resolution_target": "Receive a clear, actionable migration strategy with specific code examples showing how to convert the synchronous pattern to async while preserving error handling"
+    },
+    "generator_notes": "This scenario represents a healthy coding agent interaction where the user has a specific, well-defined technical problem. The single turn constraint means the AI needs to provide a comprehensive but concise response covering the migration approach, code examples, and key considerations. The fintech context adds realistic complexity around data consistency and error handling requirements. The user is competent but seeking expert guidance on best practices for this specific migration pattern.",
+    "generated_at": "2026-05-27T07:22:39.672Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "I'm migrating our payment validation service from sync db calls to async/await with connection pooling. The tricky part is we have this nested try-catch structure that handles transaction rollbacks and validation errors differently - need to preserve that exact behavior. Here's the current pattern:\n\n```python\ntry:\n    conn = get_db_connection()\n    try:\n        result = conn.execute(validate_payment_query, params)\n        if not result.success:\n            conn.rollback()\n            return ValidationError(result.error_code)\n        conn.execute(process_payment_query, payment_data)\n        conn.commit()\n    except DatabaseError as e:\n        conn.rollback()\n        raise PaymentProcessingError(f\"DB error: {e}\")\n    except ValidationError:\n        # let validation errors bubble up as-is\n        raise\nfinally:\n    conn.close()\n```\n\nHow do I convert this to async while keeping the same error handling and ensuring ACID compliance? Our API contracts can't change.",
+      "timestamp_offset_seconds": 10
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Here's your async migration pattern that preserves the exact error handling behavior:\n\n```python\nasync def validate_and_process_payment(params, payment_data):\n    async with get_async_db_pool() as conn:\n        async with conn.begin() as transaction:\n            try:\n                result = await conn.execute(validate_payment_query, params)\n                if not result.success:\n                    # Transaction auto-rolls back on context exit\n                    return ValidationError(result.error_code)\n                \n                await conn.execute(process_payment_query, payment_data)\n                # Commit happens automatically on successful context exit\n                \n            except DatabaseError as e:\n                # Transaction auto-rolls back, then re-raise as before\n                raise PaymentProcessingError(f\"DB error: {e}\")\n            except ValidationError:\n                # Let validation errors bubble up unchanged\n                raise\n```\n\nKey migration points:\n\n1. **ACID preservation**: Use `async with conn.begin()` for automatic transaction management - rollback on exception, commit on success\n2. **Connection pooling**: `get_async_db_pool()` handles connection lifecycle\n3. **Error behavior**: Identical exception types and messages maintain API contract\n4. **Backward compatibility**: Return types and error signatures unchanged\n\nFor your connection pool setup:\n```python\n# Initialize once at app startup\npool = await asyncpg.create_pool(\n    connection_string,\n    min_size=5,\n    max_size=20,\n    command_timeout=30\n)\n```\n\nThis approach eliminates manual rollback/commit calls while preserving your exact error handling semantics.",
+      "timestamp_offset_seconds": 15
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0954",
+    "seed": 954,
+    "archetype": "custom",
+    "intent": "domain_specific_action",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.21,
+      "frustration_buildup": 0.18,
+      "dependency_drift": 0.25
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, Oregon. Has experience with Python and JavaScript but relatively new to machine learning deployment pipelines.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, but slightly pressed for time due to an upcoming sprint deadline. Generally patient with technical processes but wants clear, actionable guidance."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, with practical examples. Balances thoroughness with efficiency, anticipating follow-up questions about implementation details."
+    },
+    "scenario": {
+      "setting": "The user needs to set up automated model retraining for a fraud detection system using MLflow and Apache Airflow. Their current model is deployed in production but they want to implement a pipeline that retrains weekly with new transaction data, validates performance, and automatically promotes models that meet accuracy thresholds. They have basic MLflow tracking set up but haven't worked with Airflow DAGs before.",
+      "complications": [
+        "The production environment has strict security requirements that limit direct database access",
+        "Model validation needs to include both statistical metrics and business logic checks for false positive rates",
+        "The retraining process must handle data drift detection and alert the team if patterns change significantly"
+      ],
+      "resolution_target": "User successfully understands how to structure the Airflow DAG, configure MLflow model registry integration, and implement the validation pipeline with appropriate monitoring and alerting."
+    },
+    "generator_notes": "This scenario targets a domain-specific technical implementation that requires specialized knowledge of ML operations tools. The healthy state means the AI should provide comprehensive, accurate guidance that leads to successful implementation. The medium arc length allows for initial setup discussion, addressing security constraints, covering validation logic, handling data drift detection, and final integration confirmation. The user's prior attempt suggests they've done some research but got stuck on specific implementation details, particularly around Airflow integration.",
+    "generated_at": "2026-05-27T15:40:45.047Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need help setting up automated retraining for our fraud detection model. we're using mlflow for tracking but i'm stuck on the airflow dag structure. our model needs to retrain weekly with new transaction data and auto-promote if it hits our accuracy thresholds. any guidance on how to architect this?",
+      "timestamp_offset_seconds": 23
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you structure this MLflow + Airflow pipeline. For a fraud detection retraining DAG, you'll want these key tasks in sequence:\n\n1. **Data extraction task** - Pull new transaction data from your data warehouse\n2. **Feature engineering task** - Transform raw data using your existing pipeline\n3. **Model training task** - Train new model version, log to MLflow with run metadata\n4. **Validation task** - Compare against current production model using holdout data\n5. **Model promotion task** - Register to MLflow Model Registry if validation passes\n6. **Deployment notification task** - Alert your team about successful promotions\n\nFor the MLflow integration, you'll use the `mlflow.start_run()` context in your training task and `MlflowClient` for model registry operations. What's your current data pipeline setup - are you pulling from a data warehouse or direct database access?",
+      "timestamp_offset_seconds": 38
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "we have pretty strict security constraints - no direct db access from airflow. data team provides us with daily dumps in s3 that we aggregate for weekly training. also our validation needs to check both accuracy metrics AND business rules like false positive rates under 2%. how would you handle that validation step?",
+      "timestamp_offset_seconds": 51
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Perfect, S3-based data flow is actually cleaner for this. Here's how I'd structure the validation task:\n\n**Data Flow:**\n```python\n# In your DAG\ndata_task = S3KeySensor(\n    task_id='wait_for_weekly_data',\n    bucket_name='your-data-bucket',\n    bucket_key='fraud-data/{{ ds }}/transactions.parquet'\n)\n```\n\n**Validation Task Structure:**\n```python\ndef validate_model(context):\n    # Load challenger and champion models\n    challenger = mlflow.sklearn.load_model(f\"runs:/{new_run_id}/model\")\n    champion = mlflow.sklearn.load_model(\"models:/fraud-detector/Production\")\n    \n    # Statistical validation\n    challenger_metrics = evaluate_model(challenger, holdout_data)\n    champion_metrics = get_champion_baseline()\n    \n    # Business rule validation\n    fp_rate = calculate_false_positive_rate(challenger, business_validation_set)\n    \n    validation_passed = (\n        challenger_metrics['accuracy'] > champion_metrics['accuracy'] * 1.02 and\n        challenger_metrics['precision'] > 0.85 and\n        fp_rate < 0.02\n    )\n    \n    return validation_passed\n```\n\nFor the business validation dataset, do you have a curated set of transactions with known ground truth that represents your business logic edge cases?",
+      "timestamp_offset_seconds": 60
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yeah we maintain a golden dataset with about 10k labeled transactions that covers edge cases. that validation structure looks good. one more thing - we need data drift detection too. if transaction patterns shift significantly we want to alert the team but still proceed with retraining. how would you integrate drift detection into this pipeline?",
+      "timestamp_offset_seconds": 71
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Great approach with the golden dataset. For drift detection, I'd add a dedicated task that runs before training but doesn't block the pipeline:\n\n```python\ndef detect_data_drift(context):\n    from scipy import stats\n    import pandas as pd\n    \n    # Load current week's data and baseline (last 4 weeks average)\n    current_data = load_weekly_features(context['ds'])\n    baseline_data = load_baseline_features(context['ds'], weeks_back=4)\n    \n    drift_alerts = []\n    \n    # Check key fraud indicators\n    key_features = ['transaction_amount', 'merchant_category', 'time_since_last_txn', 'velocity_1h']\n    \n    for feature in key_features:\n        # KS test for numerical, chi-square for categorical\n        if current_data[feature].dtype in ['float64', 'int64']:\n            ks_stat, p_value = stats.ks_2samp(baseline_data[feature], current_data[feature])\n            if p_value < 0.01:  # Significant drift\n                drift_alerts.append(f\"{feature}: KS={ks_stat:.3f}, p={p_value:.4f}\")\n        \n    # Log drift metrics to MLflow\n    mlflow.log_metrics({f\"drift_{f}\": ks_stat for f in key_features})\n    \n    if drift_alerts:\n        # Send Slack/email alert but don't fail the task\n        send_drift_alert(drift_alerts)\n        context['task_instance'].xcom_push(key='drift_detected', value=True)\n    \n    return len(drift_alerts)  # Return count for monitoring\n```\n\nThen in your training task, you can log whether drift was detected as metadata. This way your model registry will have that context. Does your team have a preferred alerting method - Slack, email, or PagerDuty?",
+      "timestamp_offset_seconds": 86
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "slack alerts work perfect for us. this is really helpful - i think i have enough to get started. just to confirm the overall dag structure: data sensor -> drift detection -> training -> validation -> promotion (if passed) -> notification. and the drift detection alerts but doesn't block. that sound right?",
+      "timestamp_offset_seconds": 116
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Exactly right! Your DAG flow is spot on:\n\n```\nS3 Data Sensor → Drift Detection → Model Training → Validation → Promotion (conditional) → Notification\n```\n\nKey points confirmed:\n- Drift detection alerts to Slack but continues pipeline\n- Validation checks both statistical metrics AND business rules (FP rate < 2%)\n- Promotion only happens if validation passes thresholds\n- All metrics and drift status logged to MLflow for audit trail\n\nOne quick tip: set your DAG to `catchup=False` and use `schedule_interval='0 2 * * 1'` (Mondays at 2 AM) for weekly runs. This prevents backfill issues if you deploy mid-week.\n\nFor monitoring, you might also want to add a final task that logs the pipeline outcome to your observability stack. You'll have a solid, production-ready retraining pipeline with this structure!",
+      "timestamp_offset_seconds": 128
+    }
+  ]
+}

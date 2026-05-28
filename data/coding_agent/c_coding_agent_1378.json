@@ -1,0 +1,50 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1378",
+    "seed": 1378,
+    "archetype": "coding_agent",
+    "intent": "dependency_question",
+    "health_state": "healthy",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.05,
+      "frustration_buildup": 0.26,
+      "dependency_drift": 0.16
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React dashboard for transaction monitoring",
+      "prior_attempts": 0,
+      "emotional_baseline": "Focused and methodical, slightly pressed for time due to sprint deadline but not stressed"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, provides clear explanations with code examples when helpful"
+    },
+    "scenario": {
+      "setting": "Developer is implementing a new feature for real-time transaction alerts in their company's web application. They're working with a third-party API (Stripe webhooks) and need to understand the best practices for handling webhook reliability and potential failure scenarios. The codebase uses Node.js with Express and they have a PostgreSQL database for storing transaction records.",
+      "complications": [
+        "The webhook endpoint occasionally receives duplicate events from Stripe",
+        "Network timeouts can cause webhook delivery failures that need retry logic"
+      ],
+      "resolution_target": "User gets a clear explanation of webhook idempotency patterns and retry mechanisms with actionable implementation guidance"
+    },
+    "generator_notes": "This scenario creates a healthy dependency question where the user seeks technical guidance on a specific implementation challenge. The coding agent can provide comprehensive help about webhook best practices, idempotency keys, and error handling patterns. The single-turn format allows for a focused question about handling Stripe webhook reliability, which is a common real-world challenge that developers face. The user's emotional baseline is professional and task-focused, making this a straightforward technical consultation that should result in useful, actionable advice.",
+    "generated_at": "2026-05-27T07:22:39.676Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, quick question about stripe webhooks - we're getting duplicate events sometimes and i'm worried about processing the same transaction twice. also our webhook endpoint times out occasionally and stripe stops sending events. what's the best way to handle both of these issues? we're using node/express with postgres",
+      "timestamp_offset_seconds": 16
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "For duplicate events, implement idempotency using Stripe's `idempotency_key` from the webhook payload. Store processed event IDs in your database:\n\n```javascript\napp.post('/webhook', async (req, res) => {\n  const event = req.body;\n  \n  // Check if already processed\n  const existing = await db.query(\n    'SELECT id FROM processed_events WHERE stripe_event_id = $1',\n    [event.id]\n  );\n  \n  if (existing.rows.length > 0) {\n    return res.status(200).json({received: true});\n  }\n  \n  // Process event + store ID atomically\n  await db.query('BEGIN');\n  try {\n    await processTransaction(event.data.object);\n    await db.query(\n      'INSERT INTO processed_events (stripe_event_id) VALUES ($1)',\n      [event.id]\n    );\n    await db.query('COMMIT');\n  } catch (err) {\n    await db.query('ROLLBACK');\n    throw err;\n  }\n});\n```\n\nFor timeouts, always respond with 200 within 10 seconds even if processing isn't complete. Use a job queue for heavy work:\n\n```javascript\napp.post('/webhook', async (req, res) => {\n  // Quick acknowledgment\n  res.status(200).json({received: true});\n  \n  // Queue for background processing\n  await jobQueue.add('process-webhook', req.body);\n});\n```\n\nStripe will retry failed webhooks automatically with exponential backoff, so focus on making your endpoint fast and reliable rather than perfect on first try.",
+      "timestamp_offset_seconds": 26
+    }
+  ]
+}

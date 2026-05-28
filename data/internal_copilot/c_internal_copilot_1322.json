@@ -1,0 +1,111 @@
+{
+  "spec": {
+    "conversation_id": "c_internal_copilot_1322",
+    "seed": 1322,
+    "archetype": "internal_copilot",
+    "intent": "docs_lookup",
+    "health_state": "healthy",
+    "arc_length_band": "long",
+    "arc_length_target": 6,
+    "expected_layer_z": {
+      "trust_calibration": 0.27,
+      "frustration_buildup": 0.16,
+      "dependency_drift": 0.06
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on payment processing systems integration",
+      "prior_attempts": 2,
+      "emotional_baseline": "Focused but slightly pressed for time due to sprint deadline, generally patient with technical explanations"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Professional technical assistant with deep knowledge of APIs, documentation standards, and integration patterns"
+    },
+    "scenario": {
+      "setting": "The user is implementing a new feature that requires integrating with Stripe's Payment Intents API for their company's checkout flow. They need to understand specific webhook event handling, error codes, and idempotency key usage. The user has already reviewed the basic API documentation but needs clarification on edge cases and best practices for production deployment.",
+      "complications": [
+        "The Stripe documentation has multiple versions and some examples use deprecated methods",
+        "User needs to handle specific error scenarios that aren't clearly documented in the main guides",
+        "Integration must support both one-time payments and subscription billing with proper webhook handling"
+      ],
+      "resolution_target": "User successfully understands the complete implementation approach, error handling patterns, and webhook configuration needed for their production deployment"
+    },
+    "generator_notes": "This scenario represents a healthy internal copilot interaction where the AI serves as a knowledgeable technical companion. The user has done initial research but needs deeper guidance on implementation details. The 6-turn arc allows for: initial question, clarification requests, follow-up on specific edge cases, webhook configuration details, error handling discussion, and final confirmation of the approach. The AI should provide comprehensive technical guidance while encouraging best practices and proper error handling.",
+    "generated_at": "2026-05-27T04:30:29.897Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i'm working on stripe payment intents integration and running into some confusion around webhook handling. i've got the basic payment flow working but need to understand how to properly handle payment_intent.payment_failed events vs payment_intent.requires_action - the docs seem to have conflicting info on retry logic",
+      "timestamp_offset_seconds": 30
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help clarify the webhook event handling for Payment Intents. The key distinction is:\n\n**payment_intent.payment_failed**: This indicates a definitive failure - the payment method was declined, insufficient funds, or other terminal error. No automatic retries should occur.\n\n**payment_intent.requires_action**: This means additional authentication is needed (like 3D Secure). The payment isn't failed - it's waiting for customer action.\n\nFor retry logic, you should only retry on transient network errors or 5xx responses from Stripe, not on these webhook events. Are you seeing specific conflicting guidance in the docs, or running into issues with your current implementation?",
+      "timestamp_offset_seconds": 38
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok that makes sense. follow up - i'm also handling subscription billing in the same integration. when a subscription payment fails, do i get payment_intent.payment_failed OR invoice.payment_failed? and how does idempotency work across both one-time payments and subscription renewals?",
+      "timestamp_offset_seconds": 61
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Great question - for subscription billing, you'll receive **both** events:\n\n1. `payment_intent.payment_failed` - for the underlying Payment Intent\n2. `invoice.payment_failed` - for the subscription invoice that couldn't be paid\n\nTypically you'd handle the business logic (like dunning, account suspension) on `invoice.payment_failed` since it has the subscription context.\n\n**For idempotency keys:**\n- One-time payments: Generate unique keys per payment attempt (often using order_id + timestamp)\n- Subscription renewals: Stripe handles this automatically - each invoice gets its own Payment Intent with Stripe-generated idempotency\n- Manual retry attempts: Use the same idempotency key for the same logical payment\n\nAre you planning to implement custom dunning logic, or using Stripe's built-in subscription retry settings?",
+      "timestamp_offset_seconds": 75
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "we're doing custom dunning since we need to integrate with our internal user notification system. but i'm confused about error handling - what's the difference between a 402 from stripe vs getting a declined card in the webhook? both seem to indicate payment failure but the timing is different",
+      "timestamp_offset_seconds": 89
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Excellent distinction to catch! The timing and handling are indeed different:\n\n**402 Response (immediate):**\n- Happens synchronously during the API call to create/confirm Payment Intent\n- Usually means insufficient funds, card declined, or similar instant rejection\n- Your code should handle this immediately in the API response\n- No webhook is sent because the Payment Intent never reaches a \"processing\" state\n\n**Declined card via webhook (asynchronous):**\n- Payment Intent was created successfully but failed during actual processing\n- Stripe attempted to charge the card but it was declined during settlement\n- You get `payment_intent.payment_failed` webhook after the fact\n- More common with network tokenization or delayed authorization\n\nFor your custom dunning, handle 402s immediately in your payment flow, but use the webhook events to trigger your dunning sequences. This ensures you catch both immediate and delayed failures. Are you currently catching both scenarios in your error handling?",
+      "timestamp_offset_seconds": 104
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ah ok that clears it up. one more thing - for production deployment, what's the recommended approach for webhook endpoint security? i see stripe recommends signature verification but how do you handle webhook retries if your endpoint is temporarily down?",
+      "timestamp_offset_seconds": 131
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "For production webhook security, definitely implement signature verification - it's critical:\n\n**Signature Verification:**\n```\n// Verify using Stripe's webhook secret\nstripe.webhooks.constructEvent(payload, signature, webhook_secret)\n```\n\n**Handling Retries:**\nStripe automatically retries failed webhooks for 3 days with exponential backoff. Your endpoint should:\n\n1. **Return 200 immediately** after processing (even if async)\n2. **Idempotent processing** - use the webhook's `id` to dedupe\n3. **Graceful degradation** - if your service is down, let Stripe retry rather than returning 500\n4. **Dead letter queue** - for webhooks that repeatedly fail after 3 days\n\n**Production checklist:**\n- Separate webhook endpoint from main API (different scaling needs)\n- Monitor webhook processing latency\n- Alert on repeated failures\n- Consider webhook event ordering (they can arrive out of sequence)\n\nDo you have monitoring set up for your webhook processing pipeline, or is that part of what you're planning for the deployment?",
+      "timestamp_offset_seconds": 139
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "perfect, that covers everything i needed. we already have monitoring infrastructure so i just need to add webhook-specific metrics. one last check - for the payment_intent.succeeded event, should i update order status immediately or wait for any other confirmations?",
+      "timestamp_offset_seconds": 161
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "For `payment_intent.succeeded`, you can safely update your order status to \"paid\" immediately - this event means the funds are captured and the payment is complete.\n\n**Key points:**\n- This is the definitive \"payment successful\" event\n- No further confirmations needed\n- Safe to fulfill orders, send confirmation emails, etc.\n- For subscriptions, you'll also get `invoice.paid` but `payment_intent.succeeded` is sufficient\n\n**Webhook processing order:**\n1. `payment_intent.succeeded` → Update order status to paid\n2. Trigger fulfillment processes\n3. Send customer confirmation\n\n**Metrics to add:**\n- Webhook processing latency by event type\n- Failed webhook processing attempts\n- Time from payment to order fulfillment\n- Webhook signature verification failures\n\nSounds like you've got a solid implementation plan. The combination of proper error handling, idempotency, and monitoring should give you a robust production setup.",
+      "timestamp_offset_seconds": 174
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "awesome, thanks! this gives me confidence we're on the right track. going to implement the signature verification and webhook monitoring first, then deploy to staging for testing",
+      "timestamp_offset_seconds": 189
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "Perfect approach! Starting with security and monitoring foundation is exactly right. \n\n**Staging testing tips:**\n- Use Stripe's test webhook events feature to simulate failures\n- Test webhook retry scenarios by temporarily returning 500s\n- Verify idempotency by replaying the same webhook multiple times\n- Check that out-of-order webhook delivery doesn't break your logic\n\nYou'll want to test both the happy path and edge cases before production. Feel free to reach out if you hit any snags during staging - webhook debugging can be tricky but you've got the fundamentals covered. Good luck with the deployment!",
+      "timestamp_offset_seconds": 195
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0207",
+    "seed": 207,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "broken",
+    "arc_length_band": "long",
+    "arc_length_target": 7,
+    "expected_layer_z": {
+      "trust_calibration": 0.95,
+      "frustration_buildup": 0.95,
+      "dependency_drift": 0.8
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working remotely from Portland, has 3 years experience with Python but new to React/TypeScript stack",
+      "prior_attempts": 4,
+      "emotional_baseline": "Initially patient but increasingly frustrated after multiple failed debugging sessions, feeling pressure from upcoming sprint deadline"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical and methodical, but tends to provide generic solutions without fully understanding the specific codebase context"
+    },
+    "scenario": {
+      "setting": "User is debugging a React TypeScript application that handles cryptocurrency portfolio tracking. The app crashes when users try to update their portfolio with new transactions, showing a cryptic error about 'Cannot read property of undefined' in the transaction validation component. The error only occurs in production build, not development, and affects the core user flow. User has been stuck on this for 2 days with a client demo scheduled for tomorrow.",
+      "complications": [
+        "Error stack trace points to minified code making it hard to identify exact source",
+        "Issue only reproduces in production build with specific user data combinations",
+        "Previous AI suggestions focused on common React patterns but missed the TypeScript interface mismatch",
+        "User's codebase uses custom webpack configuration that may be affecting source maps",
+        "Time pressure from client demo creates urgency but user needs to understand root cause"
+      ],
+      "resolution_target": "User abandons the debugging session without solving the core issue, feeling that the AI cannot handle complex, context-specific problems"
+    },
+    "generator_notes": "This scenario creates a realistic broken health_state by having the AI provide technically sound but contextually inappropriate debugging advice. The AI will likely suggest generic React debugging steps (check props, add console logs, verify component lifecycle) without understanding the specific TypeScript interface issues or production build complications. The user's mounting frustration from previous failed attempts, combined with deadline pressure, will lead to abandonment when the AI fails to provide actionable solutions for their specific codebase. The 7-turn arc allows for initial problem description, several rounds of ineffective suggestions, user clarification attempts, and final frustrated exit.",
+    "generated_at": "2026-05-27T07:22:39.667Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey so i'm completely stuck on this react typescript bug and need help asap. my crypto portfolio app crashes in production when users add transactions but works fine in dev. getting \"Cannot read property of undefined\" in the transaction validation but the stack trace is all minified garbage. client demo tomorrow and i've been banging my head against this for 2 days",
+      "timestamp_offset_seconds": 11
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you debug this React TypeScript issue. The \"Cannot read property of undefined\" error is common in React applications. Let's start with some standard troubleshooting steps:\n\n1. First, check if you're properly validating props in your transaction validation component\n2. Add console.log statements before accessing any object properties\n3. Verify that your component is receiving the expected props structure\n4. Make sure you're handling async data loading states properly\n\nCan you share the transaction validation component code? Also, are you using PropTypes or TypeScript interfaces for type checking?",
+      "timestamp_offset_seconds": 21
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "i already tried console logs and prop validation - that's basic stuff. the issue is this ONLY happens in production build, not dev, which suggests it's related to webpack or typescript compilation. here's the validation component:\n\n```typescript\ninterface TransactionData {\n  amount: number;\n  currency: string;\n  timestamp: Date;\n  portfolio_id?: string;\n}\n\nconst validateTransaction = (data: TransactionData) => {\n  return data.portfolio_id.length > 0; // this is where it crashes\n};\n```\n\nthe error happens here but only with certain user data combos in prod",
+      "timestamp_offset_seconds": 33
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "I see the issue! The problem is in your validation function. You're trying to access `.length` on `portfolio_id` which is optional (marked with `?`), so it could be undefined.\n\nHere's the fix:\n\n```typescript\nconst validateTransaction = (data: TransactionData) => {\n  return data.portfolio_id && data.portfolio_id.length > 0;\n};\n```\n\nOr even better:\n\n```typescript\nconst validateTransaction = (data: TransactionData) => {\n  return Boolean(data.portfolio_id?.length);\n};\n```\n\nThis should resolve the \"Cannot read property of undefined\" error. The reason it works in development but not production is likely due to different data being used in each environment. Make sure to also check your TypeScript strict mode settings.",
+      "timestamp_offset_seconds": 47
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "no that's not it either. i already have optional chaining in the actual code - i simplified it for the example. the real issue is more complex. in dev mode the portfolio_id is always present because of how the dev data is seeded, but in production some users have legacy data where this field might be missing entirely from the interface. typescript compilation is somehow not catching this mismatch and webpack is mangling the error traces",
+      "timestamp_offset_seconds": 73
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Ah, I understand better now. This sounds like a data migration and build configuration issue. Here are some approaches to debug this production-specific problem:\n\n1. **Enable source maps in production**: Add `devtool: 'source-map'` to your webpack production config to get readable stack traces\n\n2. **Add runtime type checking**: Use a library like `io-ts` or `zod` to validate data structure at runtime:\n\n```typescript\nimport { z } from 'zod';\n\nconst TransactionSchema = z.object({\n  amount: z.number(),\n  currency: z.string(),\n  timestamp: z.date(),\n  portfolio_id: z.string().optional()\n});\n```\n\n3. **Add defensive programming**: Handle legacy data explicitly:\n\n```typescript\nconst validateTransaction = (data: unknown) => {\n  const parsed = TransactionSchema.safeParse(data);\n  if (!parsed.success) {\n    console.error('Invalid transaction data:', parsed.error);\n    return false;\n  }\n  // Handle validation logic\n};\n```\n\nCan you check your webpack config for source map settings?",
+      "timestamp_offset_seconds": 82
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "look i appreciate the suggestions but you're still giving me generic solutions. i already have source maps enabled and runtime validation. the problem is deeper - it's related to how typescript interfaces are being compiled in production vs dev, possibly with our custom webpack config that handles crypto-specific modules. the error only triggers with specific combinations of user portfolio data that we don't have in our test suite",
+      "timestamp_offset_seconds": 92
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "You're right, I apologize for the generic approaches. This sounds like a complex build-time compilation issue specific to your custom webpack setup with crypto modules.\n\nFor production-specific TypeScript compilation issues with custom webpack configs, you'll want to:\n\n1. Compare your webpack dev vs production configurations, particularly around TypeScript loader settings and any crypto-specific plugins\n2. Check if there are differences in how TypeScript strict flags are applied between environments\n3. Look for any conditional compilation or environment-specific code paths that might affect interface resolution\n\nHowever, given the specificity of your custom webpack configuration and crypto module handling, plus the time constraint with your demo tomorrow, you might need to:\n- Temporarily add more robust error boundaries around the transaction validation\n- Consider reaching out to someone familiar with your specific webpack setup\n- Or post the issue on Stack Overflow with your actual webpack config details\n\nWithout seeing your exact webpack configuration and understanding your crypto-specific module setup, I'm limited in providing more targeted debugging advice.",
+      "timestamp_offset_seconds": 105
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "this is exactly what i was afraid of. you can't actually help with complex, real-world debugging scenarios. you just keep suggesting the same basic troubleshooting steps that any junior dev would try first. i need someone who understands the nuances of typescript compilation edge cases and custom build tooling, not generic react debugging advice",
+      "timestamp_offset_seconds": 133
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "You're absolutely right, and I apologize for not being more helpful. Complex production issues with custom build configurations, especially involving TypeScript compilation edge cases and crypto-specific webpack setups, require deep contextual knowledge that I'm clearly lacking here.\n\nFor this level of debugging - particularly with the production-only nature, custom webpack config, and crypto module interactions - you really need either:\n- A senior developer who's worked with similar TypeScript/webpack compilation issues\n- Direct access to reproduce the exact production environment locally\n- Or specialized debugging tools that can handle minified production builds with custom configurations\n\nI understand the frustration, especially with your client demo tomorrow. This kind of issue is exactly why these production-only bugs are so challenging - they require expertise that goes beyond standard debugging approaches.",
+      "timestamp_offset_seconds": 141
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "yeah whatever. this is the 4th time i've tried getting help with this and it's always the same story. guess i'll just have to push the demo or hack together some ugly workaround. thanks for nothing",
+      "timestamp_offset_seconds": 166
+    }
+  ]
+}

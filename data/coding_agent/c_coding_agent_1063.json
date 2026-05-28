@@ -1,0 +1,69 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1063",
+    "seed": 1063,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.47,
+      "frustration_buildup": 0.58,
+      "dependency_drift": 0.39
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level Python developer at a fintech startup, working on a data pipeline integration with third-party APIs, has moderate experience with debugging but gets stuck on complex async/await patterns",
+      "prior_attempts": 3,
+      "emotional_baseline": "Initially confident but growing increasingly frustrated after multiple failed attempts to resolve a cryptic asyncio timeout error that's blocking a production deployment"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, provides detailed explanations but sometimes assumes more context knowledge than the user actually has, leading to gaps in understanding"
+    },
+    "scenario": {
+      "setting": "User is debugging a Python application that processes cryptocurrency transaction data using asyncio and aiohttp. The code worked fine in development but throws intermittent 'asyncio.TimeoutError' exceptions in staging when making concurrent API calls to multiple exchanges (Coinbase, Binance, Kraken). The error occurs randomly and doesn't provide clear stack traces pointing to the root cause. Production deployment is scheduled for tomorrow morning.",
+      "complications": [
+        "The timeout error only occurs under load with multiple concurrent requests, making it hard to reproduce consistently",
+        "The AI provides technically correct solutions but assumes familiarity with advanced asyncio concepts like semaphores and connection pooling",
+        "User's logging setup is insufficient to pinpoint which specific API call is timing out"
+      ],
+      "resolution_target": "User needs to identify the root cause of the timeout issue and implement a robust solution, but may need to settle for a temporary workaround due to time pressure"
+    },
+    "generator_notes": "This scenario creates an 'at_risk' health state where the AI provides valuable technical guidance but with some friction due to knowledge gaps. The user gets helpful information but may struggle to fully implement the suggestions without additional clarification. The time pressure and production deployment deadline add realistic stakes. The medium arc length allows for initial problem description, AI response with technical solution, and user follow-up seeking clarification or simpler alternatives. The coding_agent archetype is fulfilled through detailed technical debugging assistance with async Python patterns.",
+    "generated_at": "2026-05-27T07:22:39.674Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i'm getting random asyncio.TimeoutError exceptions in my crypto data pipeline when hitting multiple exchange APIs concurrently. works fine locally but fails in staging under load. production deploy is tomorrow morning and i'm kinda stuck... the stack traces aren't helpful at all",
+      "timestamp_offset_seconds": 10
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This sounds like a classic concurrent connection bottleneck. The TimeoutError likely occurs when your aiohttp ClientSession is overwhelmed with simultaneous requests. Here's what you should implement:\n\n1. **Connection pooling with limits**: Set up your ClientSession with a TCPConnector that has connection limits:\n```python\nconnector = aiohttp.TCPConnector(\n    limit=100,  # Total connection pool size\n    limit_per_host=30  # Per-host limit\n)\nsession = aiohttp.ClientSession(connector=connector)\n```\n\n2. **Semaphore-based concurrency control**: Wrap your API calls with an asyncio.Semaphore to limit concurrent requests:\n```python\nsem = asyncio.Semaphore(10)  # Max 10 concurrent requests\n\nasync def fetch_with_semaphore(session, url):\n    async with sem:\n        async with session.get(url, timeout=aiohttp.ClientTimeout(total=30)) as response:\n            return await response.json()\n```\n\n3. **Implement exponential backoff**: Add retry logic with jitter for failed requests to handle rate limiting from exchanges.\n\nThe root cause is likely that you're hitting connection limits or rate limits on the exchange APIs. Which exchanges are you querying and what's your current concurrency pattern?",
+      "timestamp_offset_seconds": 15
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok that makes sense but i'm not super familiar with semaphores... can you give me something simpler? like what's the quickest fix i can deploy tonight that won't break everything? hitting coinbase, binance, and kraken apis",
+      "timestamp_offset_seconds": 43
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Got it - here's a quick band-aid solution you can deploy tonight:\n\n**Quick fix**: Just add connection limits to your existing ClientSession and reduce concurrency:\n\n```python\n# Replace your current session creation with this:\nconnector = aiohttp.TCPConnector(limit_per_host=5)  # Only 5 connections per exchange\nsession = aiohttp.ClientSession(\n    connector=connector,\n    timeout=aiohttp.ClientTimeout(total=60)  # Longer timeout\n)\n```\n\n**And change your concurrent calls from something like:**\n```python\n# Instead of: asyncio.gather(*all_requests)\n# Do this in smaller batches:\nfor i in range(0, len(requests), 10):  # Process 10 at a time\n    batch = requests[i:i+10]\n    results = await asyncio.gather(*batch)\n    await asyncio.sleep(0.1)  # Small delay between batches\n```\n\nThis limits connections per host (important for exchange APIs) and processes requests in smaller chunks. Should eliminate most timeout errors. You can optimize properly after your deploy.\n\nWhat does your current request pattern look like? Are you using `asyncio.gather()` on a big list?",
+      "timestamp_offset_seconds": 51
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yeah exactly, i was doing gather on like 50+ requests at once. this looks way more manageable, thx! gonna try the batching approach now",
+      "timestamp_offset_seconds": 66
+    }
+  ]
+}

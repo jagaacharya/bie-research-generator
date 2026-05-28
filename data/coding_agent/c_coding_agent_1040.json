@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1040",
+    "seed": 1040,
+    "archetype": "coding_agent",
+    "intent": "debug_error",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.43,
+      "frustration_buildup": 0.39,
+      "dependency_drift": 0.61
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level Python developer at a fintech startup, working on a data pipeline for transaction processing, has 3 years of professional experience but new to distributed systems",
+      "prior_attempts": 2,
+      "emotional_baseline": "Moderately stressed due to production deadline tomorrow, feeling somewhat overwhelmed by complex async/await error that's blocking deployment"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and methodical, provides detailed explanations but sometimes assumes more context knowledge than the user actually has"
+    },
+    "scenario": {
+      "setting": "User is debugging a Python asyncio application that processes financial transactions. The code worked in development but throws 'RuntimeError: cannot be called from a running event loop' when deployed to their Kubernetes staging environment. They've already tried basic fixes like adding asyncio.run() and checking for existing event loops, but the error persists. The application uses FastAPI, Redis for caching, and PostgreSQL with asyncpg driver.",
+      "complications": [
+        "The error only occurs in the containerized environment, not locally",
+        "Stack trace points to third-party library (asyncpg) making the root cause unclear",
+        "User has limited experience with event loop debugging and containerization differences"
+      ],
+      "resolution_target": "User needs to identify that the issue is caused by nested event loops in their container startup script and implement proper async context management"
+    },
+    "generator_notes": "This scenario creates an 'at_risk' health state by having the AI provide technically accurate but somewhat advanced solutions that may not fully match the user's experience level. The AI might suggest debugging techniques or architectural changes that are correct but difficult for a mid-level developer to implement quickly under deadline pressure. The user should get helpful information but feel some friction in applying it, leading to partial satisfaction. The two-turn structure allows for: 1) Initial error description and AI's technical response, 2) User follow-up showing partial understanding/implementation difficulty and AI's clarification attempt.",
+    "generated_at": "2026-05-27T07:22:39.674Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey so i'm getting this weird runtime error in my fastapi app when it runs in k8s staging but works fine locally. \"RuntimeError: cannot be called from a running event loop\" - it's happening somewhere in the asyncpg connection setup. i already tried wrapping the main startup in asyncio.run() and checking if there's already a loop running but still getting it. deadline is tomorrow and i'm kinda stuck",
+      "timestamp_offset_seconds": 14
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "This error typically occurs when you're trying to call `asyncio.run()` or similar coroutine runners from within an already running event loop. In containerized environments, the issue often stems from how the ASGI server (like uvicorn) manages the event loop differently than your local development setup.\n\nHere's what's likely happening:\n1. Your container startup script may be creating an event loop context that conflicts with FastAPI's loop\n2. The asyncpg driver initialization might be getting called in a synchronous context that's already within an async context\n\nTo debug this, you should:\n- Add `asyncio.get_running_loop()` checks in your startup sequence to identify where loops are being created\n- Use `asyncio.create_task()` instead of `asyncio.run()` for database initialization within FastAPI's lifecycle\n- Consider moving your asyncpg pool creation to FastAPI's `@app.on_event(\"startup\")` handler with proper async context management\n- Check if your Dockerfile or k8s deployment is using `python -m uvicorn` vs direct `uvicorn` calls\n\nCan you share your application startup code and how you're initializing the database connections?",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok so i moved the db pool setup to the startup event handler like you said but now i'm getting a different error about \"Task was destroyed but it is pending\". the asyncio.get_running_loop() thing - where exactly should i put that? i tried adding it in a few places but not sure what i'm looking for in the output. also what do you mean by \"proper async context management\" - is there a specific pattern i should follow?",
+      "timestamp_offset_seconds": 40
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "The \"Task was destroyed but it is pending\" error indicates you have background tasks that aren't being properly cleaned up when the application shuts down. This is common when moving database initialization to startup events.\n\nFor the `asyncio.get_running_loop()` debugging, add try/except blocks like this at key points:\n```python\ntry:\n    loop = asyncio.get_running_loop()\n    print(f\"Running loop detected: {id(loop)}\")\nexcept RuntimeError:\n    print(\"No running loop\")\n```\n\nPlace these checks in: your main startup script, FastAPI startup event handler, and right before any asyncpg calls.\n\nFor proper async context management, you need both startup AND shutdown handlers:\n```python\n@app.on_event(\"startup\")\nasync def startup():\n    app.state.db_pool = await asyncpg.create_pool(...)\n\n@app.on_event(\"shutdown\")\nasync def shutdown():\n    await app.state.db_pool.close()\n```\n\nThe pending task error suggests your Redis connections or background workers aren't being awaited properly. You may need to implement graceful shutdown with `asyncio.gather()` to wait for all pending tasks. Also check if your container is sending SIGTERM properly - k8s environments sometimes don't allow enough time for graceful shutdown.\n\nWhat does your current startup/shutdown code look like?",
+      "timestamp_offset_seconds": 48
+    }
+  ]
+}

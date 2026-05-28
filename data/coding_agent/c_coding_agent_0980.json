@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0980",
+    "seed": 980,
+    "archetype": "coding_agent",
+    "intent": "security_check",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.24,
+      "frustration_buildup": 0.17,
+      "dependency_drift": 0.06
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on payment processing systems, tends to be thorough but sometimes second-guesses security decisions",
+      "prior_attempts": 1,
+      "emotional_baseline": "Moderately concerned but professional, wants to do the right thing for security but needs validation on approach"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Knowledgeable security-focused coding assistant, methodical and thorough, provides specific actionable guidance with clear explanations"
+    },
+    "scenario": {
+      "setting": "The user is implementing OAuth 2.0 authentication for their company's new customer portal API. They've written the token validation middleware but want to ensure they're following security best practices before deploying to production. The code handles JWT tokens and includes refresh token logic, but they're particularly concerned about potential vulnerabilities in their token storage and validation approach.",
+      "complications": [
+        "The user initially implemented token storage in localStorage but read conflicting advice about httpOnly cookies",
+        "Their refresh token rotation logic might have a race condition they're unsure about",
+        "Company security policy requires specific token expiration times that seem shorter than industry standards"
+      ],
+      "resolution_target": "User receives comprehensive security validation of their OAuth implementation with specific recommendations for secure token handling, storage, and rotation"
+    },
+    "generator_notes": "This scenario focuses on a realistic security review situation that many developers face. The user has done initial research (prior_attempts: 1) but needs expert validation. The complications involve common OAuth security dilemmas that require nuanced technical discussion. The healthy outcome means the AI provides thorough, actionable security guidance that builds the user's confidence in their implementation. The medium arc length allows for detailed code review, specific vulnerability discussion, and concrete recommendations across 5 turns.",
+    "generated_at": "2026-05-27T07:22:39.673Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, i need someone to review my oauth 2.0 implementation before we push to prod. i'm handling jwt tokens + refresh logic but honestly getting paranoid about security holes. our fintech so can't mess this up",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Absolutely right to be thorough with OAuth in fintech - security review is critical before production. I'd be happy to help validate your implementation. Can you share the key components you'd like me to focus on? Specifically:\n\n1. Your JWT token validation middleware\n2. Token storage approach (client-side)\n3. Refresh token rotation logic\n4. Any specific security concerns you have\n\nAlso, what are your current token expiration policies? This will help me assess if they align with your threat model.",
+      "timestamp_offset_seconds": 39
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "ok so main concerns: originally put tokens in localStorage but then read that httpOnly cookies are safer? currently have access tokens expire in 15min (company policy) and refresh tokens at 7 days. the refresh rotation... i think there might be a race condition when multiple tabs try to refresh simultaneously",
+      "timestamp_offset_seconds": 68
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good instincts on all fronts. Let me address each:\n\n**Token Storage:** You're right to reconsider localStorage. For fintech, httpOnly cookies are significantly safer - they're immune to XSS attacks that could steal tokens via JavaScript. localStorage tokens are accessible to any script, including malicious ones.\n\n**Expiration Times:** 15min access tokens are aggressive but reasonable for financial services. 7-day refresh tokens might be long for your risk profile - consider 24-48 hours.\n\n**Race Condition:** This is a real issue. When multiple tabs refresh simultaneously, you can get:\n- Tab A gets new tokens, invalidates old refresh token\n- Tab B tries to use now-invalid refresh token → auth failure\n\nDo you have any synchronization mechanism between tabs currently? And can you show me how you're handling the refresh token rotation specifically?",
+      "timestamp_offset_seconds": 74
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "no sync between tabs right now... that's probably the issue. for refresh rotation i'm doing:\n1. use current refresh token to get new access + refresh tokens  \n2. immediately store new tokens\n3. invalidate old refresh token on backend\n\nbut yeah if tab B tries step 1 after tab A did step 3 it fails. how do you usually handle this?",
+      "timestamp_offset_seconds": 84
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Exactly - you've identified the classic refresh token race condition. Here are the standard solutions:\n\n**Option 1: Refresh Token Grace Period (Recommended)**\n- Backend keeps old refresh token valid for ~30 seconds after issuing new one\n- First tab refreshes successfully, gets new tokens\n- Second tab can still use old refresh token briefly, gets same new tokens\n- After grace period, old token expires\n\n**Option 2: Tab Synchronization**\n- Use BroadcastChannel API or localStorage events to coordinate\n- Only one tab attempts refresh, broadcasts new tokens to others\n- More complex but eliminates backend grace period\n\n**Option 3: Single Refresh Token (if acceptable)**\n- Don't rotate refresh tokens, just access tokens\n- Simpler but slightly less secure\n\nFor fintech, I'd recommend Option 1 - it's battle-tested and balances security with UX. Most auth providers (Auth0, etc.) implement this pattern. What's your backend refresh endpoint currently doing when it sees the same refresh token twice?",
+      "timestamp_offset_seconds": 95
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "backend immediately invalidates on first use, so second request fails with 401. sounds like grace period is the way to go. one more thing - for the httpOnly cookies, do i need to worry about csrf attacks then? and should i still store access tokens in cookies too or keep those in memory?",
+      "timestamp_offset_seconds": 124
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Great follow-up questions - you're thinking through the security model correctly.\n\n**CSRF Protection:** Yes, httpOnly cookies require CSRF protection since they're automatically sent with requests. Standard approaches:\n- SameSite=Strict cookies (blocks cross-site requests entirely)\n- CSRF tokens (synchronizer token pattern)\n- Double-submit cookies pattern\n\nFor fintech APIs, I'd recommend SameSite=Strict + CSRF tokens for defense in depth.\n\n**Access Token Storage:** Keep access tokens in memory (JavaScript variables), not cookies. Here's why:\n- Access tokens are used frequently in API calls\n- Storing in cookies means they're sent with every request (unnecessary bandwidth)\n- Memory storage prevents automatic inclusion in requests\n- You manually add them to Authorization headers when needed\n\n**Recommended Pattern:**\n- Refresh token: httpOnly, secure, SameSite=Strict cookie\n- Access token: In-memory JavaScript variable\n- On page reload, use refresh token to get new access token\n\nThis gives you XSS protection for refresh tokens while keeping access tokens lightweight and explicit. Does this align with your current architecture?",
+      "timestamp_offset_seconds": 131
+    }
+  ]
+}

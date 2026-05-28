@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0043",
+    "seed": 43,
+    "archetype": "custom",
+    "intent": "domain_specific_action",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 5,
+    "expected_layer_z": {
+      "trust_calibration": 0.14,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.05
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, Oregon. Has experience with Python and JavaScript but newer to data visualization libraries.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly impatient when stuck on technical problems but generally maintains composure. Appreciates clear, actionable guidance."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical mentor with practical experience. Provides step-by-step guidance with code examples and explains the reasoning behind recommendations."
+    },
+    "scenario": {
+      "setting": "The user is building a real-time dashboard for cryptocurrency trading volumes using D3.js for their company's internal analytics tool. They need to create an interactive line chart that updates every 30 seconds with live data from their API. They've successfully set up the basic D3 chart structure and data fetching, but are struggling with implementing smooth transitions when new data points arrive and handling the dynamic scaling of axes as values change throughout the trading day.",
+      "complications": [
+        "The chart performance degrades significantly when more than 200 data points are displayed",
+        "Axis labels overlap and become unreadable during rapid price fluctuations",
+        "The transition animations sometimes cause visual glitches when data updates arrive faster than expected"
+      ],
+      "resolution_target": "Successfully implement smooth data transitions with proper performance optimization and clean axis scaling for the real-time cryptocurrency dashboard."
+    },
+    "generator_notes": "This scenario focuses on a domain-specific technical implementation challenge that requires specialized knowledge of D3.js and real-time data visualization. The healthy state means the AI should be able to provide comprehensive, actionable solutions. The medium arc length allows for iterative problem-solving across multiple exchanges, covering performance optimization, transition handling, and axis management. The complications are realistic technical challenges that developers commonly face when building real-time dashboards. The user's prior attempt suggests they have some foundation but need expert guidance to overcome specific hurdles.",
+    "generated_at": "2026-05-27T15:40:45.034Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help with d3.js real-time chart performance. building crypto trading dashboard and hitting some issues with transitions when new data comes in. chart starts lagging badly after ~200 points and the axis labels get all messy during volatile periods. any ideas?",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Those are classic real-time D3 performance issues. Let's tackle them systematically:\n\n**For the 200+ point performance lag:**\n1. Implement data windowing - only keep the last N points you actually need to display\n2. Use `selection.datum()` instead of `selection.data()` for static elements\n3. Consider using `requestAnimationFrame` to batch your updates\n\n**For messy axis labels during volatility:**\n```javascript\n// Use ticks with formatting and collision detection\nyAxis.ticks(Math.max(height/50, 2))\n    .tickFormat(d3.format(\".2s\"));\n\n// Add transition with easing to smooth rapid changes\nyAxisGroup.transition()\n    .duration(750)\n    .ease(d3.easeLinear)\n    .call(yAxis);\n```\n\nWhat's your current update frequency and how are you handling the data array management?",
+      "timestamp_offset_seconds": 34
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "updating every 30 seconds from api. currently just pushing new points to array and rebinding with .data(). didn't know about the windowing approach - that makes sense. \n\nfor the axis issue, im seeing overlapping labels when btc jumps like 5% in a few minutes. your tick formatting might help but what about the transition glitches? sometimes get weird jumps in the line when update comes in mid-transition",
+      "timestamp_offset_seconds": 56
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Ah, the mid-transition collision issue! That's a timing problem. Here's how to handle it:\n\n**Data windowing implementation:**\n```javascript\nconst MAX_POINTS = 150; // Keep it under your 200 limit\nfunction updateData(newPoint) {\n    data.push(newPoint);\n    if (data.length > MAX_POINTS) {\n        data.shift(); // Remove oldest point\n    }\n}\n```\n\n**Fix transition collisions:**\n```javascript\n// Cancel any existing transitions before starting new ones\nline.interrupt();\nyAxisGroup.interrupt();\n\n// Use consistent transition timing\nconst t = d3.transition().duration(500);\n\nline.datum(data)\n    .transition(t)\n    .attr(\"d\", lineGenerator);\n\nyAxisGroup.transition(t)\n    .call(yAxis);\n```\n\n**For the BTC volatility axis labels:**\n```javascript\n// Dynamic tick count based on value range\nconst range = yScale.domain()[1] - yScale.domain()[0];\nconst tickCount = Math.min(8, Math.max(3, Math.floor(height/40)));\nyAxis.ticks(tickCount);\n```\n\nAre you recalculating your y-scale domain on each update? That's crucial for crypto data.",
+      "timestamp_offset_seconds": 70
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "yes recalculating yscale domain each time. the interrupt() calls look like exactly what i need - didn't think about canceling existing transitions.\n\nquick question on the windowing: should i be updating the xscale domain too when i shift old points? right now keeping it fixed but wondering if that's causing some of the visual weirdness",
+      "timestamp_offset_seconds": 94
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Yes, absolutely update the x-scale domain! Keeping it fixed while shifting data points will cause visual drift and positioning issues.\n\n```javascript\nfunction updateChart(newPoint) {\n    // Update data with windowing\n    data.push(newPoint);\n    if (data.length > MAX_POINTS) {\n        data.shift();\n    }\n    \n    // Update both domains\n    xScale.domain(d3.extent(data, d => d.timestamp));\n    yScale.domain(d3.extent(data, d => d.price));\n    \n    // Cancel existing transitions\n    line.interrupt();\n    xAxisGroup.interrupt();\n    yAxisGroup.interrupt();\n    \n    // Apply updates with consistent timing\n    const t = d3.transition().duration(500);\n    \n    line.datum(data)\n        .transition(t)\n        .attr(\"d\", lineGenerator);\n        \n    xAxisGroup.transition(t).call(xAxis);\n    yAxisGroup.transition(t).call(yAxis);\n}\n```\n\nThat fixed domain was definitely contributing to your visual weirdness. The line would appear to \"jump\" because the data coordinates were shifting but the scale wasn't adjusting to match.\n\nWith these changes, you should see much smoother real-time updates. Test it with some volatile periods and see how it handles rapid price swings.",
+      "timestamp_offset_seconds": 103
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "perfect, that makes total sense about the domain drift. going to implement all of this - the windowing, interrupt calls, and dynamic domain updates. really appreciate the complete code examples, exactly what i needed. thx!",
+      "timestamp_offset_seconds": 118
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "You're welcome! That combination should solve your performance and visual issues. The key was addressing all three problems together - data management, transition timing, and coordinate system updates.\n\nOnce you implement it, you might want to add some error handling around the API calls and consider debouncing if your WebSocket starts sending updates faster than 30 seconds during high-volatility periods.\n\nGood luck with the crypto dashboard - real-time financial visualizations are challenging but really rewarding when they work smoothly!",
+      "timestamp_offset_seconds": 127
+    }
+  ]
+}

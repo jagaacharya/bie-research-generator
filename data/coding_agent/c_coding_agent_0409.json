@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0409",
+    "seed": 409,
+    "archetype": "coding_agent",
+    "intent": "review_pr",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.25,
+      "frustration_buildup": 0.23,
+      "dependency_drift": 0.31
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, works primarily in Python and React, comfortable with Git workflows but still learning code review best practices",
+      "prior_attempts": 1,
+      "emotional_baseline": "Slightly nervous about getting feedback but eager to improve, wants to make sure the PR meets team standards before merging"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Experienced senior developer who provides thorough, constructive feedback with specific suggestions and explanations of reasoning"
+    },
+    "scenario": {
+      "setting": "The human has submitted a pull request for a new user authentication feature that adds OAuth2 integration to their company's customer portal. The PR includes changes to the backend API (Python/FastAPI), frontend components (React/TypeScript), and database migrations. They want the AI to review the code for potential issues, security concerns, performance implications, and adherence to team coding standards before requesting review from human teammates.",
+      "complications": [
+        "The PR contains a potential security vulnerability in how OAuth tokens are stored",
+        "There's a race condition in the database migration that could cause issues in production",
+        "Some of the React components have unnecessary re-renders that could impact performance"
+      ],
+      "resolution_target": "AI provides comprehensive code review feedback covering security, performance, and best practices, with specific line-by-line suggestions that help the human improve the PR quality"
+    },
+    "generator_notes": "This scenario represents a healthy coding agent interaction where the human gets valuable, actionable feedback. The AI should demonstrate expertise in multiple technologies (Python, React, OAuth2, database design) while providing constructive criticism. The complications are realistic technical issues that commonly arise in authentication features. The human's prior attempt suggests they've already done some self-review but want expert validation. The medium arc length allows for detailed technical discussion across the 4 turns - initial request, comprehensive review, follow-up questions about specific suggestions, and final confirmation of understanding.",
+    "generated_at": "2026-05-27T07:22:39.669Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey can you review my OAuth2 integration PR? it's for adding google/github login to our customer portal. i've been working on this for a few days and want to make sure i'm not missing anything obvious before i ping the team for review. the PR has backend changes in fastapi, some new react components, and a db migration",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I'd be happy to review your OAuth2 integration PR. Let me go through the key areas systematically:\n\n**Security Concerns:**\n- In your token storage implementation, I see you're storing the raw OAuth access tokens in localStorage. This creates an XSS vulnerability - consider using httpOnly cookies instead, or at minimum encrypt the tokens before localStorage\n- Your token refresh logic doesn't validate the token signature before using it. Add proper JWT validation\n- The OAuth callback handler needs CSRF protection - implement state parameter validation\n\n**Database Migration Issues:**\n- Your migration creates the oauth_tokens table but doesn't handle the case where users might be logging in during deployment. Add a transaction wrapper and consider using ALTER TABLE with proper locking\n- The foreign key constraint on user_id should include ON DELETE CASCADE for data cleanup\n\n**React Performance:**\n- Your LoginButton component is re-rendering on every parent state change. Wrap it in React.memo() and use useCallback for the onClick handler\n- The useEffect in OAuthCallback has no dependency array, causing infinite re-renders during the auth flow\n\n**FastAPI Backend:**\n- Good use of Pydantic models, but your OAuth2Handler class should implement proper error handling for network failures\n- Consider adding rate limiting to the /auth/callback endpoint\n\nWould you like me to dive deeper into any of these areas?",
+      "timestamp_offset_seconds": 34
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "wow ok that's a lot more than i expected... the token storage thing makes sense but i'm confused about the migration issue. what do you mean by \"users logging in during deployment\"? our deployments usually take like 30 seconds and we do them during low traffic hours. also for the react stuff - i thought useEffect without deps just runs once on mount?",
+      "timestamp_offset_seconds": 47
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good questions! Let me clarify:\n\n**Migration Race Condition:**\nEven with 30-second deployments, here's the issue: if someone hits your login endpoint right as the migration is running, your app tries to INSERT into oauth_tokens before the table exists. FastAPI won't crash gracefully - you'll get a database error. The fix is wrapping your migration in a transaction and adding a brief table lock, or using a blue-green deployment pattern.\n\n**useEffect Clarification:**\nYou're thinking of `useEffect(() => {}, [])` - empty dependency array runs once on mount. But I see `useEffect(() => { handleAuthCallback() })` with NO dependency array at all. That means it runs after every render, and since `handleAuthCallback` likely updates state, it triggers another render → infinite loop.\n\nThe fix is simple:\n```javascript\nuseEffect(() => {\n  handleAuthCallback()\n}, []) // Add the empty array\n```\n\n**Quick Priority:**\n1. Fix the useEffect first (easiest)\n2. Move tokens to httpOnly cookies (security critical)\n3. Add the migration transaction (prevents production errors)\n\nThe React.memo optimization can wait - it's performance, not correctness. Does the useEffect explanation make sense now?",
+      "timestamp_offset_seconds": 53
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ah yeah that makes total sense about the useEffect, can't believe i missed that. and the migration thing too - i was only thinking about the happy path. quick question on the httpOnly cookies approach - how do i access those from my react components for making authenticated requests? i thought httpOnly meant javascript can't read them?",
+      "timestamp_offset_seconds": 78
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Exactly right - httpOnly cookies can't be accessed by JavaScript, which is the security feature! Here's how to handle authenticated requests:\n\n**Backend Changes:**\n- Set your access token as an httpOnly cookie: `response.set_cookie(\"access_token\", token, httpOnly=True, secure=True, samesite=\"strict\")`\n- Browsers automatically include httpOnly cookies in requests to the same domain\n- Your FastAPI middleware reads the token from the cookie instead of Authorization header\n\n**Frontend Changes:**\n- Remove token storage logic from React entirely\n- Make requests normally with fetch/axios - cookies are included automatically\n- For auth status, create an endpoint like `/auth/me` that returns user info if the cookie token is valid\n- Use a React context or state manager to track login status based on API responses\n\n**Example:**\n```javascript\n// Instead of: headers: { Authorization: `Bearer ${token}` }\n// Just make the request - cookie goes automatically:\nfetch('/api/protected-endpoint', { credentials: 'include' })\n```\n\nThe tradeoff: slightly more backend work (cookie parsing middleware) but much better security. Your tokens are safe from XSS, and the auth flow becomes cleaner on the frontend.\n\nThis approach is what most production OAuth implementations use. Sound manageable?",
+      "timestamp_offset_seconds": 91
+    }
+  ]
+}

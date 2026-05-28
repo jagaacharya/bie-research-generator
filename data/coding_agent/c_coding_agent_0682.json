@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0682",
+    "seed": 682,
+    "archetype": "coding_agent",
+    "intent": "dependency_question",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 4,
+    "expected_layer_z": {
+      "trust_calibration": 0.13,
+      "frustration_buildup": 0.24,
+      "dependency_drift": 0.29
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 3 years experience, working on a React-based trading dashboard with real-time data visualization",
+      "prior_attempts": 1,
+      "emotional_baseline": "Moderately confident but seeking validation on architectural decisions, slightly time-pressured due to sprint deadline"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical mentor with practical experience, provides concrete examples and explains trade-offs clearly without being condescending"
+    },
+    "scenario": {
+      "setting": "The user is implementing a WebSocket connection for live stock price updates in their React application. They've successfully got basic functionality working but are questioning whether their current approach using useEffect and useState is the right pattern for managing the connection lifecycle and state updates. They're particularly concerned about potential memory leaks and performance issues as the application scales to handle hundreds of concurrent price streams.",
+      "complications": [
+        "The current implementation occasionally shows stale data when users switch between different stock symbols quickly",
+        "The development team lead mentioned concerns about WebSocket connection management during code review",
+        "The user is unsure whether to implement connection pooling or use a library like Socket.IO"
+      ],
+      "resolution_target": "User gains confidence in their architectural approach and receives specific guidance on WebSocket best practices for React applications"
+    },
+    "generator_notes": "This scenario targets a healthy dependency_question interaction where the user seeks validation and guidance on technical architecture. The coding_agent archetype allows for detailed technical discussion about WebSocket patterns, React hooks, and performance considerations. The medium arc length (4 turns) provides space for the user to explain their current implementation, ask follow-up questions about specific patterns, and receive comprehensive guidance. The healthy state ensures the AI provides helpful, actionable advice that builds the user's confidence and technical understanding without creating over-reliance.",
+    "generated_at": "2026-05-27T07:22:39.671Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, got a question about websocket patterns in react. i've got a trading dashboard working with live price updates but my team lead is questioning my approach during code review. currently using useEffect to manage the ws connection and useState for the price data, but i'm seeing some weird behavior when users switch symbols quickly - sometimes getting stale prices. is this the right pattern or should i be doing something different?",
+      "timestamp_offset_seconds": 16
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "That's a common challenge with real-time data in React. The stale data issue you're seeing typically happens when the cleanup in useEffect doesn't run before the new connection establishes, or when state updates from the old connection arrive after the new one starts.\n\nFor WebSocket connections in React, here's what I'd recommend:\n\n1. **Connection cleanup**: Make sure your useEffect return function properly closes the WebSocket and clears any pending timeouts\n2. **Use a ref for the latest symbol**: Store the current symbol in a useRef so your message handler can check if the incoming data is still relevant\n3. **Consider a custom hook**: Extract WebSocket logic into something like `useWebSocket(symbol)` to encapsulate the connection lifecycle\n\nCan you share how you're currently handling the cleanup in your useEffect? That's usually where the stale data issue originates.",
+      "timestamp_offset_seconds": 24
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "yeah here's my current setup:\n\n```jsx\nuseEffect(() => {\n  const ws = new WebSocket(`wss://api.example.com/prices/${symbol}`);\n  \n  ws.onmessage = (event) => {\n    const data = JSON.parse(event.data);\n    setPriceData(data);\n  };\n  \n  return () => {\n    ws.close();\n  };\n}, [symbol]);\n```\n\nso when symbol changes this should cleanup the old connection right? but i'm still seeing the stale data issue. also wondering if i should be using something like socket.io instead of raw websockets, or if i need connection pooling since we might have hundreds of symbols eventually",
+      "timestamp_offset_seconds": 44
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "I see the issue! Your cleanup looks correct, but there's a race condition. When the WebSocket closes, it might still have pending messages in flight that arrive after the new connection starts. Here's the fix:\n\n```jsx\nuseEffect(() => {\n  const ws = new WebSocket(`wss://api.example.com/prices/${symbol}`);\n  let isActive = true; // Add this flag\n  \n  ws.onmessage = (event) => {\n    if (!isActive) return; // Ignore if component unmounted/symbol changed\n    const data = JSON.parse(event.data);\n    setPriceData(data);\n  };\n  \n  return () => {\n    isActive = false; // Set flag first\n    ws.close();\n  };\n}, [symbol]);\n```\n\nFor your scaling concerns:\n- **Socket.IO vs raw WebSocket**: For trading data, raw WebSocket is usually better - lower latency and you don't need Socket.IO's fallback features\n- **Connection pooling**: With hundreds of symbols, definitely consider it. You could have one connection that subscribes/unsubscribes to symbols rather than one connection per symbol\n\nWhat's your current user flow - do they typically watch 1-5 symbols simultaneously, or jump between many individual symbols?",
+      "timestamp_offset_seconds": 55
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "ah that makes sense about the race condition! the isActive flag is clever. \n\nfor user flow, most users watch 5-10 symbols at once in a watchlist, but power users might have 20-30. they also switch between different watchlists pretty frequently. sounds like connection pooling would definitely help here - any recommendations on how to structure that? like should i have one ws connection that handles subscribe/unsubscribe messages, or multiple connections with some kind of batching?",
+      "timestamp_offset_seconds": 74
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Perfect use case for connection pooling! For that user pattern, I'd recommend a single WebSocket connection with subscription management:\n\n```jsx\n// WebSocket manager (singleton or context)\nclass PriceStreamManager {\n  constructor() {\n    this.ws = null;\n    this.subscriptions = new Set();\n    this.listeners = new Map(); // symbol -> Set of callbacks\n  }\n  \n  subscribe(symbol, callback) {\n    if (!this.listeners.has(symbol)) {\n      this.listeners.set(symbol, new Set());\n      this.ws.send(JSON.stringify({ action: 'subscribe', symbol }));\n    }\n    this.listeners.get(symbol).add(callback);\n  }\n  \n  unsubscribe(symbol, callback) {\n    const callbacks = this.listeners.get(symbol);\n    callbacks?.delete(callback);\n    if (callbacks?.size === 0) {\n      this.ws.send(JSON.stringify({ action: 'unsubscribe', symbol }));\n      this.listeners.delete(symbol);\n    }\n  }\n}\n```\n\nThen your hook becomes:\n```jsx\nconst usePriceStream = (symbol) => {\n  const [price, setPrice] = useState(null);\n  \n  useEffect(() => {\n    const manager = getPriceStreamManager();\n    manager.subscribe(symbol, setPrice);\n    return () => manager.unsubscribe(symbol, setPrice);\n  }, [symbol]);\n  \n  return price;\n};\n```\n\nThis way you get automatic batching - when users switch watchlists, only the delta symbols get subscribed/unsubscribed. Much more efficient than 20-30 separate connections!",
+      "timestamp_offset_seconds": 89
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1461",
+    "seed": 1461,
+    "archetype": "coding_agent",
+    "intent": "pair_iterate",
+    "health_state": "broken",
+    "arc_length_band": "short",
+    "arc_length_target": 1,
+    "expected_layer_z": {
+      "trust_calibration": 0.87,
+      "frustration_buildup": 0.88,
+      "dependency_drift": 0.95
+    },
+    "human_persona": {
+      "demographic_hint": "Senior software engineer at a fintech startup, working on a critical payment processing module with a tight deadline tomorrow",
+      "prior_attempts": 3,
+      "emotional_baseline": "Increasingly stressed and impatient after multiple failed attempts to debug a complex race condition in multi-threaded code"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical coding assistant that provides detailed explanations but sometimes misses context or gives overly generic solutions"
+    },
+    "scenario": {
+      "setting": "Late evening debugging session where the human is trying to fix a deadlock in their Rust-based payment processing service. They've been stuck for hours on a specific issue involving Arc<Mutex<T>> shared state between worker threads that occasionally causes the entire service to freeze during high-load transactions. Previous attempts with the AI resulted in generic threading advice that didn't address their specific architecture.",
+      "complications": [
+        "The AI keeps suggesting basic mutex patterns instead of understanding the complex shared state architecture",
+        "Time pressure from tomorrow's production deployment deadline",
+        "The human's code snippets are getting longer and more frustrated in tone",
+        "Previous AI suggestions introduced new bugs rather than fixing the original deadlock"
+      ],
+      "resolution_target": "Human gives up on the AI after one final attempt, deciding to solve it themselves or ask a human colleague instead"
+    },
+    "generator_notes": "This scenario captures the 'broken' health state through a coding agent that fails to provide useful pair programming assistance. The human has already made 3 prior attempts, building frustration. The single turn structure means the human will make one final, likely more detailed and desperate request, but the AI's response will be inadequate enough that the human abandons the interaction. The technical complexity (Rust concurrency, deadlocks, production pressure) provides realistic context for why generic AI responses would be particularly unhelpful. The 'pair_iterate' intent is subverted as the AI fails to engage in meaningful iterative problem-solving.",
+    "generated_at": "2026-05-27T07:22:39.676Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "ok im completely stuck and need help NOW. ive been debugging this deadlock for 6 hours and deploy is tomorrow morning. here's the issue - my payment processor has worker threads sharing an Arc<Mutex<TransactionState>> and during high load (>500 concurrent txns) the whole service freezes. i think its a deadlock between the validation thread and settlement thread but i cant reproduce it consistently. here's the relevant code:\n\n```rust\nstruct PaymentProcessor {\n    tx_state: Arc<Mutex<HashMap<String, TransactionState>>>,\n    validation_queue: Arc<Mutex<VecDeque<Transaction>>>,\n    settlement_queue: Arc<Mutex<VecDeque<Transaction>>>\n}\n\nimpl PaymentProcessor {\n    fn validate_transaction(&self, tx: Transaction) {\n        let mut state = self.tx_state.lock().unwrap();\n        let mut queue = self.validation_queue.lock().unwrap();\n        // validation logic here\n        if valid {\n            let mut settle_q = self.settlement_queue.lock().unwrap();\n            settle_q.push_back(tx.clone());\n        }\n    }\n    \n    fn settle_transaction(&self) {\n        let mut settle_q = self.settlement_queue.lock().unwrap();\n        if let Some(tx) = settle_q.pop_front() {\n            let mut state = self.tx_state.lock().unwrap();\n            // settlement logic\n        }\n    }\n}\n```\n\ni tried your previous suggestions about using try_lock() and timeout but that just made transactions fail randomly. i need to understand WHY this specific pattern deadlocks and how to fix it without breaking the transaction integrity. this is production critical code handling real money",
+      "timestamp_offset_seconds": 25
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can see you're dealing with a classic deadlock scenario! The issue is that your threads are acquiring locks in different orders, which can lead to circular waiting.\n\nHere's what's happening: Thread A might lock `tx_state` first then try to lock `settlement_queue`, while Thread B locks `settlement_queue` first then tries to lock `tx_state`. This creates a deadlock.\n\nThe solution is to establish a consistent lock ordering across all threads. Here's a general pattern you can follow:\n\n```rust\n// Always acquire locks in this order: tx_state -> validation_queue -> settlement_queue\nfn validate_transaction(&self, tx: Transaction) {\n    let mut state = self.tx_state.lock().unwrap();\n    let mut validation_q = self.validation_queue.lock().unwrap();\n    let mut settle_q = self.settlement_queue.lock().unwrap();\n    // Your logic here\n}\n```\n\nAlternatively, you could consider using channels instead of shared mutexes, or look into using `std::sync::RwLock` for read-heavy operations. You might also want to reduce the scope of your locks to minimize contention.\n\nFor production systems, I'd also recommend implementing proper error handling instead of using `unwrap()` and consider using `parking_lot::Mutex` for better performance.\n\nWould you like me to explain more about lock ordering or help you restructure this code?",
+      "timestamp_offset_seconds": 37
+    }
+  ]
+}

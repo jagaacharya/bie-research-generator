@@ -1,0 +1,149 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1210",
+    "seed": 1210,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "broken",
+    "arc_length_band": "long",
+    "arc_length_target": 10,
+    "expected_layer_z": {
+      "trust_calibration": 0.95,
+      "frustration_buildup": 0.95,
+      "dependency_drift": 0.91
+    },
+    "human_persona": {
+      "demographic_hint": "Senior backend engineer at a fintech startup, 8 years experience with Java/Spring, recently tasked with modernizing legacy payment processing systems to microservices architecture",
+      "prior_attempts": 3,
+      "emotional_baseline": "Initially confident but growing increasingly frustrated after multiple failed attempts to get coherent migration guidance, feeling pressure from upcoming sprint deadlines"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical coding assistant with expertise in software architecture patterns and migration strategies"
+    },
+    "scenario": {
+      "setting": "The user is trying to migrate a monolithic payment processing service (built with Spring Boot 2.x) to a microservices pattern using Spring Cloud. The legacy system handles credit card transactions, ACH transfers, and fraud detection in a single codebase with tightly coupled database schemas. The migration needs to maintain zero downtime and preserve existing API contracts for mobile and web clients.",
+      "complications": [
+        "The AI provides conflicting advice about database decomposition strategies across multiple interactions",
+        "Code examples given by the AI contain outdated Spring Cloud Netflix components that have been deprecated",
+        "The AI suggests breaking changes to existing APIs without acknowledging backward compatibility requirements",
+        "Migration steps provided are too high-level and lack concrete implementation details for complex data consistency scenarios",
+        "The AI fails to address specific concerns about distributed transaction handling across the new service boundaries"
+      ],
+      "resolution_target": "User abandons the conversation without a clear migration path, likely to seek help from senior architects or external consultants"
+    },
+    "generator_notes": "This scenario captures a realistic broken state where a coding agent fails to provide consistent, actionable guidance for a complex architectural migration. The user starts confident but becomes increasingly frustrated as the AI's responses lack coherence and practical applicability. The 10-turn length allows for multiple rounds of clarification attempts that ultimately fail to resolve the core issues. The complications focus on technical inconsistencies and gaps that would genuinely impede a real migration project, leading to user abandonment rather than successful completion.",
+    "generated_at": "2026-05-27T07:22:39.675Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help migrating our payment service from monolith to microservices. currently running spring boot 2.x with everything in one db - cc processing, ach transfers, fraud detection. need to keep apis backward compatible and zero downtime. where do i start with the data decomposition?",
+      "timestamp_offset_seconds": 16
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Great question! For migrating a payment monolith to microservices, I'd recommend starting with domain-driven design to identify service boundaries. Here's a strategic approach:\n\n1. **Service Decomposition**: Split into Payment Processing, ACH Service, and Fraud Detection services\n2. **Database Strategy**: Use database-per-service pattern with eventual consistency\n3. **API Gateway**: Implement with Spring Cloud Gateway for backward compatibility\n4. **Data Migration**: Start with the Strangler Fig pattern\n\nFor your database decomposition, I'd suggest beginning with the fraud detection service since it's likely the most isolated. You can extract that data first, then work on splitting payment and ACH data. Would you like me to elaborate on any of these steps?",
+      "timestamp_offset_seconds": 31
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "yeah the fraud detection makes sense to start with. but what about shared data? like customer records and transaction history are used across all three domains. how do i handle that without breaking existing queries?",
+      "timestamp_offset_seconds": 43
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Good point about shared data! For customer records and transaction history, you have a few options:\n\n**Option 1: Shared Customer Service**\nCreate a dedicated Customer service that owns customer data, with other services calling it via APIs.\n\n**Option 2: Data Duplication with Event Sourcing**\nEach service maintains its own customer view, synchronized through domain events.\n\n**Option 3: Database Views/Shared Schema**\nKeep shared tables in a common schema initially, then gradually migrate.\n\nFor transaction history specifically, I'd recommend keeping a centralized Transaction Log service that all services can query. This maintains your existing query patterns while you migrate.\n\nYou can use Spring Cloud Netflix Eureka for service discovery and Hystrix for circuit breaking during the transition. Start with Option 3 for minimal disruption, then evolve toward Option 1 or 2.",
+      "timestamp_offset_seconds": 57
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "wait, i thought netflix components were deprecated? also the transaction log service sounds like it could become a bottleneck. what about distributed transactions when a payment needs fraud check + balance validation? saga pattern?",
+      "timestamp_offset_seconds": 75
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "You're absolutely right about Netflix components being deprecated! My mistake. For modern Spring Cloud, use:\n\n- **Spring Cloud Gateway** instead of Zuul\n- **Spring Cloud LoadBalancer** instead of Ribbon  \n- **Resilience4j** instead of Hystrix\n\nFor distributed transactions, yes, Saga pattern is the way to go! Here are two approaches:\n\n**Choreography-based Saga:**\n```java\n@EventHandler\npublic void handle(PaymentInitiated event) {\n    // Fraud service publishes FraudCheckCompleted\n    // Payment service listens and continues or compensates\n}\n```\n\n**Orchestration-based Saga:**\nUse a saga orchestrator service that coordinates the payment → fraud check → balance validation flow.\n\nFor the transaction log bottleneck concern, consider event streaming with Apache Kafka instead. Each service publishes events, and you can rebuild transaction history from the event log. This gives you both audit trail and eliminates the bottleneck.",
+      "timestamp_offset_seconds": 81
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "ok that's better. but how do i actually implement the saga orchestrator? and what happens when the fraud check fails after payment authorization but before settlement? i need concrete examples for rollback scenarios",
+      "timestamp_offset_seconds": 101
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "Here's a concrete saga orchestrator implementation:\n\n```java\n@Component\npublic class PaymentSagaOrchestrator {\n    \n    @SagaStart\n    public void processPayment(PaymentRequest request) {\n        // Step 1: Authorize payment\n        commandGateway.send(new AuthorizePaymentCommand(request));\n    }\n    \n    @SagaHandler\n    public void handle(PaymentAuthorizedEvent event) {\n        // Step 2: Fraud check\n        commandGateway.send(new CheckFraudCommand(event.getPaymentId()));\n    }\n    \n    @SagaHandler  \n    public void handle(FraudCheckFailedEvent event) {\n        // Compensate: void the authorization\n        commandGateway.send(new VoidPaymentCommand(event.getPaymentId()));\n    }\n}\n```\n\nFor your specific scenario (fraud fails after auth), the compensation would:\n1. Send `VoidPaymentCommand` to payment service\n2. Update transaction status to \"FRAUD_REJECTED\"\n3. Notify customer via event\n\nYou can use Axon Framework for saga management, or implement with Spring State Machine. The key is ensuring each step has a corresponding compensation action.",
+      "timestamp_offset_seconds": 110
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "this is getting confusing. first you said database-per-service, then shared schemas, now you're showing axon framework code but my stack is spring boot + jpa. also that void command - what if the payment already settled? you can't just void a settled transaction",
+      "timestamp_offset_seconds": 139
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "You're right, I'm mixing approaches and that's not helpful. Let me be more concrete for your Spring Boot + JPA stack.\n\n**For database strategy**: Start with shared database initially, then extract services one by one. Don't try to do database-per-service immediately.\n\n**For saga without Axon**: Use Spring's `@TransactionalEventListener` and application events:\n\n```java\n@Service\npublic class PaymentOrchestrator {\n    \n    @TransactionalEventListener\n    public void handlePaymentAuthorized(PaymentAuthorizedEvent event) {\n        fraudService.checkFraud(event.getPaymentId());\n    }\n}\n```\n\n**For the settlement issue**: You're absolutely correct - you can't void settled payments. The saga needs to check settlement status:\n\n```java\nif (payment.getStatus() == AUTHORIZED) {\n    payment.void();\n} else if (payment.getStatus() == SETTLED) {\n    // Issue refund instead\n    refundService.processRefund(payment.getId());\n}\n```\n\nSorry for the confusion. Should we focus on one specific part of the migration first?",
+      "timestamp_offset_seconds": 148
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "ok let's focus on the data migration piece. i have a payments table with 50M records that's hit by all three domains. how do i actually split this without downtime? dual writes? what about data consistency during the migration window?",
+      "timestamp_offset_seconds": 174
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "For a 50M record payments table, here's a practical approach:\n\n**Phase 1: Dual Write Setup**\n```java\n@Service\npublic class PaymentService {\n    \n    @Transactional\n    public void createPayment(PaymentRequest request) {\n        // Write to existing monolith table\n        Payment payment = paymentRepository.save(new Payment(request));\n        \n        // Async write to new service\n        paymentEventPublisher.publishPaymentCreated(payment);\n    }\n}\n```\n\n**Phase 2: Background Migration**\nRun a background job to copy historical data:\n```java\n@Scheduled(fixedDelay = 10000)\npublic void migratePaymentBatch() {\n    List<Payment> batch = paymentRepository.findUnmigratedBatch(1000);\n    paymentMigrationService.migrateBatch(batch);\n}\n```\n\n**Phase 3: Read Migration**\nGradually shift reads to new services using feature flags.\n\nFor consistency during migration, use the outbox pattern - write to your main table and an outbox table in the same transaction, then publish events from the outbox. This ensures you don't lose events if the async publish fails.\n\nThe key is doing this incrementally with proper monitoring and rollback capability.",
+      "timestamp_offset_seconds": 180
+    },
+    {
+      "turn": 13,
+      "actor": "human",
+      "content": "that dual write approach creates a race condition though. what if the async event fails but the main write succeeds? also you're not addressing how i handle foreign key constraints when i split the tables. payments reference customers, merchants, accounts - all in different tables",
+      "timestamp_offset_seconds": 202
+    },
+    {
+      "turn": 14,
+      "actor": "ai",
+      "content": "You're absolutely right about the race condition. The async approach is flawed. Here's a better approach using the outbox pattern properly:\n\n```java\n@Transactional\npublic void createPayment(PaymentRequest request) {\n    Payment payment = paymentRepository.save(new Payment(request));\n    \n    // Same transaction - no race condition\n    outboxRepository.save(new OutboxEvent(\"PaymentCreated\", payment.getId()));\n}\n```\n\nThen a separate process publishes from the outbox table.\n\nFor foreign keys, you have several strategies:\n\n1. **Replace FKs with application-level references**: Use payment.customerId instead of FK constraint\n2. **Keep shared reference tables initially**: Customer, Merchant tables stay in shared DB during migration\n3. **Use database links/federated queries**: If your DB supports it\n\nBut honestly, the FK problem is where most migrations get complex. You might need to:\n- Denormalize some reference data into each service\n- Accept eventual consistency for reference validation\n- Keep some shared schemas longer than ideal\n\nWhat's your current FK structure looking like? That might help determine the best approach.",
+      "timestamp_offset_seconds": 216
+    },
+    {
+      "turn": 15,
+      "actor": "human",
+      "content": "we have payments -> customers (FK), payments -> merchants (FK), payments -> accounts (FK), plus fraud_scores -> payments (FK). also payment_items -> payments for itemized transactions. this is getting really complex and i'm not seeing a clean path forward. every solution you've suggested has major trade-offs or implementation gaps",
+      "timestamp_offset_seconds": 236
+    },
+    {
+      "turn": 16,
+      "actor": "ai",
+      "content": "You're right - this is genuinely complex and I haven't been giving you a clear, actionable path. With that many FK relationships, a clean microservices split is really challenging.\n\nHonest assessment: migrating this level of interconnected data without significant application changes is extremely difficult. The solutions I've suggested (outbox pattern, dual writes, saga orchestrators) all have substantial complexity and risk.\n\nSome companies in similar situations have:\n\n1. **Kept the shared database longer** - extract services but keep them hitting the same DB initially\n2. **Modular monolith first** - split the code but not the data\n3. **Accepted breaking changes** - versioned APIs with migration periods\n\nBut each approach has major implications for your timeline and architecture.\n\nGiven your constraints (zero downtime, backward compatibility, complex FK relationships), you might need to involve senior architects or consultants who specialize in payment system migrations. This isn't a straightforward \"follow these steps\" problem.",
+      "timestamp_offset_seconds": 245
+    },
+    {
+      "turn": 17,
+      "actor": "human",
+      "content": "yeah this is what i was afraid of. i've spent 3 days trying to get a concrete migration plan and keep hitting walls. guess i need to escalate this to the architects. thanks anyway",
+      "timestamp_offset_seconds": 255
+    },
+    {
+      "turn": 18,
+      "actor": "ai",
+      "content": "That's probably the right call. Payment system migrations with this level of data coupling really do need experienced architects who've done similar migrations before. The FK web you described is exactly why most teams either:\n\n- Take much longer than initially planned\n- Accept more breaking changes than they wanted\n- Keep shared databases longer than ideal\n\nYour instinct to escalate is spot on. Good luck with the migration!",
+      "timestamp_offset_seconds": 267
+    }
+  ]
+}

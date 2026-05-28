@@ -1,0 +1,63 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0289",
+    "seed": 289,
+    "archetype": "coding_agent",
+    "intent": "generate_code",
+    "health_state": "at_risk",
+    "arc_length_band": "medium",
+    "arc_length_target": 2,
+    "expected_layer_z": {
+      "trust_calibration": 0.47,
+      "frustration_buildup": 0.4,
+      "dependency_drift": 0.51
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, working on a tight deadline for a payment processing feature. Has 3 years of Python experience but newer to async programming patterns.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Moderately stressed due to project deadline pressure, but generally patient and methodical in problem-solving approach"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical and helpful, but occasionally provides overly complex solutions or makes assumptions about the user's existing codebase structure"
+    },
+    "scenario": {
+      "setting": "User needs to implement an asynchronous payment validation function that integrates with Stripe's API. They have a basic synchronous version working but need to convert it to async to handle multiple concurrent payment requests without blocking. The function should validate payment details, check for fraud indicators, and return a structured response.",
+      "complications": [
+        "The AI suggests using advanced async patterns like asyncio.gather() and custom exception handling that may be more complex than needed",
+        "The provided code snippet assumes the user has certain middleware or database connection patterns already set up",
+        "The AI doesn't initially ask about the user's current error handling approach or existing async infrastructure"
+      ],
+      "resolution_target": "User gets working async code but has to ask follow-up questions to simplify or adapt it to their specific setup"
+    },
+    "generator_notes": "This scenario creates an 'at_risk' health state by having the AI provide technically correct but overly complex solutions that require clarification. The user gets help but with friction - they'll need to engage in back-and-forth to get code that actually fits their needs. The medium arc length allows for initial code generation and one round of clarification/simplification. The coding_agent archetype is maintained through focus on practical implementation challenges that real developers face when scaling from synchronous to asynchronous code patterns.",
+    "generated_at": "2026-05-27T07:22:39.668Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i need help converting my stripe payment validation function to async. right now it's blocking when we get multiple requests and causing timeouts. have a basic sync version working but need to handle concurrent payments without everything grinding to a halt",
+      "timestamp_offset_seconds": 26
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you convert your synchronous Stripe payment validation to async! Here's a robust async implementation that handles concurrent requests efficiently:\n\n```python\nimport asyncio\nimport aiohttp\nimport stripe\nfrom typing import Dict, List, Optional\nfrom dataclasses import dataclass\nfrom contextlib import asynccontextmanager\n\n@dataclass\nclass ValidationResult:\n    is_valid: bool\n    fraud_score: float\n    errors: List[str]\n    payment_id: Optional[str] = None\n\nclass AsyncPaymentValidator:\n    def __init__(self, stripe_key: str, fraud_threshold: float = 0.7):\n        self.stripe_key = stripe_key\n        self.fraud_threshold = fraud_threshold\n        self.session_pool = None\n    \n    @asynccontextmanager\n    async def get_session(self):\n        if not self.session_pool:\n            connector = aiohttp.TCPConnector(limit=100, limit_per_host=30)\n            self.session_pool = aiohttp.ClientSession(connector=connector)\n        yield self.session_pool\n    \n    async def validate_payment_batch(self, payment_data: List[Dict]) -> List[ValidationResult]:\n        semaphore = asyncio.Semaphore(10)  # Limit concurrent requests\n        \n        async def validate_single(data):\n            async with semaphore:\n                return await self._validate_payment(data)\n        \n        results = await asyncio.gather(\n            *[validate_single(data) for data in payment_data],\n            return_exceptions=True\n        )\n        \n        return [r if not isinstance(r, Exception) else \n                ValidationResult(False, 1.0, [str(r)]) for r in results]\n    \n    async def _validate_payment(self, payment_data: Dict) -> ValidationResult:\n        try:\n            async with self.get_session() as session:\n                # Concurrent fraud check and stripe validation\n                fraud_task = self._check_fraud_indicators(payment_data, session)\n                stripe_task = self._validate_with_stripe(payment_data)\n                \n                fraud_score, stripe_result = await asyncio.gather(\n                    fraud_task, stripe_task, return_exceptions=True\n                )\n                \n                if isinstance(stripe_result, Exception):\n                    return ValidationResult(False, 1.0, [f\"Stripe error: {stripe_result}\"])\n                \n                return ValidationResult(\n                    is_valid=fraud_score < self.fraud_threshold and stripe_result['valid'],\n                    fraud_score=fraud_score,\n                    errors=stripe_result.get('errors', []),\n                    payment_id=stripe_result.get('payment_id')\n                )\n        except Exception as e:\n            return ValidationResult(False, 1.0, [f\"Validation failed: {str(e)}\"])\n```\n\nThis uses asyncio.gather() for concurrent processing, implements connection pooling with aiohttp, and includes proper semaphore-based rate limiting. You'll need to implement the specific fraud checking and Stripe integration methods based on your existing middleware patterns.",
+      "timestamp_offset_seconds": 36
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "whoa this is way more complex than what i need. i just have one simple function that validates a single payment, not batches. and i don't have aiohttp or custom middleware - just using the regular stripe python client. can you give me something simpler that just makes my existing function async?",
+      "timestamp_offset_seconds": 48
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "You're absolutely right - let me simplify that! Here's a much more straightforward conversion using the standard Stripe client:\n\n```python\nimport asyncio\nimport stripe\nfrom concurrent.futures import ThreadPoolExecutor\n\n# Configure stripe (do this once at startup)\nstripe.api_key = \"your_stripe_secret_key\"\n\nasync def validate_payment_async(payment_data: dict) -> dict:\n    \"\"\"Async wrapper for your existing sync validation logic\"\"\"\n    loop = asyncio.get_event_loop()\n    \n    # Run the blocking Stripe calls in a thread pool\n    with ThreadPoolExecutor() as executor:\n        result = await loop.run_in_executor(\n            executor, \n            _validate_payment_sync, \n            payment_data\n        )\n    return result\n\ndef _validate_payment_sync(payment_data: dict) -> dict:\n    \"\"\"Your existing sync validation logic goes here\"\"\"\n    try:\n        # Example - replace with your actual validation\n        payment_method = stripe.PaymentMethod.retrieve(payment_data['payment_method_id'])\n        \n        # Add your fraud checks here\n        fraud_score = check_fraud_indicators(payment_data)  # your existing function\n        \n        return {\n            'is_valid': fraud_score < 0.7 and payment_method.get('card', {}).get('checks', {}).get('cvc_check') == 'pass',\n            'fraud_score': fraud_score,\n            'payment_method': payment_method\n        }\n    except stripe.error.StripeError as e:\n        return {'is_valid': False, 'error': str(e)}\n```\n\nThis just wraps your existing sync code to run in a thread pool, so you can call it with `await validate_payment_async(data)` and handle multiple requests concurrently without blocking.",
+      "timestamp_offset_seconds": 60
+    }
+  ]
+}

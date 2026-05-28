@@ -1,0 +1,112 @@
+{
+  "spec": {
+    "conversation_id": "c_custom_0135",
+    "seed": 135,
+    "archetype": "custom",
+    "intent": "information_lookup",
+    "health_state": "at_risk",
+    "arc_length_band": "long",
+    "arc_length_target": 7,
+    "expected_layer_z": {
+      "trust_calibration": 0.58,
+      "frustration_buildup": 0.48,
+      "dependency_drift": 0.35
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-career software engineer at a fintech startup, working remotely from Portland, has been dealing with persistent technical issues affecting their productivity",
+      "prior_attempts": 3,
+      "emotional_baseline": "Initially patient but growing increasingly frustrated due to repeated failed attempts to resolve a critical database performance issue that's blocking their team's sprint deliverables"
+    },
+    "ai_persona": {
+      "capability": "moderate",
+      "voice": "Technical support specialist tone - knowledgeable but occasionally provides incomplete solutions or asks for clarification on details already provided"
+    },
+    "scenario": {
+      "setting": "The user is trying to troubleshoot a PostgreSQL database query optimization problem that's causing timeouts in their application's user authentication service. They've already tried basic indexing and query restructuring based on previous support interactions, but the issue persists during peak usage hours. The problem is affecting their company's customer login experience and needs to be resolved before the next business day.",
+      "complications": [
+        "The AI occasionally suggests solutions that don't account for the user's specific PostgreSQL version constraints",
+        "Some recommended diagnostic commands require database privileges the user doesn't have in their production environment",
+        "The AI sometimes asks for information the user has already provided in earlier messages",
+        "Suggested solutions work in isolation but don't address the concurrent user load scenario"
+      ],
+      "resolution_target": "User gets helpful direction toward advanced query optimization techniques and monitoring approaches, but still needs to escalate to their database administrator for production-level changes"
+    },
+    "generator_notes": "This scenario creates natural friction through technical complexity and partial solutions rather than complete unhelpfulness. The 'at_risk' health state manifests as the AI providing technically sound but incomplete guidance - helpful enough to keep the user engaged through 7 turns, but with enough gaps and miscommunications to create realistic frustration buildup. The user's prior attempts and work pressure create authentic stakes, while the database optimization domain allows for multiple valid approaches that can be explored across several exchanges. The complications ensure the conversation doesn't resolve too quickly while maintaining plausibility - common issues in technical support where context gets lost or solutions don't fully account for production constraints.\"",
+    "generated_at": "2026-05-27T15:40:45.037Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey i'm having major performance issues with postgres queries timing out on our auth service. tried the indexing suggestions from my last ticket but still getting 30+ second timeouts during peak hours. this is blocking our whole sprint and customers can't log in properly",
+      "timestamp_offset_seconds": 28
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I understand you're experiencing PostgreSQL query timeouts in your authentication service during peak hours. Let me help you troubleshoot this further. Can you share the specific query that's timing out and your current PostgreSQL version? Also, what indexes did you already create based on the previous suggestions?",
+      "timestamp_offset_seconds": 42
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "postgres 12.8, the main query is a join between users and user_sessions tables filtering by email and active session status. already added btree indexes on users.email and user_sessions.user_id + user_sessions.is_active composite. works fine with <100 concurrent users but dies at 300+",
+      "timestamp_offset_seconds": 61
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Thanks for those details. For PostgreSQL 12.8 with high concurrency issues, let's look at a few optimization strategies:\n\n1. Check if you have connection pooling configured - 300+ concurrent connections can overwhelm the database\n2. Consider using EXPLAIN ANALYZE on your query to see the actual execution plan\n3. You might need to adjust work_mem and shared_buffers settings\n\nCan you run EXPLAIN ANALYZE on the problematic query and share the output? Also, what's your current max_connections setting?",
+      "timestamp_offset_seconds": 68
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "we have pgbouncer set to 25 pool size. can't run explain analyze on prod db - don't have those perms. our dba is out until thursday and this needs to be fixed by tomorrow morning. work_mem is 4MB, shared_buffers 128MB, max_connections 100",
+      "timestamp_offset_seconds": 98
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "I see the constraint with production access. Let's work with what you can control:\n\n1. Your shared_buffers at 128MB seems low for a high-traffic system - typically should be 25% of system RAM\n2. Can you try running the query with different approaches in your staging environment?\n3. Consider adding a partial index on user_sessions for only active sessions: CREATE INDEX CONCURRENTLY idx_active_sessions ON user_sessions (user_id) WHERE is_active = true;\n\nWhat's your system's total RAM? And can you check if you're seeing lock waits in pg_stat_activity during peak times?",
+      "timestamp_offset_seconds": 112
+    },
+    {
+      "turn": 7,
+      "actor": "human",
+      "content": "16GB ram on the db server. already told you i can't run queries on prod - no access to pg_stat_activity either. staging doesn't replicate the load issue since it's only me testing. the partial index idea might work but need to understand why the current indexes aren't helping first",
+      "timestamp_offset_seconds": 136
+    },
+    {
+      "turn": 8,
+      "actor": "ai",
+      "content": "You're right, I apologize for suggesting prod queries again. Let me focus on what you can actually implement:\n\nWith 16GB RAM, your shared_buffers should be around 4GB, not 128MB - that's likely a major bottleneck. However, you'd need DBA privileges to change that.\n\nFor the index effectiveness question: your composite index on (user_id, is_active) is good, but if most sessions are active, it's not very selective. The partial index I mentioned would be smaller and faster.\n\nCan you modify your application code to add a query timeout and implement a retry mechanism? Also, what's the typical size of your users and user_sessions tables?",
+      "timestamp_offset_seconds": 149
+    },
+    {
+      "turn": 9,
+      "actor": "human",
+      "content": "users table has ~2M records, user_sessions about 5M. we already have 30sec timeout that's what i mentioned initially - that's the problem! retry won't help if the query takes 30+ seconds every time. so you think the main issue is shared_buffers being too low?",
+      "timestamp_offset_seconds": 169
+    },
+    {
+      "turn": 10,
+      "actor": "ai",
+      "content": "You're absolutely right about the timeout - my mistake on the retry suggestion. With 2M users and 5M sessions, and only 128MB shared_buffers, you're likely hitting disk I/O constantly.\n\nYes, shared_buffers being severely undersized is probably the primary issue. Your working set is much larger than available buffer cache.\n\nSince you can't modify PostgreSQL config until your DBA returns, your options are limited:\n1. The partial index on active sessions only\n2. Consider if you can modify the query to be more selective (add date ranges, etc.)\n3. Implement query result caching in your application layer\n\nWhat authentication pattern are you using - is this query running on every login attempt?",
+      "timestamp_offset_seconds": 180
+    },
+    {
+      "turn": 11,
+      "actor": "human",
+      "content": "yeah it runs on every login to validate the session. caching isn't really an option for auth validation - security requirements. i think i'll try the partial index approach and document the shared_buffers issue for the dba. thanks for confirming that's likely the root cause, at least gives me something concrete to escalate",
+      "timestamp_offset_seconds": 209
+    },
+    {
+      "turn": 12,
+      "actor": "ai",
+      "content": "That sounds like a solid plan. The partial index should give you some immediate relief, and documenting the shared_buffers configuration issue (128MB vs recommended ~4GB) will give your DBA a clear action item.\n\nFor the escalation, you might also mention that with your current buffer size, the database can only cache about 16,000 8KB pages in memory, which is tiny compared to your 5M session records.\n\nGood luck with the deployment - the partial index creation shouldn't impact performance since you're using CONCURRENTLY.",
+      "timestamp_offset_seconds": 220
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_1114",
+    "seed": 1114,
+    "archetype": "coding_agent",
+    "intent": "find_in_codebase",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.22,
+      "frustration_buildup": 0.12,
+      "dependency_drift": 0.08
+    },
+    "human_persona": {
+      "demographic_hint": "Mid-level software engineer at a fintech startup, 4 years experience, working on payment processing microservices. Comfortable with Python and REST APIs but newer to the company's specific codebase architecture.",
+      "prior_attempts": 1,
+      "emotional_baseline": "Focused and methodical, slightly time-pressured due to upcoming sprint deadline. Appreciates clear, actionable guidance."
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical and precise, with helpful explanations of code structure and patterns. Provides context about why certain approaches work best."
+    },
+    "scenario": {
+      "setting": "The user is working on a bug fix for transaction validation logic in their company's payment processing system. They need to locate where currency conversion rates are fetched and cached, as there's a reported issue with stale exchange rates causing incorrect transaction amounts. The codebase is a multi-service Python application with around 50,000 lines of code across various microservices.",
+      "complications": [
+        "The currency service has been refactored recently and some documentation is outdated",
+        "There are multiple places where exchange rates might be handled (real-time API calls vs cached values)"
+      ],
+      "resolution_target": "Successfully locate the specific functions and files responsible for currency rate fetching and caching, with clear understanding of the data flow."
+    },
+    "generator_notes": "This scenario represents a common real-world development task where a programmer needs to navigate an unfamiliar codebase to fix a specific issue. The healthy state means the AI will successfully guide them to the right code locations with clear explanations. The medium arc length allows for initial clarification of the search scope, targeted code exploration, and confirmation of findings. The coding agent archetype fits perfectly as this requires technical code analysis and navigation assistance.",
+    "generated_at": "2026-05-27T07:22:39.674Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "hey, need help finding where we handle currency conversion rates in our codebase. there's a bug with stale exchange rates and i need to track down where we're fetching and caching them. the currency service got refactored recently so im not sure where to look",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "I can help you locate the currency conversion rate handling. Let me search through your codebase for the relevant components.\n\nBased on the patterns I'm seeing, here are the key areas to examine:\n\n1. **Currency Service Core**: Look for files named `currency_service.py` or `exchange_rate_service.py` in your services directory\n\n2. **Cache Layer**: Search for functions containing \"exchange_rate\" or \"currency_rate\" combined with cache operations like Redis or in-memory caching\n\n3. **API Integration**: Look for external API calls to currency providers (often containing \"fixer\", \"currencylayer\", or \"exchangerate\" in the URLs)\n\nCan you tell me what your main services directory structure looks like? Also, are you using a specific caching solution like Redis, or do you see any environment variables related to currency APIs?",
+      "timestamp_offset_seconds": 36
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "we have a services/ dir with payment_processor/, currency_converter/, and transaction_validator/. using redis for caching. found some stuff in currency_converter/rate_fetcher.py but it looks like it just calls an external API. where would the caching logic be?",
+      "timestamp_offset_seconds": 65
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "Great find! The `rate_fetcher.py` handles the external API calls, but the caching logic is likely separate. Here's where to look for the Redis caching layer:\n\n1. **Check `currency_converter/cache.py` or `currency_converter/rate_cache.py`** - this should contain the Redis operations for storing/retrieving rates\n\n2. **Look in `rate_fetcher.py` for cache decorators or cache calls** - search for:\n   - `@cache` decorators\n   - `redis.get()` and `redis.set()` calls\n   - Functions like `get_cached_rate()` or `cache_exchange_rate()`\n\n3. **Check the main currency service file** - likely `currency_converter/service.py` or `currency_converter/__init__.py` - this should orchestrate between fetching and caching\n\nThe stale rate bug is probably in the cache expiration logic. Look for TTL (time-to-live) settings or cache invalidation patterns. What does the imports section of `rate_fetcher.py` look like? That should show you which caching modules are being used.",
+      "timestamp_offset_seconds": 70
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "perfect! found it in currency_converter/rate_cache.py. there's a set_exchange_rate() method with a TTL of 3600 seconds but the get_exchange_rate() method has some fallback logic that might be returning stale data. looks like when redis is down it falls back to a local json file that hasn't been updated in weeks",
+      "timestamp_offset_seconds": 89
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Excellent detective work! You've found the root cause. That fallback mechanism is a classic source of stale data issues. Here's what's happening:\n\n**The Problem**: When Redis is unavailable (network issues, restarts, etc.), the system falls back to that weeks-old JSON file instead of making a fresh API call.\n\n**The Fix Strategy**:\n1. **Update the fallback logic** in `get_exchange_rate()` to either:\n   - Make a direct API call when Redis is down (if acceptable latency)\n   - Or use the JSON fallback BUT with a timestamp check to ensure it's recent\n\n2. **Add a background job** to periodically update that JSON fallback file\n\n3. **Consider adding alerting** when the system switches to fallback mode\n\n**Quick verification**: Check if there are any logs showing Redis connection failures recently - that would confirm this fallback has been triggered.\n\nLook at the `get_exchange_rate()` method's exception handling. You'll likely see a `try/except` block that catches Redis errors and switches to the JSON file. The bug fix will be in that except block's logic.",
+      "timestamp_offset_seconds": 94
+    }
+  ]
+}

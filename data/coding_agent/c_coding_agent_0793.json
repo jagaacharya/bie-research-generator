@@ -1,0 +1,75 @@
+{
+  "spec": {
+    "conversation_id": "c_coding_agent_0793",
+    "seed": 793,
+    "archetype": "coding_agent",
+    "intent": "migrate_pattern",
+    "health_state": "healthy",
+    "arc_length_band": "medium",
+    "arc_length_target": 3,
+    "expected_layer_z": {
+      "trust_calibration": 0.09,
+      "frustration_buildup": 0.05,
+      "dependency_drift": 0.15
+    },
+    "human_persona": {
+      "demographic_hint": "Senior software engineer at a fintech startup, 8 years experience with Python and Django, currently leading a team migration from monolithic architecture to microservices",
+      "prior_attempts": 1,
+      "emotional_baseline": "Methodical and detail-oriented, slightly anxious about making the right architectural decisions that will impact the entire team's workflow"
+    },
+    "ai_persona": {
+      "capability": "full",
+      "voice": "Technical expert with practical experience in large-scale migrations, provides concrete examples and considers both immediate implementation and long-term maintenance implications"
+    },
+    "scenario": {
+      "setting": "The user is working on migrating their Django monolith's user authentication system to a microservices pattern. They've already extracted the payment processing service successfully, but now need to handle the more complex challenge of shared user sessions and authentication across multiple services. The team uses Docker, Kubernetes, and PostgreSQL, with Redis for caching. They have a tight deadline of 6 weeks before the next major product release.",
+      "complications": [
+        "Existing user sessions need to remain valid during the migration without forcing re-authentication",
+        "Multiple services need to validate user permissions with different access patterns",
+        "The current Django session middleware is tightly coupled to the monolith's database schema"
+      ],
+      "resolution_target": "Clear implementation strategy for JWT-based authentication with a dedicated auth service, including session migration approach and rollback plan"
+    },
+    "generator_notes": "This scenario targets a healthy interaction where the coding agent can provide comprehensive technical guidance. The user has some prior experience (successful payment service extraction) but faces a more complex challenge. The 3-turn structure allows for: (1) initial problem explanation and context gathering, (2) detailed technical solution with implementation steps, (3) clarification on specific implementation details or edge cases. The complications are realistic technical challenges that require thoughtful architectural decisions rather than simple code fixes. The agent can demonstrate full capability by providing both high-level strategy and concrete implementation details.\"",
+    "generated_at": "2026-05-27T07:22:39.672Z",
+    "generator_version": "1.0.0"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "actor": "human",
+      "content": "Hey, need some guidance on our auth migration. We successfully extracted payments into its own service last month, but now we're tackling user auth and it's way more complex. Currently using Django sessions tied to our main postgres db, but we need to split this out so our new microservices can all validate users. The tricky part is we have ~50k active users and can't force everyone to re-login during the migration. We're on k8s with redis already available. What's the cleanest approach here?",
+      "timestamp_offset_seconds": 29
+    },
+    {
+      "turn": 2,
+      "actor": "ai",
+      "content": "Great progress on the payments extraction! For auth migration with zero downtime, I'd recommend a JWT-based approach with a dedicated auth service. Here's a practical strategy:\n\n**Phase 1: Dual-token system (weeks 1-2)**\n- Deploy new auth service that can validate both existing Django sessions AND issue JWTs\n- Create a session-to-JWT bridge endpoint that converts valid Django sessions to JWTs\n- New microservices use JWT validation only\n\n**Phase 2: Gradual migration (weeks 3-4)**\n- Frontend starts requesting JWTs on login/page refresh for existing users\n- Use Redis to cache JWT validation results and store refresh tokens\n- Django monolith gradually shifts to JWT validation for new requests\n\n**Phase 3: Cleanup (weeks 5-6)**\n- Deprecate Django session validation\n- Full JWT-only authentication\n\nFor the auth service, I'd suggest a lightweight FastAPI or Express service that:\n- Validates against your existing user table initially\n- Issues JWTs with appropriate scopes for each microservice\n- Handles refresh token rotation\n\nKey consideration: Your current permission system - are you using Django's built-in groups/permissions or something custom? This affects how we encode authorization claims in the JWT payload.",
+      "timestamp_offset_seconds": 38
+    },
+    {
+      "turn": 3,
+      "actor": "human",
+      "content": "This looks solid. We do use Django's permission system pretty heavily - users have roles like 'trader', 'analyst', 'admin' plus specific permissions for different financial instruments. How should we handle encoding all this in JWT without making tokens huge? Also, what's your take on the session bridge - should it be a middleware or a separate endpoint users hit?",
+      "timestamp_offset_seconds": 52
+    },
+    {
+      "turn": 4,
+      "actor": "ai",
+      "content": "For Django permissions in JWT, don't encode everything directly. Use a hybrid approach:\n\n**JWT Payload (keep minimal):**\n```json\n{\n  \"user_id\": 12345,\n  \"roles\": [\"trader\", \"analyst\"],\n  \"permissions_hash\": \"abc123def\",\n  \"exp\": 1640995200\n}\n```\n\n**Permission Resolution:**\n- Auth service maintains a Redis cache: `permissions:{user_id}:{hash}` → full permission set\n- Each microservice validates JWT, then calls auth service: `GET /permissions/{user_id}?hash={hash}`\n- Cache permissions for 5-10 minutes, refresh on hash mismatch\n- When user permissions change, increment their hash and clear cache\n\n**Session Bridge - I'd go with middleware:**\n```python\n# In your Django app\nclass JWTBridgeMiddleware:\n    def __call__(self, request):\n        if request.user.is_authenticated and not request.headers.get('Authorization'):\n            # Generate JWT for this session\n            jwt_token = auth_service.create_jwt_from_session(request.session.session_key)\n            response['X-JWT-Token'] = jwt_token  # Frontend can grab and store\n```\n\nThis way existing users get JWTs automatically without extra API calls. Frontend JavaScript can detect the header and start using JWT for subsequent requests.\n\nFor rollback safety: keep Django session validation active in parallel until week 6, so you can flip a feature flag if JWT validation has issues.",
+      "timestamp_offset_seconds": 61
+    },
+    {
+      "turn": 5,
+      "actor": "human",
+      "content": "Perfect, the permissions hash approach is clever. One last thing - for the auth service itself, should we run multiple instances behind a load balancer or keep it simple with a single instance initially? We're worried about it becoming a bottleneck since every request will need to validate tokens.",
+      "timestamp_offset_seconds": 82
+    },
+    {
+      "turn": 6,
+      "actor": "ai",
+      "content": "Definitely start with multiple instances behind a load balancer from day one. Auth services are critical path for every request - single point of failure is too risky.\n\n**Recommended setup:**\n- 3 auth service instances minimum (handles 1 failure + rolling updates)\n- Stateless design - no local caching, all session data in Redis\n- Use Redis Cluster if you're not already - auth service will hit it hard\n\n**Performance optimization:**\n```yaml\n# k8s deployment\nreplicas: 3\nresources:\n  requests:\n    memory: \"256Mi\"\n    cpu: \"200m\"\n  limits:\n    memory: \"512Mi\" \n    cpu: \"500m\"\n```\n\n**JWT validation caching strategy:**\n- Cache valid JWTs in Redis for 2-3 minutes: `jwt:valid:{token_hash}` → user_data\n- Each microservice can implement local memory cache (30-60 seconds) for frequently accessed tokens\n- Use Redis pub/sub to invalidate caches when user permissions change\n\nWith proper caching, your auth service should handle 1000+ req/sec easily. Monitor JWT validation latency - if you see >50ms consistently, add more instances.\n\nPro tip: Include auth service health checks in your other services' readiness probes. If auth is down, better to show maintenance page than let requests through with stale permissions.",
+      "timestamp_offset_seconds": 96
+    }
+  ]
+}
